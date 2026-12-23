@@ -84,7 +84,21 @@ export class World {
       return Math.hypot(a.x + (b.x - a.x) * f - p.x, a.y + (b.y - a.y) * f - p.y) < 4.2
     }))
     // Solid things first, since barriers, tents and trees keep clear of them.
-    const all = scenery.buildings.map((s) => this.block(s, 2.5)).filter((x) => x !== null).filter((x) => !unwanted(slug, x.pts) && !this.tunnels.walls(x.pts) && !onLane(x.pts))
+    const all = scenery.buildings.map((s) => this.block(s, 2.5)).filter((x) => x !== null).filter((x) => !unwanted(slug, x.pts) && !this.tunnels.walls(x.pts)).filter((x) => {
+      if (!onLane(x.pts)) return true
+      // A step aside is enough for most. One that would have to go far, or onto the road, is left out.
+      const [middle, near] = [x.box.getCenter(new THREE.Vector2()), lane.reduce((a, b) => (x.box.distanceToPoint(b) < x.box.distanceToPoint(a) ? b : a))]
+      const way = middle.clone().sub(near).normalize()
+      for (let d = 2; d <= 16; d += 2) {
+        const pts = x.pts.map((p) => p.clone().addScaledVector(way, d))
+        const away = pts.map((p) => course.survey(p.x, p.y).away)
+        if (onLane(pts) || Math.min(...away) < 12) continue
+        Object.assign(x, { pts, away, box: new THREE.Box2().setFromPoints(pts) })
+        return true
+      }
+      this.blocks.splice(this.blocks.indexOf(x), 1)
+      return false
+    })
     const seating = this.stands(scenery)
     const sights = placeLandmarks(slug, course, far, all, (x, z) => !!pits?.(x, z, 1), seating.map((s) => s.block.pts))
     const stands = seating.filter(({ block }) => {
