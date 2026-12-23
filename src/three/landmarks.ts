@@ -204,9 +204,9 @@ export function placeLandmarks(slug: string, course: Course, far: Surroundings |
     const corners = () => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => new THREE.Vector2(x + (fz * s * w) / 2 + (fx * t * d) / 2, z - (fx * s * w) / 2 + (fz * t * d) / 2))
     // Things measured by eye step back until they are clear of the road and the pits.
     const clear = () => Array.from({ length: 49 }, (_, i) => {
-      const [s, t] = [((i % 7) / 6 - 0.5) * w, (Math.floor(i / 7) / 6 - 0.5) * d]
-      return new THREE.Vector2(x + fz * s + fx * t, z - fx * s + fz * t)
-    }).every((q) => {
+      const [s, t] = [(i % 7) / 6 - 0.5, Math.floor(i / 7) / 6 - 0.5]
+      return { s, t, p: new THREE.Vector2(x + fz * s * w + fx * t * d, z - fx * s * w + fz * t * d) }
+    }).filter(({ s, t }) => item.shape !== 'bowl' || Math.hypot(s, t) < 0.51).map(({ p }) => p).every((q) => {
       const s = course.survey(q.x, q.y)
       const e = course.edges(s.progress)
       return s.away > Math.max(e.left, e.right) + 2.5 && !blocked(q.x, q.y)
@@ -218,7 +218,7 @@ export function placeLandmarks(slug: string, course: Course, far: Surroundings |
       }
     } else {
       // Placed by eye, it takes the nearest spot that is clear of the stands and the other landmarks too.
-      const others = [...stands, ...out.filter((o) => o.stand.h > 0).map((o) => o.pts)]
+      const others = [...(item.spot ? [] : stands), ...out.filter((o) => o.stand.h > 0).map((o) => o.pts)]
       const spot = () => {
         const mine = corners()
         const box = new THREE.Box2().setFromPoints(mine)

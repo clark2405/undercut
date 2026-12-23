@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { circuitSlug } from '../engine/circuit'
 import type { Driver } from '../engine/types'
 import { type Livery, liveryFor } from './liveries'
 import { Kit, type Vec3, worn } from './pit-kit'
@@ -387,6 +388,7 @@ export class PitBuilding {
     const roof = top + 0.45
     const middle = (front + back) / 2
     const deep = back - front
+    if (circuitSlug(layout.replay.meta.circuit) === 'silverstone') return this.wing(shell, top)
     shell.in(new THREE.Matrix4())
     const sheets = ['#666b6d', '#5a5f61', '#626769', '#6c7173']
     for (let u = from, i = 0; u + 7.5 <= to; u += 7.5, i++) slab(shell, layout, u + 0.08, u + 7.42, front - 1.9, back - 0.4, roof + 0.03, sheets[(i * 7 + (i >> 2)) % 4], step)
@@ -409,6 +411,44 @@ export class PitBuilding {
       }
     }
     shell.in(new THREE.Matrix4())
+  }
+
+  /** The Silverstone Wing: a thin roof folded in shallow peaks, which reaches over the lane and ends in a point. */
+  private wing(shell: Kit, top: number) {
+    const { layout } = this
+    const { front, back, from, to } = layout
+    const [near, far] = [front - 6, back + 3]
+    const folds = Math.max(4, Math.round((to - from) / 34))
+    const p = (u: number, out: number, up: number): Vec3 => {
+      const q = layout.at(u, out)
+      return [q.x, q.y + top + up, q.z]
+    }
+    /** Both faces of a plate, and the light edge along its front. */
+    const thick = (v: Vec3): Vec3 => [v[0], v[1] - 0.5, v[2]]
+    const plate = (a: Vec3, b: Vec3, c: Vec3, d: Vec3, color: string) => {
+      shell.patch([a, b, c, d], color).patch([thick(d), thick(c), thick(b), thick(a)], '#7d8386')
+    }
+    shell.in(new THREE.Matrix4())
+    for (let i = 0; i < folds; i++) {
+      const [u0, u1] = [i, i + 1].map((k) => from - 4 + ((to - from + 8) * k) / folds)
+      const mid = (u0 + u1) / 2
+      // Each fold climbs towards the track to a peak, and drops into a valley before the next one.
+      const [low, high] = [0.9, 5.2]
+      const [a, peak, b] = [p(u0, near, low), p(mid, near - 1.5, high), p(u1, near, low)]
+      const [c, crest, d] = [p(u0, far, low), p(mid, far, 2.2), p(u1, far, low)]
+      plate(a, peak, crest, c, '#5b6165')
+      plate(peak, b, d, crest, '#6b7175')
+      plate(a, thick(a), thick(peak), peak, '#d5d8d8')
+      plate(peak, thick(peak), thick(b), b, '#d5d8d8')
+      // Glass and wall fill the gap under it.
+      plate(p(u0, front + 1.9, 0), p(mid, front + 1.9, 0), p(mid, front + 1.9, 4), p(u0, front + 1.9, 0.6), '#2b363f')
+      plate(p(mid, front + 1.9, 0), p(u1, front + 1.9, 0), p(u1, front + 1.9, 0.6), p(mid, front + 1.9, 4), '#2b363f')
+    }
+    // The prow at the Club end.
+    const tip = p(from - 34, near + 4, 7)
+    const [root, rear] = [p(from - 4, near, 0.9), p(from - 4, far, 0.9)]
+    plate(tip, root, rear, tip, '#5b6165')
+    plate(tip, thick(tip), thick(root), root, '#d5d8d8')
   }
 
   /** The wall between the pits and the track, with each team's stand on it. */

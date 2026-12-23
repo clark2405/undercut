@@ -31,6 +31,8 @@ export class StartCameras {
   readonly middle = new THREE.Vector3()
   private readonly cars: number[]
   private readonly ahead: THREE.Vector3
+  /** How far round the lap the camera ahead of the grid stands. */
+  private readonly mark: number
   private readonly corner: THREE.Vector3
   /** Behind the last row, or null where something is in the way. */
   private readonly behind: { eye: THREE.Vector3; target: THREE.Vector3 } | null
@@ -47,6 +49,9 @@ export class StartCameras {
     const grid = this.cars.map((car) => vector(poses[car], 0.7))
     this.bend = turnOne(replay)
     this.ahead = this.headOn(grid)
+    const start = course.progress(this.cars[0], 0)
+    const gone = course.survey(this.ahead.x, this.ahead.z).progress - start
+    this.mark = start + gone - Math.floor(gone)
     this.corner = this.over()
     this.behind = this.rear(grid)
 
@@ -77,7 +82,9 @@ export class StartCameras {
       const { eye, target } = this.air(t)
       return world.hides(eye, target)
     }).length
-    this.cuts = turn - past < 0.8 || air > 1 ? [past, past] : [Math.min(near, Math.max(turn - 1.8, near * 0.8)), turn]
+    // Behind a safety car they leave one by one, and the camera waits for the rest.
+    const strung = this.cars.filter((car) => (this.lead(turn) - replay.progress(car, turn)) * long < 170).length < this.cars.length / 2
+    this.cuts = strung ? [Infinity, Infinity] : turn - past < 0.8 || air > 2 ? [past, past] : [Math.min(near, Math.max(turn - 1.8, near * 0.8)), turn]
     this.end = Math.min(30, reach(this.bend * long) + THROUGH)
   }
 
@@ -115,22 +122,37 @@ export class StartCameras {
     return best?.eye ?? null
   }
 
+  /** How much of the grid is behind the lamps or the truss of the start lights. */
+  private gantry(eye: THREE.Vector3, grid: THREE.Vector3[]) {
+    const { course } = this
+    const g = course.at((course.startLine() + 12) / course.length)
+    const ahead = (p: Point) => (p.x - g.x) * g.dx + (p.z - g.z) * g.dz
+    return grid.reduce((sum, car) => {
+      const [a, b] = [ahead(eye), ahead(car)]
+      if (a * b >= 0) return sum
+      const p = eye.clone().lerp(car, a / (a - b))
+      const up = p.y - g.y
+      const across = Math.abs((p.z - g.z) * g.dx - (p.x - g.x) * g.dz)
+      return sum + (up > 4.8 && up < 6.9 && across < 4 ? 1 : up >= 6.9 && up < 8 ? 0.4 : 0)
+    }, 0) / grid.length
+  }
+
   /** A high place beyond the straight, in line with the first row. Where the road bends early, it stands closer. */
   private headOn(grid: THREE.Vector3[]) {
-    const { course, world } = this
+    const { course } = this
     const front = grid[0]
     const start = course.progress(this.cars[0], 0)
     const { dx, dz } = course.at(start)
     // Cars on a bend are only head-on for someone who stands on that bend too.
     const middle = course.at(start - 60 / course.length)
     const posts = (eye: Point) => this.posts(eye, front)
+    const gantry = (eye: THREE.Vector3) => this.gantry(eye, grid)
     // The cars have to stay in view on their way to the camera.
     const seen = (eye: THREE.Vector3, away: number) => this.seen(eye, [0.15, 0.3, 0.45, 0.6, 0.75].map((f) => vector(course.at(start + (f * away) / course.length), 0.7)))
     const eyes = function* () {
       for (const away of [230, 260, 200, 300, 170, 145, 120, 95, 75]) {
         const road = course.at(start + away / course.length, 3)
         for (const p of [front.clone().add(new THREE.Vector3(dx * away, 0, dz * away)), vector(road)]) {
-          if (world.blocked(p.x, p.z)) continue
           const angle = (from: Point, x: number, z: number) => {
             const [ax, az] = [p.x - from.x, p.z - from.z]
             return Math.abs(Math.atan2(ax * z - az * x, ax * x + az * z))
@@ -140,7 +162,7 @@ export class StartCameras {
           // Low enough to look in under the start lights.
           for (const up of [10.5, 8, 14, 6.2]) {
             const eye = new THREE.Vector3(p.x, land + up * Math.min(1, 0.45 + away / 400), p.z)
-            yield { eye, cost: 1 - seen(eye, away) + posts(eye) * 0.5 + Math.max(0, askew - 0.06) * 1.6 + Math.abs(away - 230) / 1500 + Math.abs(up - 10.5) / 100 }
+            yield { eye, cost: 1 - seen(eye, away) + posts(eye) * 0.5 + gantry(eye) * 0.5 + Math.max(0, askew - 0.06) * 1.6 + Math.abs(away - 230) / 1500 + Math.abs(up - 10.5) / 100 }
           }
         }
       }
@@ -158,13 +180,13 @@ export class StartCameras {
     // What stands right beside the road matters too: half a picture of a wall is no good.
     const beside = [-100, -75, -50, -25, 0].flatMap((m) => [-11, 11].map((off) => vector(course.at(bend + m / long, off), 3)))
     const eyes = function* () {
-      for (const up of [15, 21, 11]) for (const side of [outside, -outside]) for (const away of [20, 28, 13, 38, 7]) for (const along of [12, 30, -8]) {
+      for (const up of [15, 21, 11, 4.4]) for (const side of [outside, -outside]) for (const away of [20, 28, 13, 38, 7]) for (const along of [12, 30, -8]) {
         const edge = course.edges(bend + along / long)
         const off = (side < 0 ? edge.left : edge.right) + away
         const p = course.at(bend + along / long, side * off)
         const land = course.survey(p.x, p.z)
-        if (land.away < off - 4 || world.blocked(p.x, p.z)) continue
-        yield { eye: new THREE.Vector3(p.x, Math.max(land.y, course.at(bend).y) + up, p.z), cost: (side === outside ? 0 : 0.04) + posts(p) }
+        if (land.away < off - 4) continue
+        yield { eye: new THREE.Vector3(p.x, Math.max(land.y, course.at(bend).y) + up, p.z), cost: (side === outside ? 0 : 0.04) + (up < 10 ? 0.25 : 0) + (world.blocked(p.x, p.z) ? 0.15 : 0) + posts(p) }
       }
       // From a crane over the road.
       for (const along of [20, 30, 45, 60]) for (const off of [-6, 0, 6]) {
@@ -179,7 +201,7 @@ export class StartCameras {
     const { course } = this
     const last = course.progress(this.cars[this.cars.length - 1], 0)
     const eye = vector(course.at(last - 17 / course.length, 1.5), 4.6)
-    if (this.world.blocked(eye.x, eye.z) || this.seen(eye, grid) < 0.8) return null
+    if (this.seen(eye, grid) < 0.8) return null
     return { eye, target: grid[0].clone().lerp(grid[grid.length - 1], 0.35) }
   }
 
@@ -199,7 +221,7 @@ export class StartCameras {
   private air(t: number) {
     const { course } = this
     const lead = this.lead(t)
-    return { eye: vector(course.at(lead - 62 / course.length, 13), 38), target: vector(course.at(lead - 12 / course.length)) }
+    return { eye: vector(course.at(lead - 105 / course.length, 14), 46), target: vector(course.at(lead - 38 / course.length)) }
   }
 
   /** The race is on. Returns how wide the lens is, in degrees, or null once the start has been shown. */
@@ -230,17 +252,18 @@ export class StartCameras {
   /** Head-on. The lens is as long as it can be with the cars still in the picture. */
   private approach(camera: THREE.PerspectiveCamera, t: number, held: number, poses: readonly Point[]) {
     const { ahead } = this
-    const front = this.front(t)
+    // The first car that still has the camera in front of it.
+    const lead = Math.max(...this.cars.map((car) => this.replay.progress(car, t)).filter((p) => (this.mark - p) * this.course.length > 14), -1)
+    const front = lead > -1 ? vector(this.course.at(lead)) : this.front(t)
     const flat = front.clone().sub(ahead).setY(0).normalize()
     let [left, right, low, high] = [Infinity, -Infinity, Infinity, -Infinity]
-    const lead = this.lead(t)
     for (const car of this.cars) {
       // One that is far behind the rest would make all the others small.
       if ((lead - this.replay.progress(car, t)) * this.course.length > 260) continue
       const [x, y, z] = [poses[car].x - ahead.x, poses[car].y - ahead.y, poses[car].z - ahead.z]
       const deep = x * flat.x + z * flat.z
       // Someone who is already past does not count.
-      if (deep < 12) continue
+      if (deep < 12 || lead < this.replay.progress(car, t) - 1e-9) continue
       const across = (z * flat.x - x * flat.z) / deep
       const half = 1.4 / deep
       left = Math.min(left, across - half)
@@ -248,6 +271,7 @@ export class StartCameras {
       low = Math.min(low, y / deep)
       high = Math.max(high, (y + 1.2) / deep)
     }
+    if (left > right) [left, right, low, high] = [-0.05, 0.05, -0.05, 0.05]
     const across = (left + right) / 2
     const up = (low + high) / 2
     camera.position.copy(ahead)

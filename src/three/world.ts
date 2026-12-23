@@ -175,9 +175,15 @@ export class World {
     const plan = planTexture(area, scenery, theme, this.place, solid, trees.map((t) => ({ x: t.x, z: t.z, r: (TREE[t.species].wide / 2) * t.size, h: TREE[t.species].tall * t.size })), far?.roads.flatMap(([wide, ...line]) => {
       // Nothing drives through a stadium or a fun fair.
       const parts: number[][] = [[]]
-      for (let i = 0; i < line.length; i += 2) {
-        if (sights.some(({ item, pts }) => ['coaster', 'bowl'].includes(item.shape) && inside(pts, line[i] / 10, -line[i + 1] / 10))) parts.push([])
-        else parts[parts.length - 1].push(line[i], line[i + 1])
+      const fine = line.slice(0, 2)
+      for (let i = 2; i < line.length; i += 2) {
+        const [x, y] = [line[i - 2], line[i - 1]]
+        const n = Math.ceil(Math.hypot(line[i] - x, line[i + 1] - y) / 100)
+        for (let k = 1; k <= n; k++) fine.push(x + ((line[i] - x) * k) / n, y + ((line[i + 1] - y) * k) / n)
+      }
+      for (let i = 0; i < fine.length; i += 2) {
+        if (sights.some(({ item, pts }) => ['coaster', 'bowl'].includes(item.shape) && inside(pts, fine[i] / 10, -fine[i + 1] / 10))) parts.push([])
+        else parts[parts.length - 1].push(fine[i], fine[i + 1])
       }
       return parts.filter((p) => p.length > 2).map((p) => [wide, ...p])
     }), this.place.quay ? this.water : [])
@@ -228,6 +234,11 @@ export class World {
     ground.geometry.addEventListener('dispose', () => {
       for (const t of [this.look.tone.value, this.look.bump.value, this.look.turf.value, this.look.photo.value, plan, built.texture, map]) t.dispose()
     })
+  }
+
+  /** Things others have built here, which cameras have to look past too. */
+  obstruct(solids: { pts: THREE.Vector2[]; base: number; h: number }[]) {
+    for (const s of solids) this.blocks.push({ ...s, away: s.pts.map((p) => this.course.survey(p.x, p.y).away), box: new THREE.Box2().setFromPoints(s.pts) })
   }
 
   /** 0 is dry, 1 is soaked. */

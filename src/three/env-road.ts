@@ -324,11 +324,25 @@ function pitRoad(course: Course, lane: THREE.Vector2[], road: Surface) {
   })
   // The ends run into the road itself, where the lane has no lines of its own.
   const away = lane.map((p) => course.survey(p.x, p.y).away)
+  // How far across it reaches to each side: it stops at the edge of the road instead of lying on top of it.
+  const across = lane.map((p, i): [number, number] => {
+    const s = course.survey(p.x, p.y)
+    const c = course.at(s.progress)
+    const e = course.edges(s.progress)
+    const side = (p.x - c.x) * -c.dz + (p.y - c.z) * c.dx
+    const short = (side < 0 ? e.left : e.right) - 0.05 - Math.abs(side)
+    if (short <= -3.6) return [-3.6, 3.6]
+    const edge = Math.min(3.6, short)
+    const [q, r] = [rows[i](0), rows[i](1)]
+    const outward = ((r[0] - q[0]) * -c.dz + (r[2] - q[2]) * c.dx) * (side < 0 ? -1 : 1) > 0
+    return outward ? [edge, 3.6] : [-3.6, -edge]
+  })
   for (let i = 0; i + 1 < rows.length; i++) {
     const near = Math.min(away[i], away[i + 1])
-    if (near < 5) continue
     const [a, b] = [rows[i], rows[i + 1]]
-    road.patch([a(-3.6), a(3.6), b(3.6), b(-3.6)], KIND.plain, tar)
+    const [[a0, a1], [b0, b1]] = [across[i], across[i + 1]]
+    if (a1 - a0 + b1 - b0 < 0.1) continue
+    road.patch([a(a0), a(a1), b(b1), b(b0)], KIND.plain, tar)
     if (near > 11) {
       for (const s of [-3.6, 3.45]) road.patch([a(s, 0.03), a(s + 0.15, 0.03), b(s + 0.15, 0.03), b(s, 0.03)], KIND.paint, line)
     }

@@ -122,6 +122,7 @@ export class Light {
 
     // Under cloud the horizon itself is far too bright, so take the grey from higher up.
     const haze = this.horizon(scene, 0.06 + amount * 0.3)
+    const pale = (haze.r * 0.3 + haze.g * 0.55 + haze.b * 0.15) * 0.85
     if (theme.sky !== 'night') {
       const grey = haze.r * 0.3 + haze.g * 0.55 + haze.b * 0.15
       haze.lerp(new THREE.Color(grey * 1.02, grey, grey * 0.99), 0.4).multiplyScalar(1 - amount * 0.18)
@@ -140,7 +141,14 @@ export class Light {
     scene.add(ground)
     const lamps = theme.sky === 'day' ? null : floodlights(theme.sky === 'night' ? 26 : 7)
     if (lamps) scene.add(lamps)
+    // Clouds, stands and tarmac send back white light, so shade is not as blue as the bare sky would make it.
+    const veil = theme.sky === 'day'
+      ? new THREE.Mesh(new THREE.SphereGeometry(5000, 24, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(pale, pale, pale), side: THREE.BackSide, transparent: true, opacity: 0.42, toneMapped: false }))
+      : null
+    if (veil) scene.add(veil)
     const reflected = this.maker.fromScene(scene, 0, 1, 20000)
+    veil?.geometry.dispose()
+    veil?.material.dispose()
 
     ground.geometry.dispose()
     ground.material.dispose()

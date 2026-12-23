@@ -1,6 +1,9 @@
 import type { Replay } from './replay'
 import type { Lap, Tyre } from './types'
 
+/** Metres from one position to the next that no car can cover. */
+const JUMP = 60
+
 /** Slowest speed that still counts as moving, in km/h. The feed steps by 2 and creeps near zero. */
 const STILL = 4
 /** Metres between the points that make up the lane. */
@@ -273,7 +276,7 @@ export class PitStops {
   /** The middle of every car's GPS trace through the pits, from a little before to a little after. */
   private trace(): LanePath | null {
     const { dt, samples } = this.replay.meta
-    const traces = this.ordinary().map(({ car, enter, exit }) => {
+    const trace = (trim: boolean) => this.ordinary().map(({ car, enter, exit }) => {
       const { x, y } = this.replay.cars[car]
       const [first, last] = [Math.ceil(enter / dt), Math.floor(exit! / dt)]
       const pts: [number, number][] = []
@@ -281,13 +284,21 @@ export class PitStops {
         const p: [number, number] = [x[i] / 10, -y[i] / 10]
         const q = pts[pts.length - 1]
         // Standing cars jitter on the spot, which is not a path.
-        if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 3) pts.push(p)
+        const step = q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : Infinity
+        if (trim && q && step > JUMP) {
+          // Where the timing jumps on the road outside, only the piece through the lane counts.
+          if (i > (first + last) / 2) break
+          pts.length = 0
+        }
+        if (step > 3) pts.push(p)
       }
       return pts
     })
     // Without car positions the points sit on the track line and jump, or never move at all.
     const long = (t: [number, number][]) => t.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - t[i][0], p[1] - t[i][1]), 0)
-    const good = traces.filter((t) => t.length > 12 && t.slice(1).every((p, i) => Math.hypot(p[0] - t[i][0], p[1] - t[i][1]) < 60))
+    const whole = (t: [number, number][]) => t.length > 12 && t.slice(1).every((p, i) => Math.hypot(p[0] - t[i][0], p[1] - t[i][1]) < JUMP)
+    let good = trace(false).filter(whole)
+    if (good.length < 4) good = trace(true).filter(whole)
     if (good.length < 4 || this.replay.meta.estimated > 0.5) return KNOWN(this.replay.meta.circuit)
     const middle = median(good.map(long))
     let line = even([...good].sort((a, b) => Math.abs(long(a) - middle) - Math.abs(long(b) - middle))[0])

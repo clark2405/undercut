@@ -64,6 +64,8 @@ export class PitLane implements LooseWheels {
   private readonly looks = new Map<string, TeamLook>()
   private readonly byTeam = new Map<string, Service[]>()
   private building: PitBuilding | null = null
+  /** What stands here that a camera cannot look through. */
+  readonly solids: { pts: THREE.Vector2[]; base: number; h: number }[] = []
   private paddock: Paddock | null = null
   /** A view along the paddock, with room to slide. Null when there is no paddock. */
   readonly paddockShot: ReturnType<typeof paddockShot> = null
@@ -95,7 +97,22 @@ export class PitLane implements LooseWheels {
 
     this.building = new PitBuilding(this.layout, this.looks, meta.drivers, isNight(circuitSlug(meta.circuit)))
     this.object.add(this.building.object)
+    const { layout } = this
+    // The roof reaches out over the lane.
+    const row = (from: number, to: number) => {
+      const at = [[from, layout.front - 3], [to, layout.front - 3], [to, layout.back], [from, layout.back]].map(([u, out]) => new THREE.Vector3().setFromMatrixPosition(frameAt(layout, u, out)))
+      return { pts: at.map((p) => new THREE.Vector2(p.x, p.z)), base: Math.min(...at.map((p) => p.y)), h: layout.tall + 1 }
+    }
+    // The row follows the lane, so it is boxed in one piece at a time.
+    const pieces = Math.max(1, Math.round((layout.to - layout.from) / 25))
+    const cut = (i: number) => layout.from + ((layout.to - layout.from) * i) / pieces
+    for (let i = 0; i < pieces; i++) this.solids.push(row(cut(i), cut(i + 1)))
     const plan = planPaddock(this.layout, course, circuit)
+    for (const { frame, wide, deep, tall } of plan?.items ?? []) {
+      if (tall < 3) continue
+      const at = [[-1, 0], [1, 0], [1, -1], [-1, -1]].map(([x, z]) => new THREE.Vector3((x * wide) / 2, 0, z * deep).applyMatrix4(frame))
+      this.solids.push({ pts: at.map((p) => new THREE.Vector2(p.x, p.z)), base: at[0].y, h: tall })
+    }
     if (plan) {
       this.paddock = new Paddock(plan, this.looks, typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches)
       this.paddockShot = paddockShot(this.layout, course, circuit)

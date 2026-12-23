@@ -125,6 +125,7 @@ export class Stage {
     this.renderer.toneMappingExposure = this.light.exposure
     this.scene.add(this.world.object, this.fleet.object, this.rain.object, this.light.object, this.pits.object)
     this.paddock = this.motorhomes()
+    this.world.obstruct(this.pits.solids)
     this.film = filmOf(replay)
     if (startKind(replay.meta) !== 'pit-lane') this.start = new StartCameras(this.course, this.world, replay)
     if (theme.sky === 'night') this.composer = this.glow()
