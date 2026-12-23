@@ -1,0 +1,12 @@
+# Where the circuit files come from
+
+These files combine several open datasets. They are a derivative database, so the scenery stays under the Open Database License.
+
+- **Scenery** (stands, buildings, trees, woods, water, gravel, paving): © OpenStreetMap contributors, by way of the Overture Maps Foundation. Available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Building shapes and heights in Overture also include data from Microsoft, Google and Esri Community Maps. See [Overture attribution](https://docs.overturemaps.org/attribution/).
+- **Surveyed centre lines and widths**: [TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database), Technical University of Munich, LGPL-3.0. Files marked `"widths": "measured"` use it.
+- **Height, and the line where there is no survey**: [TracingInsights](https://github.com/TracingInsights), MIT.
+- **Position on the globe**: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), MIT.
+
+- **Corner names**: public sources listed per circuit in `scripts/corner_names.json`. Corners with no established name, or where sources disagree, show only a number.
+
+`scripts/fetch_scenery.py`, `scripts/build_circuits.py` and `scripts/label_circuits.py` rebuild them.
