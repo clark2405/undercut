@@ -7,7 +7,7 @@ export type Box = { x: number; y: number; w: number; h: number }
 export const SECTOR_COLORS = ['#e8443a', '#2f7de1', '#f0b400']
 
 const LAND = {
-  light: { water: '#8ec5ea', woods: '#5c8f55', sand: '#e2c98f', paved: '#d9d9d6', buildings: '#a89f98', stands: '#d3302f', trees: '#2d6a2d' },
+  light: { water: '#8ec5ea', woods: '#7fa877', sand: '#e3cd9c', paved: '#d9d9d6', buildings: '#a89f98', stands: '#d3302f', trees: '#6b9a63' },
   dark: { water: '#1f4a68', woods: '#26482e', sand: '#5d5138', paved: '#2b2f31', buildings: '#55504b', stands: '#a8352f', trees: '#3a6b3d' },
 }
 
@@ -44,7 +44,7 @@ export function paintLand(paper: CanvasRenderingContext2D, circuit: Circuit, to:
   }
   /** A soft shadow to the lower right, for things that stand up from the ground. */
   const raised = (rings: Ring[], color: string, high: number) => {
-    c.shadowColor = 'rgb(0 0 0 / .4)'
+    c.shadowColor = `rgb(0 0 0 / ${dark ? 0.4 : 0.28})`
     c.shadowBlur = high
     c.shadowOffsetX = high * 0.6
     c.shadowOffsetY = high * 0.8
@@ -54,14 +54,13 @@ export function paintLand(paper: CanvasRenderingContext2D, circuit: Circuit, to:
   fill(scenery.water, colors.water)
   fill(scenery.water, texture(c, 'water'))
   fill(scenery.sand, colors.sand)
-  fill(scenery.sand, texture(c, 'gravel'))
   fill(scenery.paved, colors.paved)
   fill(scenery.paved, texture(c, 'grain'))
-  raised(scenery.woods, colors.woods, 5)
-  const trees = texture(c, dark ? 'woodsDark' : 'woods')
-  fill(scenery.woods, trees)
+  raised(scenery.woods, colors.woods, 3)
+  // Again on top, or each wood would throw its shadow on the one before it.
+  fill(scenery.woods, colors.woods)
   // Neighbouring woods share an edge, which would show as a hairline.
-  c.strokeStyle = trees
+  c.strokeStyle = colors.woods
   c.lineWidth = 1.2
   for (const ring of scenery.woods) {
     c.beginPath()
@@ -75,7 +74,9 @@ export function paintLand(paper: CanvasRenderingContext2D, circuit: Circuit, to:
   const r = Math.max(0.7, 30 * k)
   for (let i = 0; i < scenery.trees.length; i += 2) {
     const [x, y] = to([scenery.trees[i], scenery.trees[i + 1]])
-    c.fillRect(x - r, y - r, r * 2, r * 2)
+    c.beginPath()
+    c.arc(x, y, r, 0, Math.PI * 2)
+    c.fill()
   }
 
   const fade = document.createElement('canvas')

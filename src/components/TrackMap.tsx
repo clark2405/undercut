@@ -4,7 +4,7 @@ import type { Clock } from '../clock'
 import { type Circuit, circuitSlug, loadCircuit } from '../engine/circuit'
 import type { Replay } from '../engine/replay'
 import { type Box, type CornerLabel, heightColor, paintLand, placeCorners, type Point, SECTOR_COLORS, sectorOf } from './map-paint'
-import { type Ground, paintGround, texture } from './map-texture'
+import { type Ground, texture } from './map-texture'
 import { placeOf } from '../three/env-places'
 import { themeOf } from '../three/theme'
 
@@ -22,8 +22,8 @@ interface Props {
 type RGB = [number, number, number]
 
 const PALETTES = {
-  light: { dry: { grass: [203, 216, 168], sand: [234, 220, 190], city: [226, 226, 221] }, wet: [176, 194, 196], road: '#26282c', edge: '#ffffff' },
-  dark: { dry: { grass: [30, 42, 28], sand: [52, 45, 33], city: [29, 32, 33] }, wet: [24, 38, 44], road: '#0c0d0f', edge: '#aab3ad' },
+  light: { dry: { grass: [231, 236, 221], sand: [240, 232, 214], city: [226, 226, 221] }, wet: [196, 210, 216], road: '#26282c', edge: '#ffffff' },
+  dark: { dry: { grass: [22, 28, 23], sand: [36, 33, 27], city: [29, 32, 33] }, wet: [24, 38, 44], road: '#0c0d0f', edge: '#aab3ad' },
 } as const
 
 const FONT = '700 12px "Archivo Variable", sans-serif'
@@ -206,7 +206,10 @@ export function TrackMap({ replay, clock, selected, onSelect, mini = false, tigh
       sheet.height = el.height
       paper.setTransform(ctx.getTransform())
       if (!mini) {
-        paintGround(paper, w, h, look.land, look.ground, middle, scale * 10, look.dark)
+        for (const fill of [look.ground, texture(paper, 'grain')]) {
+          paper.fillStyle = fill
+          paper.fillRect(0, 0, w + 1, h + 1) // past the edge, so a part-covered last row is solid
+        }
         if (circuit) paintLand(paper, circuit, to, scale, look.dark)
       }
       paper.lineJoin = paper.lineCap = 'round'
