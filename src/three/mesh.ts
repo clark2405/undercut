@@ -1,0 +1,89 @@
+import * as THREE from 'three'
+
+type V3 = readonly [number, number, number]
+
+/** Collects quads and triangles into one geometry, so a whole surface is one draw call. */
+export class Builder {
+  private position: number[] = []
+  private color: number[] = []
+  private uv: number[] = []
+  private index: number[] = []
+  private kinds: number[] = []
+  /** Which surface the next faces show, for materials that hold several. Left out while it is null. */
+  kind: number | null = null
+
+  private vertex(p: V3, c: THREE.Color, u: number, v: number) {
+    this.position.push(...p)
+    this.color.push(c.r, c.g, c.b)
+    this.uv.push(u, v)
+    if (this.kind !== null) this.kinds.push(this.kind)
+    return this.position.length / 3 - 1
+  }
+
+  /** Corners in order round the shape. `far` colours the b to c side, to fade across. */
+  quad(a: V3, b: V3, c: V3, d: V3, color: THREE.Color, uv: readonly number[] = [0, 0, 1, 0, 1, 1, 0, 1], far = color) {
+    const i = this.vertex(a, color, uv[0], uv[1])
+    this.vertex(b, far, uv[2], uv[3])
+    this.vertex(c, far, uv[4], uv[5])
+    this.vertex(d, color, uv[6], uv[7])
+    this.index.push(i, i + 1, i + 2, i, i + 2, i + 3)
+  }
+
+  triangle(a: V3, b: V3, c: V3, color: THREE.Color, uv: readonly number[] = [0, 0, 0, 0, 0, 0]) {
+    const i = this.vertex(a, color, uv[0], uv[1])
+    this.vertex(b, color, uv[2], uv[3])
+    this.vertex(c, color, uv[4], uv[5])
+    this.index.push(i, i + 1, i + 2)
+  }
+
+  /** An upright box turned to point along (dx, dz). */
+  box(x: number, y: number, z: number, wide: number, tall: number, long: number, dx: number, dz: number, color: THREE.Color) {
+    const at = (s: number, h: number, f: number): V3 =>
+      [x - dz * s * wide / 2 + dx * f * long / 2, y + h * tall, z + dx * s * wide / 2 + dz * f * long / 2]
+    const [a, b, c, d] = [at(-1, 0, -1), at(1, 0, -1), at(1, 0, 1), at(-1, 0, 1)]
+    const [e, f, g, h] = [at(-1, 1, -1), at(1, 1, -1), at(1, 1, 1), at(-1, 1, 1)]
+    this.quad(a, b, f, e, color)
+    this.quad(b, c, g, f, color)
+    this.quad(c, d, h, g, color)
+    this.quad(d, a, e, h, color)
+    this.quad(e, f, g, h, color)
+    this.quad(d, c, b, a, color)
+  }
+
+  get triangles() {
+    return this.index.length / 3
+  }
+
+  get empty() {
+    return this.index.length === 0
+  }
+
+  build() {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
+    if (this.kinds.length) g.setAttribute('kind', new THREE.Float32BufferAttribute(this.kinds, 1))
+    g.setIndex(this.index)
+    g.computeVertexNormals()
+    return g
+  }
+}
+
+/** Rings arrive in decimetres with north up. Returns metres with z pointing south, wound one way. */
+export function outline(ring: number[]): THREE.Vector2[] {
+  const pts: THREE.Vector2[] = []
+  for (let i = 0; i + 1 < ring.length; i += 2) pts.push(new THREE.Vector2(ring[i] / 10, -ring[i + 1] / 10))
+  if (pts.length > 1 && pts[0].distanceTo(pts[pts.length - 1]) < 0.05) pts.pop()
+  if (pts.length > 2 && THREE.ShapeUtils.isClockWise(pts)) pts.reverse()
+  return pts
+}
+
+export function inside(pts: THREE.Vector2[], x: number, z: number) {
+  let hit = false
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [a, b] = [pts[i], pts[j]]
+    if (a.y > z !== b.y > z && x < ((b.x - a.x) * (z - a.y)) / (b.y - a.y) + a.x) hit = !hit
+  }
+  return hit
+}

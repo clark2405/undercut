@@ -1,0 +1,256 @@
+import * as THREE from 'three'
+import type { Circuit } from '../engine/circuit'
+import { circuitSlug } from '../engine/circuit'
+import type { Course } from '../engine/course'
+import type { PitStops } from '../engine/pitstops'
+import type { Replay } from '../engine/replay'
+import type { Tyre } from '../engine/types'
+import { carDimensions, type CarState, createWheel } from './cars'
+import { frameAt, PitBuilding, type TeamLook, teamLook } from './pit-building'
+import { Figures, STANCES, statues } from './pit-crew'
+import type { Vec3 } from './pit-kit'
+import { layPits, type PitLayout, type PitMotion, type Service } from './pit-layout'
+import { carDuring, CREW, Crews, type LooseWheels } from './pit-service'
+
+/** Teams whose crews can be drawn at the same moment. The nearest ones win. */
+const CREWS = 4
+/** Metres from the camera at which people, small things and moving parts stop being drawn. */
+const PEOPLE = 260
+const SMALL = 380
+const TYRES: Tyre[] = ['S', 'M', 'H', 'I', 'W', '?']
+
+/** One pit lane per race, laid out once and shared by the scenery and the lane itself. */
+const laid = new WeakMap<Course, PitMotion | null>()
+const motionFor = (course: Course, replay: Replay, circuit: Circuit | null) => {
+  if (!laid.has(course)) laid.set(course, layPits(course, replay, circuit))
+  return laid.get(course)!
+}
+
+/**
+ * The circuit without the scenery that stands where the pits go. Build the world from this,
+ * or the pit building from the map hides the garages.
+ */
+export function clearForPits(course: Course, replay: Replay, circuit: Circuit | null): Circuit | null {
+  const motion = circuit && motionFor(course, replay, circuit)
+  return motion ? motion.layout.clear(circuit) : circuit
+}
+
+/**
+ * Tells whether a place belongs to the pits: from the wall to the back of the garages. The
+ * world leaves barriers, trees and grass out there. Null when the race has no usable lane.
+ */
+export function pitArea(course: Course, replay: Replay, circuit: Circuit | null): ((x: number, z: number, margin?: number) => boolean) | null {
+  const layout = motionFor(course, replay, circuit)?.layout
+  if (!layout) return null
+  return (x, z, margin = 0) => {
+    const { u, out } = layout.locate(x, z)
+    const inRow = u > layout.from - margin && u < layout.to + margin
+    return u > layout.from - 9 - margin && u < layout.to + 9 + margin && out > layout.wall - 0.3 - margin && out < (inRow ? layout.back : layout.front) + margin
+  }
+}
+
+/** The pit lane: garages, pit wall, and the crews at work. Everything follows from the time alone. */
+export class PitLane implements LooseWheels {
+  readonly object = new THREE.Group()
+  /** What the data says about each stop, for a HUD. Null when the race has no usable lane. */
+  readonly stops: PitStops | null
+  private readonly motion: PitMotion | null
+  private readonly layout: PitLayout | null
+  private readonly looks = new Map<string, TeamLook>()
+  private readonly byTeam = new Map<string, Service[]>()
+  private building: PitBuilding | null = null
+  private people: THREE.InstancedMesh[] = []
+  private figures: Figures | null = null
+  private crews: Crews | null = null
+  private wheels: THREE.InstancedMesh | null = null
+  private lights: THREE.InstancedMesh | null = null
+  private readonly hubs: ReturnType<typeof carDimensions>['hubs']
+  private used = 0
+  private readonly m = new THREE.Matrix4()
+  private readonly n = new THREE.Matrix4()
+
+  constructor(course: Course, private readonly replay: Replay, circuit: Circuit | null) {
+    const { meta } = replay
+    const season = Number(meta.date.slice(0, 4))
+    this.object.name = 'pits'
+    this.hubs = carDimensions(season).hubs
+    this.motion = motionFor(course, replay, circuit)
+    this.layout = this.motion?.layout ?? null
+    this.stops = this.layout?.pits ?? null
+    if (!this.motion || !this.layout) return
+
+    for (const d of meta.drivers) if (!this.looks.has(d.team)) this.looks.set(d.team, teamLook(meta.id, d))
+    for (const s of this.motion.services) this.byTeam.set(s.team, [...(this.byTeam.get(s.team) ?? []), s])
+
+    this.building = new PitBuilding(this.layout, this.looks, meta.drivers, isNight(circuitSlug(meta.circuit)))
+    this.object.add(this.building.object)
+    const { seats, standing } = this.building
+    const dress = (list: { frame: THREE.Matrix4; team: string }[]) => list.map(({ frame, team }) => ({ frame, look: this.looks.get(team)! }))
+    const half = (n: number) => dress(standing.filter((_, i) => i % 2 === n))
+    this.people = [statues(STANCES.folded, half(0)), statues(STANCES.stand, half(1))]
+    if (seats.length) this.people.push(statues(STANCES.seated, dress(seats)))
+
+    this.figures = new Figures(CREWS * CREW.length)
+    this.crews = new Crews(this.layout, this.figures, this, season, CREWS)
+    this.wheels = this.loose(season)
+    this.lights = this.lamps()
+    this.object.add(...this.people, this.figures.object, this.crews.object, this.wheels, this.lights)
+  }
+
+  /** Puts cars in the pits where they belong and works on the ones being served. */
+  adjust(states: CarState[], t: number): void {
+    const { motion, stops, replay } = this
+    if (!motion || !stops) return
+    states.forEach((state, car) => {
+      if (state.tyre !== undefined || stops.stops[car].length) state.tyre = stops.tyre(car, t)
+      const placed = motion.place(car, t, state)
+      if (!placed) return
+      const { pose, plan } = placed
+      Object.assign(state, pose)
+      const { stop } = plan
+      // A car that retires in its box stays, and is pushed into the garage.
+      if (stop.kind === 'retired' && t >= stop.enter) {
+        Object.assign(state, { visible: true, brake: false })
+      }
+      if (!plan.driven && t > stop.enter && (stop.exit === null || t < stop.exit)) {
+        const [a, b] = [motion.along(plan, t - 0.1), motion.along(plan, t + 0.1)]
+        state.speed = ((b - a) / 0.2) * 3.6
+      }
+      const service = this.byTeam.get(replay.meta.drivers[car].team)?.find((s) => s.stop === stop)
+      if (!service?.work || t < stop.enter || (stop.exit !== null && t > stop.exit)) return
+      const { wheels, lift, fitted } = carDuring(service, t)
+      // The crew decides when the compound changes: after a penalty that is late in the stop.
+      state.tyre = fitted ? stop.to.tyre : stop.from.tyre
+      if (t < service.work.from || t > service.work.to) return
+      state.wheels = wheels
+      state.lift = lift
+      state.steer = 0
+    })
+  }
+
+  /** Where a camera on the pit wall stands to film a car in the lane, or null when it is on the track. */
+  viewpoint(car: number, t: number, at: { x: number; z: number }): THREE.Vector3 | null {
+    const { layout, stops } = this
+    const stop = layout && stops?.during(car, t)
+    if (!layout || !stop) return null
+    const { u, out } = layout.locate(at.x, at.z)
+    if (u < layout.from - 20 || u > layout.to + 20 || out < layout.wall) return null
+    // One camera ahead of the team's own box, and others along the lane for the rest of the way.
+    const box = stop.box?.at ?? null
+    const spot = box !== null && Math.abs(u - box) < 26 ? box + 8.5 : Math.floor(u / 40) * 40 + 34
+    const p = layout.at(spot, layout.wall + 0.4)
+    return new THREE.Vector3(p.x, p.y + 3.6, p.z)
+  }
+
+  /** Draws the crews and lights for time t, and leaves out what is too far away to see. */
+  update(t: number, cameraPosition: THREE.Vector3): void {
+    const { layout, building, figures, crews, wheels } = this
+    if (!layout || !building || !figures || !crews || !wheels) return
+    const { x, y, z } = cameraPosition
+    const u = Math.max(layout.from, Math.min(layout.to, layout.locate(x, z).u))
+    const nearest = layout.at(u, layout.box)
+    const far = Math.hypot(nearest.x - x, nearest.y - y, nearest.z - z)
+    building.detail.visible = far < SMALL
+    for (const p of this.people) p.visible = far < PEOPLE
+
+    this.used = 0
+    figures.begin()
+    const active: { service: Service; early: boolean; stay: boolean; look: TeamLook; away: number }[] = []
+    if (far < SMALL) {
+      for (const [team, services] of this.byTeam) {
+        const now = Crews.current(services, t)
+        if (!now) continue
+        const p = layout.at(layout.pits.boxOf(now.service.car)!.at, layout.box)
+        active.push({ ...now, look: this.looks.get(team)!, away: Math.hypot(p.x - x, p.z - z) })
+      }
+      active.sort((a, b) => a.away - b.away)
+    }
+    crews.draw(active, t)
+    figures.end()
+    wheels.count = this.used
+    wheels.visible = this.used > 0
+    wheels.instanceMatrix.needsUpdate = true
+    wheels.geometry.getAttribute('wheel').needsUpdate = true
+    this.signal(t)
+  }
+
+  /** A wheel in someone's hands, given beside the car. Called while the crews are drawn. */
+  add(frame: THREE.Matrix4, at: Vec3, yaw: number, wheel: number, tyre: string, roll: number): void {
+    const { wheels } = this
+    if (!wheels || this.used >= CREWS * 8) return
+    const i = this.used++
+    const rear = Math.max(...this.hubs.map((h) => h.width))
+    this.m.makeRotationY(yaw).setPosition(...at).premultiply(frame)
+    this.m.multiply(this.n.makeRotationX(roll)).multiply(this.n.makeScale(this.hubs[wheel].width / rear, 1, 1))
+    wheels.setMatrixAt(i, this.m)
+    ;(wheels.geometry.getAttribute('wheel') as THREE.InstancedBufferAttribute).setXY(i, TYRES.indexOf(tyre as Tyre), 0)
+  }
+
+  private loose(season: number): THREE.InstancedMesh {
+    const { geometry, material } = createWheel(season, 'M')
+    const count = CREWS * 8
+    const own = geometry.clone()
+    own.setAttribute('wheel', new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage))
+    own.setAttribute('rim', new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(0.02), 3))
+    const mesh = new THREE.InstancedMesh(own, material, count)
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    mesh.castShadow = mesh.receiveShadow = true
+    mesh.frustumCulled = false
+    return mesh
+  }
+
+  /** Two lamps over each box that the driver watches, and two at the end of the lane. */
+  private lamps(): THREE.InstancedMesh {
+    const layout = this.layout!
+    const teams = layout.pits.boxes
+    const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.085, 12, 8).scale(0.6, 1, 1), new THREE.MeshBasicMaterial(), teams.length * 2 + 2)
+    const reach = layout.front - layout.box
+    teams.forEach((box, i) => {
+      for (const k of [0, 1]) {
+        const local = new THREE.Matrix4().setPosition(layout.side * 4.51, 2.25, -reach + (k ? 0.12 : -0.12))
+        mesh.setMatrixAt(i * 2 + k, frameAt(layout, box.at, layout.front).multiply(local))
+      }
+    })
+    const z = layout.exit > layout.to + 9 ? 4.4 : layout.front - 0.4
+    for (const k of [0, 1]) {
+      const local = new THREE.Matrix4().makeScale(2.1, 1.7, 1.7).setPosition(-layout.side * 0.12, 2.95 - k * 0.4, z)
+      mesh.setMatrixAt(teams.length * 2 + k, frameAt(layout, layout.exit, 0).multiply(local))
+    }
+    mesh.computeBoundingSphere()
+    return mesh
+  }
+
+  private signal(t: number) {
+    const { lights, layout } = this
+    if (!lights || !layout) return
+    const [off, red, green] = [new THREE.Color('#1a1313'), new THREE.Color(3, 0.06, 0.04), new THREE.Color(0.05, 2.4, 0.4)]
+    const teams = layout.pits.boxes
+    teams.forEach(({ team }, i) => {
+      const now = Crews.current(this.byTeam.get(team) ?? [], t)
+      const s = now?.service
+      const on = s && t > s.from - 8 && t < s.to + 2
+      const go = s && t >= s.to - 0.12
+      for (const k of [0, 1]) lights.setColorAt(i * 2 + k, !on ? off : go ? green : red)
+    })
+    // The lane is shut while the race is stopped.
+    const shut = this.replay.neutral(t) === 'red'
+    lights.setColorAt(teams.length * 2, shut ? red : off)
+    lights.setColorAt(teams.length * 2 + 1, shut ? off : green)
+    lights.instanceColor!.needsUpdate = true
+  }
+
+  dispose(): void {
+    this.object.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return
+      if (o instanceof THREE.InstancedMesh) o.dispose()
+      o.geometry.dispose()
+      const material = o.material as THREE.MeshStandardMaterial
+      material.map?.dispose()
+      // The wheel's material belongs to the cars, which use it again.
+      if (o !== this.wheels) material.dispose()
+    })
+    this.object.clear()
+  }
+}
+
+const isNight = (slug: string) => ['sakhir', 'jeddah', 'lusail', 'singapore', 'las-vegas', 'yas-marina-circuit'].includes(slug)

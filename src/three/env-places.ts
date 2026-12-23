@@ -1,0 +1,151 @@
+import type { Layer } from './env-textures'
+import type { Theme } from './theme'
+
+export type Species = 'broadleaf' | 'conifer' | 'pine' | 'palm'
+
+export interface Place {
+  /** What open land is made of. */
+  land: 'grass' | 'sand' | 'city'
+  /** Colours of the land, and of the strip beside the road. They stand in for the theme's. */
+  ground: string
+  verge: string
+  /** Kerb colours in turn. */
+  kerb: string[]
+  /** Tree species and their share. */
+  trees: [Species, number][]
+  /** Wall styles for low, middling and tall buildings, and the colours they are painted. */
+  walls: { low: Layer[]; middle: Layer[]; tall: Layer[] }
+  paint: string[]
+  /** Small houses have pitched tile roofs. */
+  tiles: string | null
+  /** Hills on the horizon: compass bearing they peak at, how wide in degrees, metres high. */
+  hills: [bearing: number, wide: number, high: number][]
+  /** Colour of far hills. */
+  far: string
+  /** How much of the country beyond the map is forest, from 0 to 1. */
+  wooded: number
+  /** Grass banks where people stand: from one corner number to another, and which side if that is known. */
+  banks?: [from: number, to: number, side?: 'outside'][]
+  /** Towers on the horizon: bearing, spread in degrees, metres away, tallest in metres, how many. */
+  skyline?: [bearing: number, spread: number, away: number, high: number, count: number]
+}
+
+const RED_WHITE = ['#c0221f', '#e9e9e6']
+
+const PARK: Place = {
+  land: 'grass',
+  ground: '#4c5f2c',
+  verge: '#526931',
+  kerb: RED_WHITE,
+  trees: [['broadleaf', 1]],
+  walls: { low: ['shed', 'suite', 'office'], middle: ['suite', 'office'], tall: ['glass', 'office'] },
+  paint: ['#d8dad8', '#c4c8c9', '#e4e2dc', '#aab1b5', '#8f999f'],
+  tiles: null,
+  hills: [[0, 360, 35]],
+  far: '#3d4f30',
+  wooded: 0.1,
+}
+const ITALY: Place = { ...PARK, walls: { ...PARK.walls, low: ['house', 'shed', 'suite'] }, paint: ['#e2cfa6', '#d9b98c', '#e8dcc4', '#cfa67f', '#dedad0'], tiles: '#a5583a' }
+const DESERT: Place = {
+  ...PARK,
+  land: 'sand',
+  ground: '#a68a62',
+  verge: '#98825f',
+  trees: [['palm', 1]],
+  paint: ['#d9cdb6', '#cbbd9f', '#e3dccb', '#bfb29b'],
+  hills: [[0, 360, 14]],
+  far: '#8f7a5a',
+  wooded: 0,
+}
+const CITY: Place = {
+  ...PARK,
+  land: 'city',
+  ground: '#57595a',
+  verge: '#4f5153',
+  walls: { low: ['house', 'office'], middle: ['office', 'balcony'], tall: ['glass', 'office'] },
+  paint: ['#d3cfc5', '#c2c4c4', '#dcd5c6', '#b3b4b0'],
+  wooded: 0,
+}
+
+/**
+ * What stands round each circuit. Everything placed exactly comes from the circuit file. This
+ * says what it is made of, and what lies beyond the edge of the file.
+ */
+const PLACES: Record<string, Partial<Place> & { like: Place }> = {
+  // In the Ardennes: spruce planted among beech and oak. The kerbs have been yellow and red since 2017.
+  'spa-francorchamps': {
+    like: PARK, ground: '#465a29', verge: '#4b612d', kerb: ['#c4231f', '#e8b90e'], trees: [['conifer', 0.6], ['broadleaf', 0.4]],
+    hills: [[0, 360, 60], [150, 150, 110], [330, 90, 80]], far: '#2f4228', tiles: '#4b4f55',
+    // People watch from grass banks at Raidillon, along Kemmel and above Pouhon.
+    wooded: 0.9, banks: [[4, 5], [10, 11, 'outside']],
+  },
+  // A valley floor at 660 m with the Seckau Alps to the north and the Seetal Alps to the south west.
+  spielberg: {
+    like: PARK, wooded: 0.6, ground: '#4d682c', verge: '#537031', trees: [['conifer', 0.8], ['broadleaf', 0.2]],
+    hills: [[0, 360, 90], [345, 130, 560], [225, 100, 480], [90, 80, 220]], far: '#33492d', tiles: '#7d4633',
+    // The hillside above turns 3 and 4.
+    banks: [[3, 4, 'outside']],
+  },
+  // Wooded hills by Ise Bay, with the Suzuka Mountains to the west.
+  suzuka: {
+    like: PARK, wooded: 0.6, ground: '#51632e', verge: '#576b33', trees: [['pine', 0.35], ['conifer', 0.25], ['broadleaf', 0.4]],
+    hills: [[0, 360, 25], [285, 120, 260]], far: '#36492f',
+    // Open hillside at Spoon.
+    banks: [[13, 14, 'outside']],
+  },
+  silverstone: { like: PARK, wooded: 0.15, ground: '#55672f', verge: '#5b6f35', hills: [[0, 360, 18]], banks: [[15, 16]] },
+  monza: { like: ITALY, wooded: 0.5, trees: [['broadleaf', 1]], ground: '#465c2b', hills: [[0, 360, 15], [0, 110, 120]] },
+  imola: { like: ITALY, wooded: 0.3, trees: [['broadleaf', 0.8], ['pine', 0.2]], hills: [[0, 360, 25], [205, 150, 130]] },
+  hungaroring: { like: PARK, wooded: 0.3, ground: '#616a35', verge: '#666f3a', hills: [[0, 360, 70]] },
+  zandvoort: { like: PARK, ground: '#6d7142', verge: '#747646', trees: [['broadleaf', 0.6], ['pine', 0.4]], hills: [[0, 360, 16]] },
+  catalunya: { like: PARK, wooded: 0.4, ground: '#666a38', verge: '#6b703e', trees: [['pine', 0.7], ['broadleaf', 0.3]], hills: [[0, 360, 60], [330, 150, 190]], tiles: '#a86444', paint: ITALY.paint },
+  melbourne: { like: PARK, ground: '#536830', hills: [[0, 360, 8]], skyline: [345, 40, 3200, 290, 60] },
+  'mexico-city': { like: PARK, ground: '#5b6a36', walls: { low: ['house', 'office', 'shed'], middle: ['office', 'suite'], tall: ['glass', 'office'] }, hills: [[0, 360, 60], [225, 120, 300]] },
+  // The one circuit here whose kerbs are known to be white, green and yellow.
+  interlagos: { like: PARK, wooded: 0.2, kerb: ['#e9e9e6', '#1f7a3d', '#e8c21a'], walls: { low: ['house', 'office'], middle: ['balcony', 'office'], tall: ['balcony', 'glass'] }, paint: ITALY.paint, tiles: '#9a5638', hills: [[0, 360, 55]], trees: [['broadleaf', 0.8], ['palm', 0.2]] },
+  austin: { like: PARK, wooded: 0.3, ground: '#6d6d3e', verge: '#6b7040', hills: [[0, 360, 25]] },
+  shanghai: { like: PARK, ground: '#55692f', hills: [[0, 360, 4]] },
+  sepang: { like: PARK, wooded: 0.5, ground: '#4a6a28', verge: '#50712d', trees: [['palm', 0.55], ['broadleaf', 0.45]], hills: [[0, 360, 30], [60, 120, 90]], far: '#35502c' },
+  // An island park in the St Lawrence, with the city centre and Mount Royal across the water.
+  montreal: { like: PARK, wooded: 0.15, ground: '#4e652d', verge: '#55702f', hills: [[0, 360, 6], [295, 36, 150]], skyline: [285, 34, 2900, 200, 70] },
+  // Steep hills behind the town, open sea in front.
+  'monte-carlo': {
+    like: CITY, trees: [['broadleaf', 0.4], ['palm', 0.35], ['pine', 0.25]], ground: '#66635c', verge: '#525456',
+    walls: { low: ['house', 'balcony', 'stone'], middle: ['balcony', 'house', 'balcony'], tall: ['balcony', 'balcony', 'office'] },
+    paint: ['#e6cfa4', '#ecdcc0', '#e2bd95', '#f0e8d8', '#dcae8a', '#e9d8b5'], tiles: '#b0623f', hills: [[0, 360, 20], [315, 170, 480]], far: '#5b6347',
+  },
+  // Pale limestone fronts in the centre.
+  baku: {
+    like: CITY, trees: [['broadleaf', 0.7], ['pine', 0.3]], ground: '#6a665c', walls: { low: ['stone', 'stone', 'house'], middle: ['stone'], tall: ['glass', 'balcony'] },
+    paint: ['#dccba6', '#e3d6b9', '#cfba92', '#d8c8a8'], hills: [[0, 360, 25], [250, 110, 110]], far: '#7d7458',
+  },
+  singapore: { like: CITY, trees: [['broadleaf', 0.75], ['palm', 0.25]], ground: '#4c5150', walls: { low: ['office', 'glass'], middle: ['glass', 'office'], tall: ['glass'] }, hills: [[0, 360, 5]], skyline: [225, 70, 1500, 270, 70] },
+  // A flat desert valley ringed by bare mountains.
+  'las-vegas': { like: CITY, trees: [['palm', 1]], ground: '#54524e', walls: { low: ['office', 'shed', 'suite'], middle: ['office', 'glass'], tall: ['glass', 'balcony', 'glass'] }, hills: [[0, 360, 40], [280, 130, 420], [90, 110, 260]], far: '#6b5a48' },
+  miami: { like: CITY, land: 'grass', trees: [['palm', 0.8], ['broadleaf', 0.2]], ground: '#5a6e36', verge: '#566a38', hills: [[0, 360, 3]] },
+  madring: { like: CITY, ground: '#77715e', verge: '#5d5c57', trees: [['pine', 0.5], ['broadleaf', 0.5]], hills: [[0, 360, 20], [330, 100, 120]] },
+  jeddah: { like: DESERT, verge: '#5b5a57', hills: [[0, 360, 4]] },
+  sakhir: { like: DESERT },
+  lusail: { like: DESERT },
+  'yas-marina-circuit': { like: DESERT, hills: [[0, 360, 4]] },
+}
+
+export function placeOf(slug: string, theme: Theme): Place {
+  const known = PLACES[slug]
+  if (known) {
+    const { like, ...own } = known
+    return { ...like, ...own }
+  }
+  return { ...PARK, ground: theme.ground, verge: theme.verge }
+}
+
+/** Metres the horizon stands above the plain at a compass bearing, before the ridge line is roughened. */
+export function hillAt(place: Place, bearing: number): number {
+  let high = 0
+  for (const [peak, wide, h] of place.hills) {
+    const off = Math.abs(((bearing - peak + 540) % 360) - 180)
+    const f = wide >= 360 ? 1 : Math.max(0, 1 - (off / (wide / 2)) ** 2)
+    high = Math.max(high, h * f)
+  }
+  return high
+}

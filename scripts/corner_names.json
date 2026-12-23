@@ -1,0 +1,409 @@
+{
+ "Sakhir": {
+  "source": [
+   "https://www.formula1.com/en/latest/article/bahrain-to-name-first-corner-after-schumacher.uGWCv5Gk0wOb15L1zMrc0"
+  ],
+  "corners": {
+   "1": "Michael Schumacher"
+  }
+ },
+ "Jeddah": {
+  "source": [
+   "https://www.mclaren.com/racing/formula-1/2021/saudi-arabian-grand-prix/jeddah-track-guide/"
+  ],
+  "corners": {}
+ },
+ "Melbourne": {
+  "source": [
+   "https://live.planetf1.com/f1-gp-tracks/melbourne",
+   "https://www.total-motorsport.com/f1-australian-grand-prix-track-guide-albert-park-circuit/"
+  ],
+  "corners": {
+   "1": "Jones",
+   "2": "Brabham",
+   "7": "Marina",
+   "8": "Lauda"
+  }
+ },
+ "Suzuka": {
+  "source": [
+   "https://www.racedata.ai/blogposts/suzuka-track-map",
+   "https://www.autosport.com/location/suzuka/27997/"
+  ],
+  "corners": {
+   "1": "First Curve",
+   "2": "First Curve",
+   "3": "S Curves",
+   "4": "S Curves",
+   "5": "S Curves",
+   "6": "S Curves",
+   "7": "Dunlop",
+   "8": "Degner 1",
+   "9": "Degner 2",
+   "11": "Hairpin",
+   "12": "200R",
+   "13": "Spoon",
+   "14": "Spoon",
+   "15": "130R",
+   "16": "Casio Triangle",
+   "17": "Casio Triangle"
+  }
+ },
+ "Shanghai": {
+  "source": [
+   "https://www.formula1.com/en/latest/article/circuit-guide-everything-you-need-to-know-about-the-shanghai-international.1b0f0ghbsPMRsHJoHTt6eB"
+  ],
+  "corners": {}
+ },
+ "Miami": {
+  "source": [
+   "https://www.mclaren.com/racing/formula-1/2022/miami-grand-prix/miami-track-guide/"
+  ],
+  "corners": {}
+ },
+ "Imola": {
+  "source": [
+   "https://www.racedata.ai/blogposts/imola-track-map",
+   "https://www.total-motorsport.com/emilia-romagna-grand-prix-track-guide-imola/"
+  ],
+  "corners": {
+   "2": "Tamburello",
+   "3": "Tamburello",
+   "4": "Tamburello",
+   "5": "Villeneuve",
+   "6": "Villeneuve",
+   "7": "Tosa",
+   "9": "Piratella",
+   "11": "Acque Minerali",
+   "12": "Acque Minerali",
+   "13": "Acque Minerali",
+   "14": "Variante Alta",
+   "15": "Variante Alta",
+   "17": "Rivazza",
+   "18": "Rivazza"
+  }
+ },
+ "Monte Carlo": {
+  "source": [
+   "https://www.formula1.com/en/latest/article/explained-how-every-monaco-corner-got-its-name.5ClYqWmfpeUpsRJA6mDNaX",
+   "https://www.total-motorsport.com/monaco-gp-corner-names-circuit-de-monaco/"
+  ],
+  "corners": {
+   "1": "Sainte-Dévote",
+   "2": "Beau Rivage",
+   "3": "Massenet",
+   "4": "Casino",
+   "5": "Mirabeau Haute",
+   "6": "Grand Hotel Hairpin",
+   "7": "Mirabeau Bas",
+   "8": "Portier",
+   "9": "Tunnel",
+   "10": "Nouvelle Chicane",
+   "11": "Nouvelle Chicane",
+   "12": "Tabac",
+   "13": "Louis Chiron",
+   "14": "Louis Chiron",
+   "15": "Piscine",
+   "16": "Piscine",
+   "17": "La Rascasse",
+   "18": "La Rascasse",
+   "19": "Antony Noghès"
+  }
+ },
+ "Montreal": {
+  "source": [
+   "https://racetrackdesigner.com/tracks/montreal.html",
+   "https://www.total-motorsport.com/f1-wall-of-champions-canadian-grand-prix/"
+  ],
+  "corners": {
+   "1": "Senna S",
+   "2": "Senna S",
+   "8": "Pont de la Concorde",
+   "9": "Pont de la Concorde",
+   "10": "L'Épingle",
+   "14": "Wall of Champions"
+  }
+ },
+ "Catalunya": {
+  "source": [
+   "https://www.total-motorsport.com/barcelona-gp-corner-names-circuit-de-barcelona-catalunya/",
+   "https://getraceiq.com/guides/tracks/catalunya/#catalunya-no-chicane"
+  ],
+  "corners": {
+   "1": "Elf",
+   "3": "Renault",
+   "4": "Repsol",
+   "5": "Seat",
+   "7": "Würth",
+   "9": "Campsa",
+   "10": "La Caixa",
+   "12": "Banc Sabadell",
+   "13": "Europcar",
+   "14": "New Holland"
+  }
+ },
+ "Spielberg": {
+  "source": [
+   "https://redbullring.com/en/events-tickets/formula-1/formula-1-circuit",
+   "https://speedfactory.one/red-bull-ring-kurven?lang=en",
+   "https://ferrari.com/en-EN/auto/passione-ferrari-club-challenge-spielberg-2023"
+  ],
+  "corners": {
+   "1": "Niki Lauda",
+   "3": "Remus",
+   "4": "Rauch",
+   "7": "Graz",
+   "9": "Jochen Rindt"
+  }
+ },
+ "Silverstone": {
+  "source": [
+   "https://www.formula1.com/en/latest/article/explained-how-every-silverstone-corner-got-its-name.idMlxFC2gfN2ApcPmifxN",
+   "https://www.total-motorsport.com/british-gp-silverstone-corner-names-history-guide/"
+  ],
+  "corners": {
+   "1": "Abbey",
+   "2": "Farm",
+   "3": "Village",
+   "4": "The Loop",
+   "5": "Aintree",
+   "6": "Brooklands",
+   "7": "Luffield",
+   "8": "Woodcote",
+   "9": "Copse",
+   "10": "Maggotts",
+   "12": "Becketts",
+   "13": "Becketts",
+   "14": "Chapel",
+   "15": "Stowe",
+   "16": "Vale",
+   "17": "Club",
+   "18": "Club"
+  }
+ },
+ "Hungaroring": {
+  "source": [
+   "https://hungaroring.hu/site/en/media/news/the-hungarorings-corners-have-officially-been-named",
+   "https://www.formula1.com/en/latest/article/hamilton-amongst-f1-stars-honoured-as-hungaroring-announces-corner-names-to-celebrate-40th-anniversary.7Mrnph7CvCryI89FwHjYD9"
+  ],
+  "corners": {
+   "1": "Piquet",
+   "2": "Hamilton",
+   "3": "Spring",
+   "4": "Mansell",
+   "5": "Mogyoród",
+   "6": "Driving Center",
+   "7": "Driving Center",
+   "8": "Buda",
+   "9": "Pest",
+   "10": "Danube",
+   "11": "Alesi",
+   "12": "Schumacher",
+   "13": "Senna",
+   "14": "Szisz"
+  }
+ },
+ "Spa-Francorchamps": {
+  "source": [
+   "https://www.formula1.com/en/latest/article/explained-how-every-corner-at-the-circuit-de-spa-francorchamps-got-its-name.1o6cyXf5F6q9VFFcgMqTqs",
+   "https://www.racedata.ai/blogposts/spa-francorchamps-track-map"
+  ],
+  "corners": {
+   "1": "La Source",
+   "2": "Eau Rouge",
+   "3": "Raidillon",
+   "4": "Raidillon",
+   "5": "Les Combes",
+   "6": "Les Combes",
+   "7": "Malmedy",
+   "8": "Bruxelles",
+   "9": "Jacky Ickx",
+   "10": "Pouhon",
+   "11": "Pouhon",
+   "12": "Fagnes",
+   "13": "Fagnes",
+   "14": "Stavelot",
+   "15": "Paul Frère",
+   "16": "Blanchimont",
+   "17": "Blanchimont",
+   "18": "Bus Stop",
+   "19": "Bus Stop"
+  }
+ },
+ "Zandvoort": {
+  "source": [
+   "https://www.circuitzandvoort.nl/en/corners/",
+   "https://www.mercedesamgf1.com/news/explained-how-the-zandvoort-corners-got-their-names"
+  ],
+  "corners": {
+   "1": "Tarzanbocht",
+   "2": "Gerlachbocht",
+   "3": "Hugenholtzbocht",
+   "4": "Hunserug",
+   "5": "Rob Slotemakerbocht",
+   "6": "Scheivlak",
+   "7": "Scheivlak",
+   "8": "Mastersbocht",
+   "11": "Hans Ernstbocht",
+   "12": "Hans Ernstbocht",
+   "14": "Arie Luyendijkbocht"
+  }
+ },
+ "Monza": {
+  "source": [
+   "https://www.formula1.com/en/latest/article/explained-how-every-corner-at-monza-got-its-name.53lIthEwI2Ko9BC8YRnuZK",
+   "https://www.mercedesamgf1.com/news/explained-how-the-monza-corners-got-their-names"
+  ],
+  "corners": {
+   "1": "Variante del Rettifilo",
+   "2": "Variante del Rettifilo",
+   "3": "Curva Grande",
+   "4": "Variante della Roggia",
+   "5": "Variante della Roggia",
+   "6": "Lesmo 1",
+   "7": "Lesmo 2",
+   "8": "Variante Ascari",
+   "9": "Variante Ascari",
+   "10": "Variante Ascari",
+   "11": "Parabolica"
+  }
+ },
+ "Baku": {
+  "source": [
+   "https://www.formula1.com/en/latest/article/circuit-guide-everything-you-need-to-know-about-the-baku-city-circuit.320UGBNQu2ALdgAtax1gRn",
+   "https://www.total-motorsport.com/azerbaijan-grand-prix-track-guide-baku-city-circuit/"
+  ],
+  "corners": {
+   "8": "Castle Section",
+   "9": "Castle Section",
+   "10": "Castle Section"
+  }
+ },
+ "Singapore": {
+  "source": [
+   "https://en.wikipedia.org/wiki/Marina_Bay_Street_Circuit",
+   "https://www.oneshift.com/articles/news/new-corner-names-for-singapore-grand-prix-circuit/"
+  ],
+  "corners": {
+   "1": "Sheares",
+   "7": "Memorial"
+  }
+ },
+ "Austin": {
+  "source": [
+   "https://circuitoftheamericas.com/blog/2023/9/29/cota-crash-course/",
+   "https://racer.com/2022/10/17/cota-to-name-final-turn-the-andretti/"
+  ],
+  "corners": {
+   "1": "Big Red",
+   "3": "Esses",
+   "4": "Esses",
+   "5": "Esses",
+   "11": "Bobby Pin",
+   "20": "The Andretti"
+  }
+ },
+ "Mexico City": {
+  "source": [
+   "https://www.mexicogp.mx/noticia/mexico-gp-como-se-llaman-las-curvas-del-autodromo-hermanos-rodriguez/",
+   "https://www.mexicogp.mx/wp-content/uploads/files_mf/1664897614221003NombredelascurvasyrectasAHR.pdf"
+  ],
+  "corners": {
+   "1": "Moisés Solana",
+   "2": "Moisés Solana",
+   "3": "Moisés Solana",
+   "4": "Ese del Lago",
+   "5": "Ese del Lago",
+   "6": "Recorte Rebaque",
+   "7": "Esses",
+   "8": "Esses",
+   "9": "Esses",
+   "10": "Esses",
+   "11": "Esses",
+   "12": "Adrián Fernández",
+   "13": "Foro Sol",
+   "14": "Foro Sol",
+   "15": "Foro Sol",
+   "16": "Foro Sol",
+   "17": "Nigel Mansell"
+  }
+ },
+ "Interlagos": {
+  "source": [
+   "https://www.mercedesamgf1.com/news/how-the-interlagos-corners-got-their-names",
+   "https://www.band.com.br/esportes/velocidade/voce-sabia-confira-os-nomes-e-das-cruvas-do-autodromo-de-interlagos"
+  ],
+  "corners": {
+   "1": "S do Senna",
+   "2": "S do Senna",
+   "3": "Curva do Sol",
+   "4": "Descida do Lago",
+   "5": "Descida do Lago",
+   "6": "Ferradura",
+   "7": "Ferradura",
+   "8": "Laranjinha",
+   "9": "Pinheirinho",
+   "10": "Bico de Pato",
+   "11": "Mergulho",
+   "12": "Junção",
+   "13": "Café",
+   "14": "Subida dos Boxes"
+  }
+ },
+ "Las Vegas": {
+  "source": [
+   "https://www.formula1.com/en/latest/article/circuit-guide-everything-you-need-to-know-about-the-las-vegas-strip-circuit.1W9ULMy0aEkvfsJ9tRzItg"
+  ],
+  "corners": {}
+ },
+ "Lusail": {
+  "source": [
+   "https://www.formula1.com/en/latest/article/circuit-guide-everything-you-need-to-know-about-the-lusail-international-circuit.5QWk6JkgFRrObe3OR2mROI"
+  ],
+  "corners": {}
+ },
+ "Yas Marina Circuit": {
+  "source": [
+   "https://www.yasmarinacircuit.com/en/w/track-reveal-1",
+   "https://oversteer48.com/?p=26455"
+  ],
+  "corners": {
+   "5": "North Hairpin",
+   "9": "Marsa"
+  }
+ },
+ "Madring": {
+  "source": [
+   "https://www.madring.com/notas-prensa/diseno-circuito",
+   "https://www.gpfans.com/en/f1-news/1090098/f1-madring-spanish-grand-prix-track-guide-facts-overtaking-points-key-info/"
+  ],
+  "corners": {
+   "3": "Hortaleza",
+   "6": "Las Cárcavas",
+   "7": "Las Cárcavas",
+   "8": "El Búnker",
+   "12": "La Monumental",
+   "14": "Enlazadas de Valdebebas",
+   "15": "Enlazadas de Valdebebas",
+   "16": "Enlazadas de Valdebebas",
+   "18": "Norte",
+   "22": "El Parque"
+  }
+ },
+ "Sepang": {
+  "source": [
+   "https://sepangtravel.com/guides/sepang-track-guide/",
+   "https://en.wikipedia.org/wiki/Sepang_International_Circuit",
+   "https://www.lightsoutblog.com/sepang-international-circuit-the-ultimate-track-guide/"
+  ],
+  "corners": {
+   "1": "Pangkor Laut",
+   "4": "Langkawi",
+   "6": "Genting",
+   "7": "KLIA",
+   "8": "KLIA",
+   "9": "Berjaya Tioman",
+   "14": "Sunway Lagoon"
+  }
+ }
+}

@@ -1,0 +1,140 @@
+import * as THREE from 'three'
+import type { Course, Pose } from '../engine/course'
+
+export type View = 'map' | 'tv' | 'chase' | 'onboard' | 'heli'
+
+/** What the cameras need to know about the scenery. */
+export interface Sight {
+  blocked(x: number, z: number): boolean
+  /** True when a tree or building stands between two points. */
+  hides(from: THREE.Vector3, to: THREE.Vector3): boolean
+}
+
+export interface Orbit {
+  /** Radians round the car, and radians of tilt. */
+  yaw: number
+  tilt: number
+}
+
+/** Each trackside camera covers a stretch of road, checked at this many places. */
+const SLOTS = 11
+
+/** Places the camera from the race time alone, so jumping about in time never leaves it behind. */
+export class Cameras {
+  readonly camera = new THREE.PerspectiveCamera(60, 1, 0.5, 6000)
+  /** The trackside camera for each short piece of the lap. */
+  private spots: THREE.Vector3[] = []
+
+  constructor(private course: Course, private world: Sight) {
+    const count = Math.max(8, Math.round(course.length / 330))
+    for (let i = 0; i < count; i++) this.spots.push(...this.cover(i / count, 1 / count))
+  }
+
+  /** Picks the camera that sees most of a stretch, then cuts to others where that one is blocked. */
+  private cover(from: number, long: number): THREE.Vector3[] {
+    // Three places to each piece of road: its start, middle and end. Cars run wide, so check both sides too.
+    const points = Array.from({ length: SLOTS * 2 + 1 }, (_, i) => {
+      return [0, -5, 5].map((off) => {
+        const p = this.course.at(from + (i / (SLOTS * 2)) * long, off)
+        return new THREE.Vector3(p.x, p.y + 0.6, p.z)
+      })
+    })
+    const targets = Array.from({ length: SLOTS }, (_, i) => points[i * 2 + 1][0])
+    const sees = (spot: THREE.Vector3) => {
+      const clear = points.map((across) => !across.some((p) => this.world.hides(spot, p)))
+      return targets.map((_, i) => clear[i * 2] && clear[i * 2 + 1] && clear[i * 2 + 2])
+    }
+    const options: { spot: THREE.Vector3; seen: boolean[] }[] = []
+    for (const spot of this.places(from + long / 2)) {
+      const seen = sees(spot)
+      if (seen.every(Boolean)) return targets.map(() => spot)
+      options.push({ spot, seen })
+    }
+    for (const part of [0.15, 0.85]) {
+      for (const spot of this.places(from + long * part)) options.push({ spot, seen: sees(spot) })
+    }
+    const out: THREE.Vector3[] = new Array(SLOTS)
+    const left = new Set(targets.keys())
+    while (left.size) {
+      const gain = (o: { seen: boolean[] }) => [...left].filter((i) => o.seen[i]).length
+      const best = options.reduce((a, b) => (gain(b) > gain(a) ? b : a))
+      if (!gain(best)) break
+      for (const i of [...left]) {
+        if (!best.seen[i]) continue
+        out[i] = best.spot
+        left.delete(i)
+      }
+    }
+    // Anything still hidden is filmed from right above it.
+    for (const i of left) out[i] = targets[i].clone().add(new THREE.Vector3(6, 16, 6))
+    return out
+  }
+
+  /** Places to film from beside the road, best first: the outside of the bend, then a crane over the edge. */
+  private *places(progress: number) {
+    const { course } = this
+    const road = course.at(progress)
+    const edges = course.edges(progress)
+    const outside = course.bend(progress) > 0 ? -1 : 1
+    for (const away of [13, 10, 17, 7, 22]) {
+      for (const side of [outside, -outside]) {
+        const off = (side < 0 ? edges.left : edges.right) + away
+        const p = course.at(progress, side * off)
+        const land = course.survey(p.x, p.z)
+        if (land.away < off - 2 || this.world.blocked(p.x, p.z)) continue
+        for (const up of [5.5, 10]) yield new THREE.Vector3(p.x, Math.max(land.y, road.y) + up, p.z)
+      }
+    }
+    for (const side of [outside, -outside]) {
+      const p = course.at(progress, side * (side < 0 ? edges.left : edges.right))
+      for (const up of [8, 14]) yield new THREE.Vector3(p.x, p.y + up, p.z)
+    }
+  }
+
+  /** `spot` films the car from somewhere else than the usual trackside cameras, as in the pits. */
+  place(view: View, car: Pick<Pose, 'x' | 'y' | 'z' | 'dx' | 'dz' | 'slope'>, progress: number, orbit: Orbit, spot: THREE.Vector3 | null = null) {
+    const { camera, course } = this
+    const eye = camera.position
+    let fov = 60
+    let near = 0.5
+    const lap = progress - Math.floor(progress)
+    if (view === 'tv') {
+      eye.copy(spot ?? this.spots[Math.min(Math.floor(lap * this.spots.length), this.spots.length - 1)])
+      const far = Math.hypot(eye.x - car.x, eye.z - car.z, eye.y - car.y)
+      // A longer lens when the car is far away, as a camera operator would.
+      fov = Math.min(50, Math.max(6, THREE.MathUtils.radToDeg(2 * Math.atan(9 / far))))
+      near = 1
+      camera.lookAt(car.x, car.y + 1, car.z)
+    } else if (view === 'onboard') {
+      eye.set(car.x - car.dx * 0.75, car.y + 1.32 - car.slope * 0.75, car.z - car.dz * 0.75)
+      fov = 68
+      near = 0.12
+      camera.lookAt(eye.x + car.dx * 20, eye.y + car.slope * 20 - 1.9, eye.z + car.dz * 20)
+    } else {
+      const heli = view === 'heli'
+      // The helicopter follows the general direction of the road, not every kink in it.
+      const reach = (heli ? 130 : 12) / course.length
+      const [a, b] = [course.at(progress - reach), course.at(progress + reach)]
+      const len = Math.hypot(b.x - a.x, b.z - a.z) || 1
+      let [hx, hz] = heli ? [(b.x - a.x) / len, (b.z - a.z) / len] : [car.dx, car.dz]
+      const [c, s] = [Math.cos(orbit.yaw), Math.sin(orbit.yaw)]
+      ;[hx, hz] = [hx * c - hz * s, hx * s + hz * c]
+      const tilt = Math.min(1.45, Math.max(0.04, (heli ? 0.72 : 0.27) + orbit.tilt))
+      const far = heli ? 62 : 8.2
+      const flat = Math.cos(tilt) * far
+      eye.set(car.x - hx * flat, car.y + 0.9 + Math.sin(tilt) * far, car.z - hz * flat)
+      const behind = orbit.yaw === 0 && !heli ? car.y - car.slope * flat + 1.3 : -Infinity
+      const land = heli ? -Infinity : course.survey(eye.x, eye.z).y + 0.8
+      eye.y = Math.max(eye.y - (heli ? 0 : car.slope * flat * Math.cos(orbit.yaw)), behind, land)
+      fov = heli ? 45 : 62
+      const ahead = heli ? 10 : 5
+      camera.lookAt(car.x + hx * ahead, car.y + 0.9 + (heli ? 0 : car.slope * ahead * Math.cos(orbit.yaw)), car.z + hz * ahead)
+    }
+    // Keep the same width in view on a tall phone screen.
+    const wide = Math.min(1, camera.aspect / 1.35)
+    camera.fov = Math.min(80, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) / wide)))
+    camera.near = near
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+  }
+}

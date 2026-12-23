@@ -62,6 +62,7 @@
 {"id": "2026-italian", "season": 2026, "round": 13, "race": "Italian Grand Prix", "circuit": "Monza", "date": "2026-09-06"},
 {"id": "2026-spanish", "season": 2026, "round": 14, "race": "Spanish Grand Prix", "circuit": "Madring", "date": "2026-09-13"},
 {"id": "2026-azerbaijan", "season": 2026, "round": 15, "race": "Azerbaijan Grand Prix", "circuit": "Baku", "date": "2026-09-26"},
+{"id": "2026-malaysian", "season": 2026, "round": 16, "race": "Bahrain Grand Prix in Malaysia", "circuit": "Sepang", "date": "2026-10-04"},
 {"id": "2026-singapore", "season": 2026, "round": 17, "race": "Singapore Grand Prix", "circuit": "Singapore", "date": "2026-10-11"},
 {"id": "2026-united-states", "season": 2026, "round": 18, "race": "United States Grand Prix", "circuit": "Austin", "date": "2026-10-25"},
 {"id": "2026-mexico-city", "season": 2026, "round": 19, "race": "Mexico City Grand Prix", "circuit": "Mexico City", "date": "2026-11-01"},

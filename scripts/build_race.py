@@ -17,13 +17,14 @@ columns store all low bytes, then all high bytes, because that compresses better
     throttle   uint8  percent, differences mod 256
     flags      uint8  gear | brake << 4 | in pit lane << 5
 """
-import gzip, json, os, sys
+import gzip, json, os, re, sys
 import numpy as np
 
 DT = 0.5
 P_SCALE = 20000
 XY_STEP = 4
 N = 2400  # points on the reference line
+CIRCUIT_NAMES = {"Kuala Lumpur": "Sepang"}  # the feed uses the city
 TYRES = dict(SOFT="S", MEDIUM="M", HARD="H", INTERMEDIATE="I", WET="W")
 num = lambda v: v if isinstance(v, (int, float)) and v == v else None
 arr = lambda v: np.array([x if num(x) is not None else np.nan for x in v], float)
@@ -73,7 +74,7 @@ def read_car(load, d):
                          fresh=prev_end is None or start - prev_end > 1,
                          time=num(L["time"][i]), pos=num(L["pos"][i]),
                          pin=num(L["pin"][i]), pout=num(L["pout"][i]),
-                         sectors=[num(L["s1T"][i]), num(L["s2T"][i])],
+                         sectors=[num(L["s1T"][i]), num(L["s2T"][i])], s3=num(L["s3"][i]),
                          tyre=TYRES.get(L["compound"][i], "?"),
                          age=int(num(L["life"][i]) or 0), stint=int(num(L["stint"][i]) or 1)))
         prev_end = end
@@ -82,6 +83,57 @@ def read_car(load, d):
     if not laps or max(l["tel"]["speed"].max() for l in laps) < 30:
         laps = []
     return dict(info=d, laps=laps)
+
+
+def fix_clocks(racing):
+    """Correct lap ends that disagree with the car's own sector times.
+
+    In Malaysia in 2026 the feed ended every lap of 21 cars 19.6 s early. Their sector and pit
+    times were right, and the end of sector two plus the time for sector three gives the true end.
+    """
+    for c in racing:
+        laps = c["laps"]
+        off = [l["sectors"][1] + l["s3"] - l["end"] for l in laps if l["done"] and l["sectors"][1] and l["s3"]]
+        off = float(np.median(off)) if off else 0
+        if abs(off) < 2:
+            continue
+        print(f'{c["info"]["driver"]}: lap ends moved by {off:+.2f} s')
+        # The telemetry was cut at the wrong times too, so join it up and cut it again.
+        whole = {k: np.concatenate([l["tel"][k] for l in laps]) for k in laps[0]["tel"]}
+        time, keep = np.unique(whole["time"], return_index=True)
+        whole = {k: v[keep] for k, v in whole.items()}
+        for i, l in enumerate(laps):
+            l["start"] += off if i else 0  # the start of the race is right
+            l["end"] += off if l["done"] else 0
+        if laps[-1]["done"] and time[-1] < laps[-1]["end"] - 1:
+            # Nothing was recorded for the last few seconds. Repeat them from the lap before.
+            step = laps[-1]["end"] - laps[-1]["start"]
+            tail = (time > time[-1] - step) & (time <= laps[-1]["start"])
+            whole = {k: np.r_[v, v[tail] + (step if k == "time" else 0)] for k, v in whole.items()}
+        for l in laps:
+            m = (whole["time"] >= l["start"] - 1e-6) & (whole["time"] <= l["end"] + 0.5)
+            l["tel"] = {k: v[m] for k, v in whole.items()}
+
+
+def wet_start(load, info, racing):
+    """When the field lined up again after starting the race behind the safety car, if it did.
+
+    The status feed leaves this out. Race control announces the standing start a lap ahead.
+    """
+    try:
+        log = load("rcm.json")
+    except FileNotFoundError:
+        return None
+    zero = np.datetime64(info["t0_date"])
+    said = [((np.datetime64(t) - zero) / np.timedelta64(1, "s"), m) for t, m in zip(log["time"], log["msg"])]
+    go = info["session_start_time"]
+    before = [m for t, m in said if t < go and m.startswith("SAFETY CAR LIGHTS")]
+    call = [t for t, m in said if go < t < go + 1200 and m == "STANDING START"]
+    if not before or not before[-1].endswith("ON") or not call:
+        return None
+    # Cars that turned into the pits to change tyres end this lap early, so they do not count.
+    return min((l["end"] for c in racing for l in c["laps"]
+                if l["done"] and l["pin"] is None and l["start"] < call[0] < l["end"]), default=None)
 
 
 def reference_line(racing):
@@ -229,6 +281,7 @@ def build(src, out_dir, rid, lender=None):
     t0 = info["session_start_time"]
     cars = [read_car(load, d) for d in driver_records(load, info["session_info"]["StartDate"][:4])]
     racing = [c for c in cars if c["laps"]]
+    fix_clocks(racing)
     everything = [l for c in racing for l in c["laps"]]
     if lender:
         lent = json.load(open(os.path.join(out_dir, lender + ".json"), encoding="utf-8"))
@@ -271,7 +324,9 @@ def build(src, out_dir, rid, lender=None):
         T, P, cols = [], [], {k: [] for k in ("x", "y", "speed", "throttle", "gear", "brake")}
         for i, l in enumerate(c["laps"]):
             t = l["tel"]
-            T.append(t["time"]), P.append(i + l["p"])
+            # A car waiting at the line has not crossed it yet: keep it just short until its time comes.
+            short = 1 - 1e-4 * np.clip(l["end"] - t["time"], 0, 60) if l["done"] else 1
+            T.append(t["time"]), P.append(i + np.minimum(l["p"], short))
             for k in cols:
                 cols[k].append(t[k])
             if l["done"]:  # the crossing itself, exactly
@@ -373,6 +428,8 @@ def build(src, out_dir, rid, lender=None):
 
     # Safety cars and red flags. Status codes: 4 safety car, 5 red, 6 virtual, 7 virtual ending.
     neutral, open_ = [], None
+    if t := wet_start(load, info, racing):
+        neutral.append(["sc", 0.0, round(float(clock(t)), 1)])
     ts = info["track_status"]
     for t, s in list(zip(ts["Time"], map(str, ts["Status"]))) + [(flag, "1")]:
         kind = {"4": "sc", "5": "red", "6": "vsc", "7": "vsc"}.get(s)
@@ -406,9 +463,12 @@ def build(src, out_dir, rid, lender=None):
     if lender:
         lane = lent["pitLane"]
     mt = info["session_info"]["Meeting"]
-    name = mt["Name"]
+    # A race held away from home, such as "BAHRAIN GRAND PRIX IN MALAYSIA".
+    away = re.search(r"GRAND PRIX IN ([A-Z ]+?) \d{4}$", mt.get("OfficialName", ""))
+    country = away[1].title() if away else mt["Country"]["Name"]
+    name = mt["Name"] + (f" in {country}" if away else "")
     meta = dict(
-        id=rid, race=name, circuit=mt["Circuit"]["ShortName"], country=mt["Country"]["Name"],
+        id=rid, race=name, circuit=CIRCUIT_NAMES.get(mt["Circuit"]["ShortName"], mt["Circuit"]["ShortName"]), country=country,
         date=info["session_info"]["StartDate"][:10], totalLaps=total, dt=DT, samples=len(grid),
         progressScale=P_SCALE, xyStep=XY_STEP, lapLength=round(length),
         track=np.round(ref[::6]).astype(int).tolist(), pitLane=lane,
