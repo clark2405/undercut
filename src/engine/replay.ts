@@ -118,11 +118,13 @@ export class Replay {
       status: this.status(car, t),
       tyre: this.currentTyre(car, t),
     }))
+    const level = (progress: number) => Math.round(progress * this.meta.progressScale)
+    const crossed = (r: { driver: Driver; progress: number }) => r.driver.laps[Math.round(r.progress) - 1]?.end ?? 0
     rows.sort((a, b) => {
       const out = Number(a.status === 'retired') - Number(b.status === 'retired')
       if (out) return out
-      // Level on laps only happens once both have finished, so the clock decides.
-      return b.progress - a.progress || (a.driver.finish ?? 0) - (b.driver.finish ?? 0)
+      // Cars can be level after the flag, or queued on the line. Whoever crossed it first is ahead.
+      return level(b.progress) - level(a.progress) || crossed(a) - crossed(b)
     })
     const leader = rows[0]
     return rows.map((r, i) => {
