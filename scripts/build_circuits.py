@@ -188,6 +188,8 @@ def scenery(features, place, line, left, right, pit):
     ring = lambda g: [int(round(v * 10)) for xy in g.exterior.coords[:-1] for v in xy]
     out = dict(stands=[], buildings=[], water=[], woods=[], sand=[], paved=[], trees=[])
     trees = []
+    gravel = shapely.union_all([place(shapely.make_valid(shapely.from_wkb(f["geometry"])))
+                                for f in features if f.get("class") in ("sand", "gravel", "shingle")])
 
     def add(kind, shape, reach, tolerance, smallest):
         shape = shape.buffer(0).intersection(near[reach]).difference(clear)
@@ -205,6 +207,12 @@ def scenery(features, place, line, left, right, pit):
         if kind == "building":
             stand = cls in ("grandstand", "stadium")
             if g.area < (30 if stand else 50) or not g.intersects(near[260 if stand else 160]):
+                continue
+            # Shapes with no class were found by computer in satellite pictures. Some are gravel traps
+            # mistaken for a pale roof, and some were measured to be flat on the ground.
+            if not cls and f.get("height") is not None and f["height"] < 2:
+                continue
+            if not cls and g.intersects(near[60]) and g.intersection(gravel).area > g.area * 0.5:
                 continue
             free = g.difference(clear)
             if free.area < g.area * 0.6:  # a bridge or gate over the track, or a changed layout
