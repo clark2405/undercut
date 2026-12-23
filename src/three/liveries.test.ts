@@ -35,7 +35,7 @@ describe('liveries', () => {
 
   it('uses only full hex colours', () => {
     const liveries = [...races].flatMap(([id, drivers]) => drivers.map((d) => liveryFor(id, d)))
-    for (const { finish: _, ...zones } of liveries) {
+    for (const { finish: _, wheel: _w, ...zones } of liveries) {
       for (const paint of Object.values(zones)) for (const c of colours(paint)) expect(c).toMatch(/^#[0-9a-f]{6}$/i)
     }
   })
@@ -51,6 +51,19 @@ describe('liveries', () => {
     const finishes = Object.values(car).flatMap((p) => (typeof p === 'object' && 'finish' in p ? [p.finish] : []))
     expect(finishes).toContain('chrome')
     expect(car.finish).not.toBe('chrome')
+  })
+
+  it('colours a wheel only where a report says so', () => {
+    const wheels = (id: string, team: string) => {
+      const { rim, wheel } = liveryFor(id, { team, code: 'NOR', color: '#888888' })
+      return { rim, wheel }
+    }
+    expect(wheels('2025-bahrain', 'McLaren')).toEqual({ rim: undefined, wheel: 'arcs' })
+    expect(wheels('2026-chinese', 'McLaren')).toEqual({ rim: undefined, wheel: 'spokes' })
+    expect(wheels('2025-bahrain', 'Mercedes')).toEqual({ rim: undefined, wheel: undefined })
+    expect(wheels('2026-chinese', 'Audi').wheel).toBe(10)
+    const painted = Object.values(TEAMS).flatMap((teams) => Object.values(teams)).filter((l) => l.rim)
+    expect(painted).toEqual([])
   })
 
   it('falls back to the team colour', () => {

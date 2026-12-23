@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import type { RaceMeta, Tyre } from '../engine/types'
-import { type Livery, liveryFor, type Paint, type Sided } from './liveries'
+import { ASPECT, brandTexture, tyreTexture } from './car-brands'
+import { type Decal, decalShader, decalTexture, layDecals, MARKS, type Mark, placesFor } from './car-decals'
+import { type Livery, liveryFor, type Paint, type Sided, type WheelStyle } from './liveries'
 
 export interface CarState {
   x: number
@@ -95,7 +97,7 @@ function coatsFor(livery: Livery, second = false): Coat[] {
     helmet: { paint: second ? '#f3f3f0' : main, surface: 'gloss' }, helmetTrim: { paint: second ? main : trim === main ? BARE : trim, surface: 'gloss' },
     // The two cars of a team carry different coloured camera pods.
     camera: { paint: second ? '#e6e800' : '#0c0c0e', surface: 'matt' }, screen: { paint: '#0f3040', surface: 'light' },
-    rim: { paint: livery.rim ?? '#26282c', surface: 'matt' },
+    rim: { paint: livery.rim ?? (livery.wheel === 'spokes' ? SPOKES : DISC), surface: 'matt' },
     noseTip: { paint: livery.noseTip ?? livery.nose ?? base }, nose: { paint: livery.nose ?? base }, noseStripe: { paint: livery.noseStripe ?? livery.nose ?? base },
     frontWing: { paint: livery.frontWing ?? base }, frontWingEnds: { paint: livery.frontWingEnds ?? base }, halo: { paint: livery.halo ?? base },
     airbox: { paint: livery.airbox ?? base }, rearWing: { paint: livery.rearWing ?? base }, rearWingEnds: { paint: livery.rearWingEnds ?? base },
@@ -142,14 +144,13 @@ const smooth = (t: number) => {
 /**
  * What a part is painted with. The first zone covers it all. Each further zone shows where its
  * edge value, a rough distance in metres, is above zero, so the borders are smooth lines that do
- * not follow the triangles. `mark` lets the shader add finer detail: race numbers, panel gaps, cooling slots and the helmet design.
+ * not follow the triangles. `mark` lets the shader add finer detail: race numbers, brands, panel gaps, cooling slots and the helmet design.
  */
 interface Look {
   zones: Zone[]
   edges?: (x: number, y: number, z: number, row: number) => number[]
-  mark?: 'nose' | 'cover' | 'helmet' | 'pod'
+  mark?: Mark
 }
-const MARKS = { none: 0, nose: 1, cover: 2, helmet: 3, pod: 4 }
 
 /** One cross-section of the bodywork, looking along the car. */
 interface Section {
@@ -213,19 +214,22 @@ class Parts {
     for (let i = 0; i < keep.length; i += 3) this.index.push(from + keep[i], from + keep[i + (flip ? 2 : 1)], from + keep[i + (flip ? 1 : 2)])
   }
 
-  /** Stretches a skin over rows of points. `hole` leaves triangles out. */
+  /**
+   * Stretches a skin over rows of points. `hole` leaves an opening: for a point inside it, it gives
+   * the nearest point on the edge. Triangles across the edge are pulled back to it, so it stays smooth.
+   */
   skin(lines: V3[][], look: Look, { closed = true, caps = true, inside = false, hole, rows }: {
-    closed?: boolean; caps?: boolean; inside?: boolean; hole?: (x: number, y: number, z: number) => boolean; rows?: number[]
+    closed?: boolean; caps?: boolean; inside?: boolean; hole?: (x: number, y: number, z: number) => V3 | undefined; rows?: number[]
   } = {}) {
     const ring = lines[0].length
     const points = lines.flat()
     const row = lines.flatMap((l, i) => l.map(() => rows?.[i] ?? i))
     const index: number[] = []
+    const edge = points.map((p) => hole?.(...p))
     const push = (a: number, b: number, c: number) => {
-      if (hole) {
-        const [p, q, r] = [points[a], points[b], points[c]]
-        if (hole((p[0] + q[0] + r[0]) / 3, (p[1] + q[1] + r[1]) / 3, (p[2] + q[2] + r[2]) / 3)) return
-      }
+      const [p, q, r] = [points[a], points[b], points[c]]
+      if (edge[a] && edge[b] && edge[c]) return
+      if (!edge[a] && !edge[b] && !edge[c] && hole?.((p[0] + q[0] + r[0]) / 3, (p[1] + q[1] + r[1]) / 3, (p[2] + q[2] + r[2]) / 3)) return
       index.push(a, b, c)
     }
     for (let s = 0; s + 1 < lines.length; s++) {
@@ -244,11 +248,11 @@ class Parts {
         for (let i = 1; i + 1 < ring; i++) index.push(from, from + i + (end ? 0 : 1), from + i + (end ? 1 : 0))
       }
     }
-    this.add(points, row, index, look, inside)
+    this.add(points.map((p, i) => edge[i] ?? p), row, index, look, inside)
   }
 
   /** Bodywork through a list of cross-sections, with smooth curves between them. */
-  body(keys: Section[], ring: number, step: number, look: Look, hole?: (x: number, y: number, z: number) => boolean) {
+  body(keys: Section[], ring: number, step: number, look: Look, hole?: (x: number, y: number, z: number) => V3 | undefined) {
     const { sections, rows } = blend(keys, step)
     const lines = sections.map((s) => Array.from({ length: ring }, (_, i) => outline(s, ((i + 0.5) / ring) * Math.PI * 2)))
     this.skin(lines, look, { hole, rows })
@@ -421,6 +425,8 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
   const ring = pick(26, 18, 10)
   const step = pick(0.12, 0.2, 0.45)
   const thin = pick(6, 4, 4)
+  /** Small brands are only drawn up close. */
+  const small = (mark: Mark): Mark => (far ? 'none' : mark)
   const carbon: Look = { zones: ['carbon'] }
 
   // Nose and survival cell, back to where the engine cover takes over.
@@ -447,10 +453,22 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
     const r = (Math.abs(c) ** 2.6 + Math.abs(s) ** 2.6) ** (-1 / 2.6)
     return [(0.232 - inset) * c * r * (1 - 0.32 * Math.max(0, s * r) ** 2), seat + (0.4 - inset) * s * r]
   }
-  const opening = (x: number, z: number) => {
-    const s = (z - seat) / 0.4
-    if (Math.abs(s) >= 1) return false
-    return Math.abs(x) < 0.232 * (1 - 0.32 * Math.max(0, s) ** 2) * (1 - Math.abs(s) ** 2.6) ** (1 / 2.6)
+  /** For a point over the opening, the point on its edge straight out from the middle. */
+  const opening = (x: number, y: number, z: number): V3 | undefined => {
+    if (y <= 0.5) return
+    const inside = (k: number) => {
+      const s = ((z - seat) * k) / 0.4
+      return Math.abs(s) < 1 && Math.abs(x * k) < 0.232 * (1 - 0.32 * Math.max(0, s) ** 2) * (1 - Math.abs(s) ** 2.6) ** (1 / 2.6)
+    }
+    if (!inside(1)) return
+    let [lo, hi] = [1, 2]
+    while (inside(hi) && hi < 1e4) [lo, hi] = [hi, hi * 2]
+    for (let i = 0; i < 20; i++) {
+      const k = (lo + hi) / 2
+      if (inside(k)) lo = k
+      else hi = k
+    }
+    return [x * hi, y, seat + (z - seat) * hi]
   }
   parts.body(tub, ring, step, {
     zones: ['nose', 'noseStripe', 'noseTip', 'chassis'],
@@ -463,7 +481,7 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
         front - 0.62 - z + (y - 0.45) * 0.9 - Math.abs(x) * 0.6,
       ]
     },
-  }, far ? undefined : (x, y, z) => y > 0.5 && opening(x, z))
+  }, far ? undefined : opening)
   const lip = 0.668
   const round = pick(22, 16, 10)
   const rimAt = (inset: number, y: number) => Array.from({ length: round }, (_, i): V3 => {
@@ -506,13 +524,13 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
       { z: front - 1.86, x: 0.246, w: 0.05, lo: 0.56, hi: 0.786, top: 2.2 },
       { z: front - 2.08, x: 0.2, w: 0.078, lo: 0.5, hi: 0.828, top: 2.2 },
       { z: front - 2.46, x: 0.06, w: 0.06, lo: 0.5, hi: 0.76, top: 2 },
-    ], pick(14, 8, 6), step, { zones: ['chassis', 'foam'], edges: (x, y, z) => [Math.min(lerp(0.26, 0.198, smooth((front - 1.6 - z) / 0.5)) - x, front - 1.45 - z, z - (front - 2.2), y - 0.6)] })
+    ], pick(14, 8, 6), step, { zones: ['chassis', 'foam'], mark: small('side'), edges: (x, y, z) => [Math.min(lerp(0.26, 0.198, smooth((front - 1.6 - z) / 0.5)) - x, front - 1.45 - z, z - (front - 2.2), y - 0.6)] })
   })
 
   // Halo: a flattened hoop round the head and the blade in front of the driver.
   const bar = pick(10, 6, 5)
   const hoop: V3[] = [[0.17, 0.72, front - 2.26], [0.262, 0.8, front - 2.13], [0.318, 0.868, front - 1.92], [0.312, 0.893, front - 1.68], [0.235, 0.893, front - 1.46], [0.12, 0.886, front - 1.35], [0, 0.882, front - 1.32]]
-  parts.tube(curve([...hoop, ...hoop.slice(0, -1).reverse().map(([x, y, z]): V3 => [-x, y, z])], pick(28, 20, 12)), () => [0.028, 0.021], bar, { zones: ['halo'] })
+  parts.tube(curve([...hoop, ...hoop.slice(0, -1).reverse().map(([x, y, z]): V3 => [-x, y, z])], pick(28, 20, 12)), () => [0.028, 0.021], bar, { zones: ['halo'], mark: small('halo') })
   parts.tube(curve([[0, 0.885, front - 1.335], [0, 0.8, front - 1.25], [0, 0.71, front - 1.13], [0, 0.63, front - 1.0]], pick(8, 4, 2)), (t) => [0.013, lerp(0.024, 0.044, t)], bar, { zones: ['halo'] }, [0, 0, 1])
 
   // Airbox and engine cover. The first sections go back inside, which makes the intake hollow.
@@ -593,7 +611,7 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
       { z: glass + 0.08, x: 0.6, w: 0.045, lo: 0.722, hi: 0.765, top: 2.2, bottom: 2.2 },
       { z: glass + 0.06, x: 0.6, w: 0.075, lo: 0.708, hi: 0.777, top: 2.6 },
       { z: glass, x: 0.6, w: 0.098, lo: 0.7, hi: 0.785, top: 3.4, bottom: 3.4 },
-    ], pick(18, 8, 5), near ? 0.03 : 1, { zones: ['chassis'] })
+    ], pick(18, 8, 5), near ? 0.03 : 1, { zones: ['chassis'], mark: small('mirror') })
     if (!far) {
       parts.sheet(1, 1, 0.004, (u, v) => [lerp(0.52, 0.68, u), lerp(0.712, 0.773, v), glass - 0.002], { zones: ['mirror'] })
       parts.arm([0.31, 0.63, glass + 0.09], [0.56, 0.72, glass + 0.04], 0.035, 0.009, carbon, thin)
@@ -632,7 +650,7 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
       } else {
         // Upright boards behind the front wheels, new in 2026.
         for (const [x, z, long, tall] of [[half - 0.02, lead + 0.06, 0.52, 0.3], [half - 0.13, lead + 0.16, 0.36, 0.25]]) {
-          parts.sheet(pick(8, 4, 1), pick(4, 2, 1), 0.009, (u, v) => [x - 0.09 * (1 - u) ** 2 + 0.02 * v, lerp(0.05, tall - 0.1 * u + 0.05 * Math.sin(u * 3), v), z - u * long - v * 0.05], carbon)
+          parts.sheet(pick(8, 4, 1), pick(4, 2, 1), 0.009, (u, v) => [x - 0.09 * (1 - u) ** 2 + 0.02 * v, lerp(0.05, tall - 0.1 * u + 0.05 * Math.sin(u * 3), v), z - u * long - v * 0.05], { zones: ['carbon'], mark: x > half - 0.05 ? small('board') : 'none' })
         }
         parts.sheet(4, 2, 0.007, (u, v) => [half - 0.03 - v * 0.1, 0.22 - u * 0.04, lead - 0.02 - u * 0.36], carbon)
       }
@@ -646,7 +664,8 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
   parts.sheet(pick(10, 6, 4), pick(8, 4, 2), 0.012, (u, v) => {
     const s = u * 2 - 1
     return [s * lerp(0.53, 0.51, v), ramp(v) - 0.05 * v * s ** 6, lerp(tail + 0.02, exit, v)]
-  }, carbon)
+    // A worn metal lip along the trailing edge.
+  }, { zones: ['carbon', 'metal'], edges: (_x, _y, z) => [exit + 0.014 - z] })
   parts.pair(() => {
     for (const x of far ? [0.51] : [0.515, 0.34, 0.17]) {
       parts.sheet(pick(8, 4, 1), 1, 0.009, (u, v) => [x, lerp(Math.max(0.035, ramp(u) - (x > 0.5 ? 0.17 : 0.085)), ramp(u) - (x > 0.5 ? 0.045 * u : 0), v), lerp(tail, exit + (x > 0.5 ? 0 : 0.05), u)], carbon)
@@ -670,17 +689,17 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
         y: 0.082 + lift * (1 - 0.18 * out) + middle * 0.05 + 0.012 * out + (old ? 0.022 * e * out ** 3 : 0),
         chord: chord * lerp(1.12, 0.84, out) * (far ? 1.6 : 1), pitch: pitch * lerp(1, 0.82, out),
       }
-    }), pick(5, 3, 2), { zones: ['frontWing', 'frontWingEnds'], edges: (x, _, z) => [Math.abs(x) - span * 0.7 + (z - nose + 0.3) * 0.35] })
+    }), pick(5, 3, 2), { zones: ['frontWing', 'frontWingEnds'], mark: e === 1 ? small('frontWing') : 'none', edges: (x, _, z) => [Math.abs(x) - span * 0.7 + (z - nose + 0.3) * 0.35] })
   })
   parts.pair(() => {
     const [a, b] = [nose - (old ? 0.2 : 0.17), nose - (old ? 0.66 : 0.63)]
     parts.sheet(pick(6, 3, 1), pick(4, 2, 1), 0.01, (u, v) => [
       span - 0.014 - (old ? 0.03 * v * (1 - u) + 0.02 * v * v : 0.012 * v), lerp(0.045, lerp(0.15, old ? 0.315 : 0.29, smooth(u * 1.5)), v), lerp(a, b, u) - v * 0.04,
-    ], { zones: ['frontWingEnds'] })
+    ], { zones: ['frontWingEnds'], mark: small('frontEnd') })
     if (!far) {
       // A foot along the bottom of the endplate, and a small vane on its side.
       parts.sheet(pick(8, 4, 1), 2, 0.008, (u, v) => [span - 0.012 - v * (old ? 0.05 : 0.12), 0.047 + 0.02 * Math.sin(v * Math.PI) * u, lerp(a - 0.02, b, u)], carbon)
-      if (near) for (const x of [0.2, 0.52]) parts.sheet(4, 1, 0.005, (u, v) => [span * (x + 0.02), 0.115 + u * 0.09 + v * 0.045, nose - 0.17 - u * 0.24], carbon)
+      if (near) for (const x of [0.2, 0.72]) parts.sheet(4, 1, 0.005, (u, v) => [span * (x + 0.02), 0.115 + u * 0.09 + v * 0.045, nose - 0.17 - u * 0.24], carbon)
     }
   })
 
@@ -690,19 +709,19 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
   if (old) {
     // The blades roll over into the sides, so there is no corner at the tip.
     for (const [back, lift, chord, pitch, bend] of [[0, 0, 0.27, 0.16, 0.11], [0.225, 0.098, 0.175, 0.62, 0.07]]) {
-      const turn = spread(0, Math.PI / 2, pick(6, 4, 2)).slice(1)
+      const turn = spread(0, Math.PI / 2, pick(8, 4, 2)).slice(1)
       const flat = spread(bend - reach, reach - bend, pick(7, 5, 3))
       const y = 0.762 + lift
       parts.wing([
         ...[...turn].reverse().map((a) => ({ x: -(reach - bend) - bend * Math.sin(a), y: y - bend * (1 - Math.cos(a)), z: post - back, chord, pitch: pitch * Math.cos(a), roll: a })),
         ...flat.map((x) => ({ x, y: y - 0.022 * (1 - (x / reach) ** 2), z: post - back, chord, pitch })),
         ...turn.map((a) => ({ x: reach - bend + bend * Math.sin(a), y: y - bend * (1 - Math.cos(a)), z: post - back, chord, pitch: pitch * Math.cos(a), roll: -a })),
-      ], pick(6, 4, 2), { zones: ['rearWing', 'rearWingEnds'], edges: (x) => [Math.abs(x) - 0.445] }, 0.1, 0.08)
+      ], pick(6, 4, 2), { zones: ['rearWing', 'rearWingEnds'], mark: lift ? 'rearWing' : 'none', edges: (x) => [Math.abs(x) - 0.445] }, 0.1, 0.08)
     }
     parts.pair(() => parts.sheet(pick(10, 4, 1), pick(8, 4, 1), 0.012, (u, v) => {
       const y = lerp(0.3, 0.8, v)
       return [reach - 0.05 * (1 - v) ** 2, y - 0.03 * u * (1 - v), lerp(post + 0.03 - 0.1 * (1 - v), post - lerp(0.27, 0.37, smooth(v * 1.3)), u)]
-    }, { zones: ['rearWingEnds'] }))
+    }, { zones: ['rearWingEnds'], mark: small('rearEnd') }))
     // The beam wing, two small blades above the gearbox.
     for (const [back, lift] of [[0, 0], [0.1, 0.06]]) {
       parts.wing([-1, -0.5, 0, 0.5, 1].map((u) => ({ x: u * 0.465, y: 0.365 + lift - 0.02 * (1 - u * u), z: post - 0.05 - back, chord: 0.135, pitch: 0.38 })), pick(6, 3, 2), carbon)
@@ -710,14 +729,14 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
   } else {
     // Three straight blades between square endplates.
     for (const [back, lift, chord, pitch] of [[0, 0, 0.215, 0.1], [0.185, 0.042, 0.17, 0.4], [0.325, 0.115, 0.14, 0.68]]) {
-      parts.wing([-1, -0.6, -0.2, 0.2, 0.6, 1].map((u) => ({ x: u * (reach - 0.004), y: 0.742 + lift - 0.015 * (1 - u * u), z: post - back, chord, pitch })), pick(8, 4, 2), { zones: ['rearWing', 'rearWingEnds'], edges: (x) => [Math.abs(x) - 0.462] }, 0.1, 0.08)
+      parts.wing([-1, -0.6, -0.2, 0.2, 0.6, 1].map((u) => ({ x: u * (reach - 0.004), y: 0.742 + lift - 0.015 * (1 - u * u), z: post - back, chord, pitch })), pick(8, 4, 2), { zones: ['rearWing', 'rearWingEnds'], mark: back > 0.3 ? 'rearWing' : 'none', edges: (x) => [Math.abs(x) - 0.462] }, 0.1, 0.08)
     }
     parts.pair(() => {
       parts.sheet(pick(8, 4, 1), pick(8, 4, 1), 0.012, (u, v) => {
         const y = lerp(0.42, 0.9, v)
         return [reach, y + 0.05 * u * (1 - v), lerp(post + 0.05 - 0.05 * (1 - v), post - 0.47, u)]
-      }, { zones: ['rearWingEnds'] })
-      parts.sheet(1, 1, 0.022, (u, v) => [reach - 0.003, lerp(0.56, 0.84, v), post - 0.468 - u * 0.012], { zones: ['light'] })
+      }, { zones: ['rearWingEnds'], mark: small('rearEnd') })
+      parts.sheet(1, 1, 0.022, (u, v) => [reach - 0.003, lerp(0.56, 0.84, v), post - 0.468 - u * 0.012], { zones: ['light'], mark: 'lamp' })
     })
   }
   // Swan-neck mounts over the front of the wing, and the flap actuator between them.
@@ -731,7 +750,9 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
   parts.body([
     { z: rear - 0.1, w: 0.1, lo: 0.22, hi: 0.4 }, { z: rear - 0.4, w: 0.07, lo: 0.26, hi: 0.39, top: 3.4 }, { z: rear - 0.62, w: 0.052, lo: 0.29, hi: 0.385, top: 4, bottom: 4 },
   ], pick(16, 10, 6), pick(0.15, 0.3, 1), carbon)
-  parts.sheet(1, 1, 0.012, (u, v) => [lerp(-0.042, 0.042, u), lerp(0.298, 0.378, v), rear - 0.626], { zones: ['light'] })
+  // The rain light: rows of small lamps in a dark frame.
+  parts.sheet(1, 1, 0.012, (u, v) => [lerp(-0.047, 0.047, u), lerp(0.283, 0.393, v), rear - 0.624], carbon)
+  parts.sheet(1, 1, 0.012, (u, v) => [lerp(-0.034, 0.034, u), lerp(0.294, 0.382, v), rear - 0.628], { zones: ['light'], mark: 'lamp' })
   if (!far) {
     parts.tube([[0, 0.45, rear - 0.28], [0, 0.462, rear - 0.44], [0, 0.468, rear - 0.52]], () => [0.054, 0.054], pick(18, 10, 6), { zones: ['metal'] })
     parts.tube([[0, 0.467, rear - 0.515], [0, 0.468, rear - 0.522]], () => [0.046, 0.046], pick(18, 10, 6), { zones: ['inlet'] })
@@ -752,7 +773,13 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
           [[root - 0.02, r + 0.02, z + (ahead ? 0.13 : -0.2)], [end, r + 0.03, z + (ahead ? 0.11 : -0.12)], 0.04],
           [[root - 0.02, r + (ahead ? 0.13 : 0.12), z - 0.06], [end - 0.04, r + low + 0.03, z], 0.04],
         ] as [V3, V3, number][]) parts.arm(from, to, chord, 0.015, carbon, thin)
-        if (!ahead) parts.tube([[0.1, r - 0.01, z], [end, r, z]], () => [0.024, 0.024], thin, { zones: ['metal'] })
+        if (!ahead) {
+          parts.tube([[0.1, r - 0.01, z], [end, r, z]], () => [0.024, 0.024], thin, { zones: ['metal'] })
+          // The stack of small winglets on the inside of each rear wheel.
+          for (const up of [-0.16, -0.06, 0.05, 0.16]) {
+            parts.sheet(pick(2, 1, 1), pick(2, 1, 1), 0.006, (u, v) => [end - 0.02 - u * 0.105, r + up + 0.05 * v * v + 0.015 * u, z - 0.12 - v * 0.13], carbon)
+          }
+        }
         // A duct that scoops air for the brakes.
         parts.body([
           { z: z + 0.2, x: end - 0.03, w: 0.03, lo: r - 0.1, hi: r + 0.12, top: 3 }, { z: z + 0.08, x: end - 0.02, w: 0.035, lo: r - 0.17, hi: r + 0.17, top: 2.4 },
@@ -840,7 +867,7 @@ function occlusion({ position: p, normal: n, index }: Parts, hubs: Hub[]): numbe
 const TYRES: Tyre[] = ['S', 'M', 'H', 'I', 'W', '?']
 const COMPOUND = ['#e3202b', '#ffc91f', '#f1f1ef', '#2fa84a', '#1c6fe0', '#55585c']
 /** Kinds of surface on a wheel, as the shader knows them. */
-const WHEEL = { tyre: 0, rim: 1, metal: 2, dark: 3, blur: 4 }
+const WHEEL = { tyre: 0, rim: 1, metal: 2, dark: 3, blur: 4, cover: 5 }
 
 /** A wheel as wide as the rear ones, spinning round X, with the side you see from outside towards +X. */
 export function buildWheel(generation: Generation, level: Level = 0): THREE.BufferGeometry {
@@ -880,25 +907,23 @@ export function buildWheel(generation: Generation, level: Level = 0): THREE.Buff
   lathe([...inner.map(([x, y]): [number, number] => [-x, y]), ...[...outer].reverse()], WHEEL.tyre)
   const edge = 0.665 * r
   lathe([[0, 0.55 * r], [-0.9 * w, 0.6 * r], [-0.9 * w, edge]], WHEEL.dark, Math.ceil(segments / 2))
-  if (covered) {
-    lathe([[0.93 * w, edge + 0.004], [0.955 * w, edge - 0.006], [0.9 * w, edge - 0.016]], WHEEL.metal)
-    lathe([[0.9 * w, edge - 0.014], [0.93 * w, edge * 0.86], [0.9 * w, edge * 0.6], [0.83 * w, edge * 0.34], [0.8 * w, edge * 0.24]], WHEEL.rim)
-  } else {
-    lathe([[0.9 * w, edge + 0.004], [0.945 * w, edge - 0.004], [0.9 * w, edge - 0.014], [0.32 * w, edge - 0.024]], WHEEL.rim)
-    lathe([[0.32 * w, edge], [0.3 * w, 0.02]], WHEEL.dark, Math.ceil(segments / 2))
+  lathe([[0.93 * w, edge + 0.004], [0.955 * w, edge - 0.006], [0.9 * w, edge - 0.016]], WHEEL.metal)
+  lathe([[0.9 * w, edge - 0.014], [0.93 * w, edge * 0.86], [0.9 * w, edge * 0.6], [0.83 * w, edge * 0.34], [0.8 * w, edge * 0.24]], WHEEL.cover)
+  if (!covered) {
+    // Since 2026 a team may show its spokes. The shader folds them away on the others, and on these it moves the cover in behind them.
+    lathe([[0.9 * w, edge - 0.014], [0.32 * w, edge - 0.024]], WHEEL.dark, Math.ceil(segments / 2))
     if (level < 2) {
-      // Ten slim spokes, each splitting from the hub out to the rim.
       const count = 10
+      const steps = level ? 1 : 3
       for (let s = 0; s < count; s++) {
         const turn = (s / count) * Math.PI * 2
         const from = position.length / 3
-        const steps = level ? 2 : 5
         for (let i = 0; i <= steps; i++) {
           const t = i / steps
-          const radius = lerp(0.045, edge - 0.012, t)
-          const a = turn + 0.16 * Math.sin(t * Math.PI)
-          const across = lerp(0.017, 0.011, t)
-          const face = w * (0.66 + 0.2 * t * t)
+          const radius = lerp(0.045, edge - 0.01, t)
+          const a = turn + 0.05 * Math.sin(t * Math.PI)
+          const across = lerp(0.012, 0.0085, t) + 0.006 * t ** 6
+          const face = w * (0.74 + 0.16 * t * t)
           for (const [side, up] of [[-1, -0.03], [-0.7, 0], [0.7, 0], [1, -0.03]]) {
             const [c, n] = [Math.cos(a), Math.sin(a)]
             position.push(face + up, radius * c - side * across * n, radius * n + side * across * c)
@@ -917,7 +942,7 @@ export function buildWheel(generation: Generation, level: Level = 0): THREE.Buff
       }
     }
     // Spokes smear into a disc at speed.
-    lathe([[0.87 * w, edge - 0.012], [0.7 * w, 0.05]], WHEEL.blur, Math.ceil(segments / 2))
+    lathe([[0.925 * w, edge - 0.012], [0.79 * w, 0.05]], WHEEL.blur, Math.ceil(segments / 2))
   }
   // Hub and wheel nut.
   if (level < 2) lathe([[0.7 * w, 0.056], [0.76 * w, 0.05], [0.79 * w, 0.034], [0.9 * w, 0.031], [0.91 * w, 0.02], [0.88 * w, 0.001]], WHEEL.metal, level ? 8 : 18)
@@ -942,10 +967,10 @@ const NOISE = /* glsl */ `
 /** Sideways and forward places where a race number is drawn: the middle and half the size. */
 const plates = (generation: Generation) => {
   const front = GENERATIONS[generation].wheelbase / 2
-  return { nose: [0, front + 0.24, 0.092], cover: [front - 2.86, 0.775, 0.088] }
+  return { nose: [0, front + 0.24, 0.092], cover: [front - 2.45, 0.84, 0.076] }
 }
 
-function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, grid: [number, number], generation: Generation) {
+function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: { ink: THREE.Texture; use: THREE.Texture; decals: Decal[] }, grid: [number, number], generation: Generation) {
   const material = new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.05, shadowSide: THREE.FrontSide })
   const front = GENERATIONS[generation].wheelbase / 2
   const { nose, cover } = plates(generation)
@@ -954,6 +979,8 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, grid: [nu
   material.onBeforeCompile = (shader) => {
     shader.uniforms.palette = { value: palette }
     shader.uniforms.numbers = { value: numbers }
+    shader.uniforms.brandInk = { value: brands.ink }
+    shader.uniforms.brandUse = { value: brands.use }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 zones; attribute vec3 edges; attribute vec2 bake; attribute vec2 car;
@@ -996,7 +1023,8 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, grid: [nu
           if (abs(at.x) > 1.0 || abs(at.y) > 1.0) return 0.0;
           vec2 cell = vec2(mod(vCar.x, ${f(grid[0])}), floor(vCar.x / ${f(grid[0])}));
           return texture2D(numbers, vec2((cell.x + at.x * 0.5 + 0.5) / ${f(grid[0])}, 1.0 - (cell.y + 0.5 - at.y * 0.5) / ${f(grid[1])})).a;
-        }`)
+        }
+        ${decalShader(brands.decals)}`)
       .replace('#include <color_fragment>', `
         float blur = max(length(fwidth(vPlace)), 1e-5);
         vec3 edge = vEdges.xyz;
@@ -1029,12 +1057,32 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, grid: [nu
             : gap(vPlace.z - ${f(front - 2.5)} - (vPlace.y - 0.7) * 0.5, blur) + gap(vPlace.y - 0.44 - (vPlace.z + 0.6) * 0.1, blur);
           skin.color *= 1.0 - 0.75 * min(line, 1.0);
         }
-        if (vCar.z > 3.5) {
+        if (vCar.z > 3.5 && vCar.z < 4.5) {
           // Slots in the top of the sidepod that let the hot air out.
           float along = (${f(mouth - 0.5)} - vPlace.z) / 0.4, wide = (abs(vPlace.x) - 0.5 + along * 0.05) / (0.095 - along * 0.03);
           float slot = fract(along * 8.0), each = blur * 20.0;
           float inside = step(0.0, along) * step(along, 1.0) * smoothstep(0.5, 0.6, facing.y) * (1.0 - smoothstep(1.0 - blur * 12.0, 1.0 + blur * 12.0, abs(wide)));
           skin.color *= 1.0 - 0.9 * inside * mix(smoothstep(0.0, each, slot) * (1.0 - smoothstep(0.42, 0.42 + each, slot)), 0.42, clamp(each - 0.4, 0.0, 1.0));
+          // Joints between the panels, with a row of fasteners along the front one.
+          float joint = vPlace.z - ${f(mouth - 0.1)}, tail = vPlace.z - ${f(mouth - 0.98)} - (vPlace.y - 0.3) * 0.25;
+          vec2 bolt = vec2(joint + 0.014, (fract((vPlace.y + abs(vPlace.x)) / 0.07) - 0.5) * 0.07);
+          float bolts = (1.0 - smoothstep(0.0035, 0.0035 + blur, length(bolt))) * clamp(1.5 - blur * 300.0, 0.0, 1.0);
+          skin.color *= 1.0 - 0.7 * min(gap(joint, blur) + gap(tail, blur) + bolts * 0.7, 1.0);
+        }
+        if (vCar.z > 12.5) {
+          // Rows of round lamps.
+          vec2 lamp = fract(vPlace.xy / 0.0113) - 0.5;
+          float lit = mix(1.0 - smoothstep(0.3, 0.42, length(lamp)), 0.4, clamp(blur * 160.0 - 0.6, 0.0, 1.0));
+          skin.color *= mix(0.12, 1.0, lit); skin.glow *= mix(0.04, 1.6, lit);
+        }
+        decals(vCar.z);
+        if (decalShow > 0.0) {
+          // Where a word runs onto another colour it turns light or dark, so it can always be read.
+          float under = dot(skin.color, vec3(0.2126, 0.7152, 0.0722)), over_ = dot(decalInk, vec3(0.2126, 0.7152, 0.0722));
+          if ((max(under, over_) + 0.05) / (min(under, over_) + 0.05) < 1.7) decalInk = under > 0.2 ? vec3(0.012) : vec3(0.88);
+          skin.color = mix(skin.color, decalInk, decalShow);
+          skin.feel = mix(skin.feel, vec4(0.5, 0.0, max(skin.feel.z, 0.4), 0.0), decalShow);
+          skin.pearl *= 1.0 - decalShow;
         }
         // Rubber and dust from the road settle low down and behind the front wheels.
         float grime = noise31(vPlace * vec3(9.0, 14.0, 3.5)) * 0.6 + noise31(vPlace * 31.0) * 0.4;
@@ -1062,44 +1110,51 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, grid: [nu
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = skin.feel.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = skin.feel.y;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + vAxisX * lean.x + cross(vAxisZ, vAxisX) * lean.y + vAxisZ * lean.z);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += (vZones.x > ' + f(zoneId('screen') - 0.5) + ' ? skin.color * 4.0 : vec3(1.0, 0.02, 0.02) * (0.12 + vCar.y * 9.0)) * skin.glow;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += (vZones.x > ' + f(zoneId('screen') - 0.5) + ' ? skin.color * 4.0 : vec3(1.0, 0.02, 0.02) * (0.12 + vCar.y * 3.5)) * skin.glow;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.clearcoat = skin.feel.z; material.clearcoatRoughness = skin.feel.z < 0.5 ? 0.35 : 0.06;')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         float open = vEdges.w, shine = smoothstep(0.05, 0.75, open);
         reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= shine; clearcoatSpecularIndirect *= shine;
         reflectedLight.directDiffuse *= mix(0.55, 1.0, shine);`)
   }
+  // Sizes are written into the shader, so the two generations cannot share one.
+  material.customProgramCacheKey = () => `paint-${generation}`
   return material
 }
 
 /** Uses instance data in the fleet. A loose wheel takes the same values from uniforms. */
-function wheelMaterial(generation: Generation, loose?: { tyre: Tyre; rim: string }) {
+function wheelMaterial(generation: Generation, loose?: { tyre: Tyre; rim: string; style: WheelStyle }) {
   const { tyreRadius: r, rearTyre } = GENERATIONS[generation]
   // Shadows come from the lit side. From the far side, a tyre's shadow would come loose from the tyre.
   const material = new THREE.MeshStandardMaterial({ shadowSide: THREE.FrontSide })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.compounds = { value: COMPOUND.map((c) => new THREE.Color(c)) }
     shader.uniforms.uWheel = { value: new THREE.Vector2(TYRES.indexOf(loose?.tyre ?? '?'), 0) }
-    shader.uniforms.uRim = { value: new THREE.Color(loose?.rim ?? '#26282c') }
+    shader.uniforms.uRim = { value: new THREE.Color(loose?.rim ?? DISC) }
+    shader.uniforms.uStyle = { value: styleCode(loose?.style) }
+    shader.uniforms.tyreInk = { value: (tyreInk ??= tyreTexture()) }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute float kind; varying vec3 vPlace; flat varying float vKind; flat varying vec2 vWheel; flat varying vec3 vRim;
+        attribute float kind; varying vec3 vPlace; flat varying float vKind; flat varying vec2 vWheel; flat varying vec3 vRim; flat varying float vStyle;
         #ifdef USE_INSTANCING
-          attribute vec2 wheel; attribute vec3 rim;
+          attribute vec2 wheel; attribute vec3 rim; attribute float style;
         #else
-          uniform vec2 uWheel; uniform vec3 uRim;
+          uniform vec2 uWheel; uniform vec3 uRim; uniform float uStyle;
         #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vPlace = position; vKind = kind;
         #ifdef USE_INSTANCING
-          vWheel = wheel; vRim = rim;
+          vWheel = wheel; vRim = rim; vStyle = style;
         #else
-          vWheel = uWheel; vRim = uRim;
-        #endif`)
+          vWheel = uWheel; vRim = uRim; vStyle = uStyle;
+        #endif
+        bool bare = vStyle > 0.5 && vStyle < 1.5;
+        if (bare && kind > ${WHEEL.cover - 0.5}) transformed.x -= ${(rearTyre * 0.26).toFixed(4)};
+        if (!bare && (abs(kind - ${WHEEL.rim}.0) < 0.5 || abs(kind - ${WHEEL.blur}.0) < 0.5)) transformed = vec3(0.0);`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform vec3 compounds[6];
-        varying vec3 vPlace; flat varying float vKind; flat varying vec2 vWheel; flat varying vec3 vRim;
+        uniform vec3 compounds[6]; uniform sampler2D tyreInk;
+        varying vec3 vPlace; flat varying float vKind; flat varying vec2 vWheel; flat varying vec3 vRim; flat varying float vStyle;
         ${NOISE}
         float band(float v, float from, float to, float soft) { return smoothstep(from - soft, from + soft, v) * (1.0 - smoothstep(to - soft, to + soft, v)); }`)
       .replace('#include <color_fragment>', `
@@ -1125,27 +1180,48 @@ function wheelMaterial(generation: Generation, loose?: { tyre: Tyre; rim: string
             groove *= smoothstep(0.93, 0.96, far / ${r.toFixed(4)}) * (compound == 4 ? 1.0 : 1.0 - smoothstep(0.75, 0.95, abs(across)));
             paint *= 1.0 - groove * 0.85; open -= groove * 0.7;
           }
-          // The coloured marks on both sidewalls: two long arcs with a thin line outside them.
+          // Both sidewalls: the maker's name twice, a coloured band between the names and a thin line outside them.
           float side = smoothstep(0.86, 0.9, abs(across));
           float at = far / ${r.toFixed(4)};
-          float arc = abs(fract(turn * 2.0) - 0.5) * 2.0;
-          float arcs = mix(1.0 - smoothstep(0.62, 0.63 + wide * 2.0, arc), 0.6, smear);
-          float mark = max(band(at, 0.79, 0.845, soft * 3.0) * arcs, band(at, 0.872, 0.888, soft * 3.0)) * side;
+          float half_ = fract(turn * 2.0) - 0.5, arc = abs(half_) * 2.0;
+          float arcs = mix(1.0 - smoothstep(0.46, 0.47 + wide * 2.0, arc), 0.46, smear);
+          // The names sit where the band stops. Seen from outside, they read with their tops towards the tread.
+          vec2 word = vec2((half_ - sign(half_) * 0.5) * -sign(across) * 3.14159265 * 0.83 * ${r.toFixed(4)} / ${(0.036 * ASPECT).toFixed(4)}, (at - 0.834) * ${(r / 0.036).toFixed(4)});
+          float name = abs(word.x) < 0.5 && abs(word.y) < 0.5 ? textureGrad(tyreInk, word + 0.5, vec2(wide * ${(1 / (0.036 * ASPECT)).toFixed(3)}, 0.0), vec2(0.0, wide * ${(1 / 0.036).toFixed(3)})).r : 0.0;
+          name = mix(name, 0.16 * (1.0 - smoothstep(0.25, 0.45, abs(word.y))), smear);
+          float mark = max(max(band(at, 0.805, 0.85, soft * 3.0) * arcs, band(at, 0.9, 0.912, soft * 3.0)), name) * side;
           paint = mix(paint, compounds[compound] * 0.82, mark);
           rough = mix(rough, 0.55, mark);
         } else if (kind < 1.5) {
-          paint = vRim; rough = 0.38; metal = 0.25;
-          ${generation === 2022 ? `
-          // Pressed slots and a lip on the wheel cover.
-          float slot = abs(fract(turn * 12.0 + far * 1.5) - 0.5);
-          float slots = (1.0 - smoothstep(0.07, 0.07 + wide * 6.0, slot)) * band(far, 0.115, 0.19, 0.004) * (1.0 - smear * 0.6);
-          paint *= 1.0 - slots * 0.7 - band(far, 0.207, 0.211, soft) * 0.6;` : 'open *= smoothstep(0.1, 0.75, across);'}
+          // Real spokes, with the drum in the dark behind them.
+          paint = vRim; rough = 0.34; metal = 0.55;
+          open *= smoothstep(0.1, 0.8, across);
         } else if (kind < 2.5) { paint = vec3(0.5); rough = 0.3; metal = 0.9; }
         else if (kind < 3.5) { paint = vec3(0.006); rough = 0.9; open = 0.35; }
-        else {
+        else if (kind < 4.5) {
           float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
           if (dots >= smear * 0.8) discard;
-          paint = vRim * 0.45; rough = 0.45; metal = 0.25;
+          paint = vRim * 0.35; rough = 0.45; metal = 0.25;
+        } else if (vStyle > 0.5 && vStyle < 1.5) {
+          paint = vec3(0.01); rough = 0.7; open = 0.5;
+        } else {
+          // A smooth carbon disc that hides the rim, with a pressed ring and a few small fasteners.
+          paint = vRim; rough = 0.42; metal = 0.1;
+          paint *= 1.0 - 0.45 * band(far, 0.0885, 0.0905, soft) - 0.55 * band(far, 0.2165, 0.219, soft);
+          float bolt = abs(fract(turn * 8.0) - 0.5) * 0.785398 * far;
+          paint *= 1.0 - 0.6 * (1.0 - smear) * (1.0 - smoothstep(0.0035, 0.0035 + wide, length(vec2(bolt, far - 0.198))));
+          if (vStyle > 4.5) {
+            // Spokes that are only drawn on.
+            float spoke = abs(fract(turn * vStyle) - 0.5) / vStyle * 6.2831853 * far;
+            float drawn = mix(1.0 - smoothstep(0.0075, 0.0075 + wide, spoke), 0.2, smear) * band(far, 0.06, 0.2, soft);
+            paint = mix(paint * 0.55, vRim * 2.6 + 0.02, drawn);
+          } else if (vStyle > 1.5) {
+            // A thin ring of short arcs in red, yellow, green and blue.
+            float piece = turn * 8.0;
+            vec3 hue = vec3[4](vec3(0.72, 0.03, 0.03), vec3(0.86, 0.53, 0.01), vec3(0.03, 0.4, 0.09), vec3(0.03, 0.16, 0.72))[int(mod(floor(piece), 4.0))];
+            float fill = band(fract(piece), 0.14, 0.86, wide * 5.0);
+            paint = mix(paint, mix(hue, vec3(0.4, 0.28, 0.21), smear), mix(fill, 0.7, smear) * band(far, 0.2, 0.2095, soft));
+          }
         }
         // The top of the arch and the road both shade a wheel's face a little towards the hub.
         open *= mix(0.55, 1.0, smoothstep(0.0, 0.2, far));
@@ -1158,17 +1234,30 @@ function wheelMaterial(generation: Generation, loose?: { tyre: Tyre; rim: string
   return material
 }
 
+/** Plain dark carbon. */
+const DISC = '#1d1f22'
+/** The bare metal of spokes that can be seen. */
+const SPOKES = '#6b6e72'
+/** What the shader calls each kind of wheel. Above four it is a number of drawn-on spokes. */
+const styleCode = (style: WheelStyle = 'disc') => (typeof style === 'number' ? style : { disc: 0, spokes: 1, arcs: 2 }[style])
+let tyreInk: THREE.Texture | undefined
+
+/** The colour and kind of a car's wheels, as the wheel material takes them. */
+export function wheelLook(livery: Livery): { color: THREE.Color; style: number } {
+  return { color: new THREE.Color(coatsFor(livery, false)[zoneId('rim')].paint as string), style: styleCode(livery.wheel) }
+}
+
 const loose = new Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material }>()
 
 /**
  * A wheel on its own, for a crew to carry. It turns round X, and the side seen from outside the
  * car faces +X. Wheels of the same kind share their geometry and material.
  */
-export function createWheel(season: number, tyre: Tyre, axle: 'front' | 'rear' = 'rear', rim = '#26282c'): THREE.Mesh {
+export function createWheel(season: number, tyre: Tyre, axle: 'front' | 'rear' = 'rear', rim = DISC, style: WheelStyle = 'disc'): THREE.Mesh {
   const generation = generationOf(season)
-  const key = `${generation} ${tyre} ${rim}`
+  const key = `${generation} ${tyre} ${rim} ${style}`
   let made = loose.get(key)
-  if (!made) loose.set(key, (made = { geometry: buildWheel(generation, 1), material: wheelMaterial(generation, { tyre, rim }) }))
+  if (!made) loose.set(key, (made = { geometry: buildWheel(generation, 1), material: wheelMaterial(generation, { tyre, rim, style }) }))
   const mesh = new THREE.Mesh(made.geometry, made.material)
   const { frontTyre, rearTyre } = GENERATIONS[generation]
   mesh.scale.x = axle === 'front' ? frontTyre / rearTyre : 1
@@ -1193,14 +1282,29 @@ function numberTexture(numbers: string[], across: number, rows: number): THREE.T
   return map
 }
 
-/** The soft dark patch under a car that ties it to the road, even without shadow maps. */
+/**
+ * The soft dark patch that ties a car to the road, even without shadow maps. It is darkest under the
+ * floor and round each tyre, and it reaches back under the rear wing, so the wing's own shadow joins on.
+ */
 function groundShade(generation: Generation, count: number): THREE.InstancedMesh {
-  const { wheelbase, width } = GENERATIONS[generation]
-  const plane = new THREE.PlaneGeometry(width + 0.5, wheelbase + 2.2).rotateX(-Math.PI / 2).translate(0, 0.022, 0.08)
+  const { wheelbase, width, floor } = GENERATIONS[generation]
+  const { hubs } = carDimensions(generation)
+  const [wide, long] = [width + 1, wheelbase + 2.9]
+  const plane = new THREE.PlaneGeometry(wide, long).rotateX(-Math.PI / 2).translate(0, 0.022, 0)
+  const f = (v: number) => v.toFixed(4)
+  const box = (x: number, z: number, w: number, l: number, soft: number, dark: number) => `box(p - vec2(${f(x)}, ${f(z)}), vec2(${f(w)}, ${f(l)}), ${f(soft)}) * ${f(dark)}`
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec2 vUv; void main() { vec2 e = smoothstep(1.0, 0.5, abs(vUv)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.6 * e.x * e.y); }',
+    vertexShader: 'varying vec2 p; void main() { p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 p;
+      float box(vec2 at, vec2 size, float soft) { vec2 d = abs(at) - size; return 1.0 - smoothstep(-soft * 0.4, soft, length(max(d, 0.0)) + min(max(d.x, d.y), 0.0)); }
+      void main() {
+        float light = 1.0 - ${box(0, -0.25, floor / 2 - 0.05, wheelbase / 2 - 0.35, 0.34, 0.82)};
+        light *= 1.0 - ${box(0, -wheelbase / 2 - 0.2, 0.44, 0.36, 0.45, 0.72)};
+        light *= 1.0 - ${box(0, wheelbase / 2 + 0.72, width / 2 - 0.15, 0.2, 0.28, 0.5)};
+        ${hubs.map((h) => `light *= 1.0 - ${box(h.x, h.z, h.width / 2, 0.1, 0.24, 0.75)};`).join('\n        ')}
+        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - light);
+      }`,
   })
   return new THREE.InstancedMesh(plane, material, count)
 }
@@ -1228,7 +1332,9 @@ export class CarFleet {
   private readonly bodies: THREE.InstancedMesh[]
   private readonly wheels: THREE.InstancedMesh[]
   private readonly shade: THREE.InstancedMesh
-  private readonly rims: THREE.Color[]
+  private readonly rims: { color: THREE.Color; style: number }[]
+  private readonly brandInk = brandTexture()
+  private readonly brandUse: THREE.DataTexture
   private readonly size: ReturnType<typeof carDimensions>
   private states: CarState[] = []
   /** Per car: how far the wheels have turned, how far they steer, and where the car was last. */
@@ -1249,14 +1355,20 @@ export class CarFleet {
     const pod = zoneId('camera')
     coats.forEach((c, i) => (c[pod] = { ...c[pod], paint: { a: c[pod].paint as string, b: liveries[i].number ?? '#ffffff', pattern: 'plain' } }))
     this.palette = paletteTexture(coats, liveries.map((l) => l.finish))
-    this.rims = coats.map((c) => new THREE.Color(c[zoneId('rim')].paint as string))
+    this.rims = liveries.map(wheelLook)
     this.size = carDimensions(season)
     this.car = meta.drivers.map(() => new THREE.Matrix4())
     this.hub = meta.drivers.flatMap(() => this.size.hubs.map(() => new THREE.Matrix4()))
 
     const grid: [number, number] = [8, Math.ceil(count / 8)]
     this.numbers = numberTexture(meta.drivers.map((d) => d.number), ...grid)
-    const paint = paintMaterial(this.palette, this.numbers, grid, generation)
+    const models = ([0, 1, 2] as const).map((level) => buildCar(generation, level))
+    const decals = layDecals(models[0], placesFor(generation === 2022, GENERATIONS[generation].wheelbase / 2))
+    const average = (paint: Paint) => (typeof paint === 'string' ? new THREE.Color(paint) : new THREE.Color(paint.a).lerp(new THREE.Color(paint.b), 0.4))
+    const under = (car: number, zone: string, side: 0 | 1) => average(coats[car][zoneId(zone as Zone) + ((SIDED as readonly string[]).includes(zone) ? side : 0)].paint)
+    const trims = (['noseTip', 'noseStripe', 'frontWingEnds', 'sidepodRear', 'coverLow', 'airbox', 'fin', 'floorEdge'] as Zone[])
+    this.brandUse = decalTexture(decals, meta.drivers.map((d) => d.team), under, (car) => trims.map((zone) => under(car, zone, 0)))
+    const paint = paintMaterial(this.palette, this.numbers, { ink: this.brandInk, use: this.brandUse, decals }, grid, generation)
     const rubber = wheelMaterial(generation)
     const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, many: number, data: Record<string, number>) => {
       for (const [name, size] of Object.entries(data)) geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(many * size), size).setUsage(THREE.DynamicDrawUsage))
@@ -1265,8 +1377,8 @@ export class CarFleet {
       mesh.castShadow = mesh.receiveShadow = true
       return mesh
     }
-    this.bodies = ([0, 1, 2] as const).map((level) => instanced(buildCar(generation, level), paint, count, { car: 2 }))
-    this.wheels = ([0, 1, 2] as const).map((level) => instanced(buildWheel(generation, level), rubber, count * 4, { wheel: 2, rim: 3 }))
+    this.bodies = ([0, 1, 2] as const).map((level) => instanced(models[level], paint, count, { car: 2 }))
+    this.wheels = ([0, 1, 2] as const).map((level) => instanced(buildWheel(generation, level), rubber, count * 4, { wheel: 2, rim: 3, style: 1 }))
     this.shade = groundShade(generation, count)
     const levels = new Levels((camera) => this.arrange(camera))
     for (const mesh of [this.shade, ...this.bodies, ...this.wheels]) {
@@ -1337,7 +1449,8 @@ export class CarFleet {
       for (let k = 0; k < 4; k++) {
         wheels.setMatrixAt(slot * 4 + k, this.hub[i * 4 + k])
         ;(wheels.geometry.getAttribute('wheel') as THREE.InstancedBufferAttribute).setXY(slot * 4 + k, compound, smear)
-        ;(wheels.geometry.getAttribute('rim') as THREE.InstancedBufferAttribute).setXYZ(slot * 4 + k, this.rims[i].r, this.rims[i].g, this.rims[i].b)
+        ;(wheels.geometry.getAttribute('rim') as THREE.InstancedBufferAttribute).setXYZ(slot * 4 + k, this.rims[i].color.r, this.rims[i].color.g, this.rims[i].color.b)
+        ;(wheels.geometry.getAttribute('style') as THREE.InstancedBufferAttribute).setX(slot * 4 + k, this.rims[i].style)
       }
       // The jacks lift the car, not its shade.
       this.flat.copy(this.car[i]).elements[13] = s.y
@@ -1361,6 +1474,8 @@ export class CarFleet {
     }
     this.palette.dispose()
     this.numbers.dispose()
+    this.brandInk.dispose()
+    this.brandUse.dispose()
     this.object.clear()
   }
 }
