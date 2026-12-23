@@ -127,7 +127,7 @@ export class Stage {
     const { camera } = cameras
     const states: CarState[] = poses.map((p, car) => {
       const { speed, brake } = replay.telemetry(car, t)
-      return { ...p, visible: !course.isGone(car, t), brake, speed }
+      return { ...p, visible: !course.isGone(car, t), brake, speed, tyre: replay.currentTyre(car, t).tyre }
     })
     this.pits?.adjust(states, t)
     this.fleet.update(states)

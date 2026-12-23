@@ -516,6 +516,7 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
   parts.tube(curve([[0, 0.885, front - 1.335], [0, 0.8, front - 1.25], [0, 0.71, front - 1.13], [0, 0.63, front - 1.0]], pick(8, 4, 2)), (t) => [0.013, lerp(0.024, 0.044, t)], bar, { zones: ['halo'] }, [0, 0, 1])
 
   // Airbox and engine cover. The first sections go back inside, which makes the intake hollow.
+  const taper = (t: number) => lerp(intake - 0.3, rear + 0.28, t)
   const spine: Section[] = [
     { z: intake - 0.16, w: 0.055, lo: 0.82, hi: 0.915, top: 2.4, bottom: 2.6 },
     { z: intake, w: 0.086, lo: 0.79, hi: 0.938, top: 2.4, bottom: 2.8 },
@@ -523,8 +524,8 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
     { z: intake - 0.006, w: 0.103, lo: 0.765, hi: 0.957, top: 2.4, bottom: 2.8 },
     { z: intake - 0.1, w: 0.115, lo: 0.62, hi: 0.968, top: 2.2, foot: 1.5 },
     { z: intake - 0.3, w: 0.12, lo: 0.34, hi: 0.965, top: 2, foot: 2.75 },
-    { z: intake - 0.65, w: 0.108, lo: 0.24, hi: 0.925, top: 2, foot: old ? 3.35 : 3.1 },
-    { z: intake - 1.05, w: 0.088, lo: 0.2, hi: 0.835, top: 2, foot: old ? 3.5 : 3 },
+    { z: taper(0.37), w: 0.108, lo: 0.24, hi: 0.925, top: 2, foot: old ? 3.35 : 3.1 },
+    { z: taper(0.76), w: 0.088, lo: 0.2, hi: 0.835, top: 2, foot: old ? 3.5 : 3 },
     { z: rear + 0.28, w: 0.07, lo: 0.2, hi: 0.7, top: 2, foot: old ? 3 : 2.6 },
     { z: rear - 0.02, w: 0.058, lo: 0.21, hi: 0.575, top: 2, foot: 2.2 },
     { z: rear - 0.3, w: 0.05, lo: 0.24, hi: 0.47, top: 2.2, foot: 1.6 },
@@ -1184,7 +1185,7 @@ function numberTexture(numbers: string[], across: number, rows: number): THREE.T
   if (!canvas || !ctx) return new THREE.DataTexture(new Uint8Array(4), 1, 1)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.font = 'italic 700 92px B612, sans-serif'
+  ctx.font = 'italic 700 92px "Archivo Variable", sans-serif'
   ctx.fillStyle = '#fff'
   numbers.forEach((text, i) => ctx.fillText(text, ((i % across) + 0.5) * cell, (Math.floor(i / across) + 0.54) * cell, cell - 6))
   const map = new THREE.CanvasTexture(canvas)
