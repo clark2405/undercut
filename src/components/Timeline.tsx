@@ -18,9 +18,7 @@ export function Timeline({ replay, clock }: { replay: Replay; clock: Clock }) {
         ))}
       </div>
       <div className="rain" aria-hidden="true">
-        {replay.meta.rain.map(([a, b]) => (
-          <span key={a} style={{ left: pct(a), width: pct(b - a) }}>{(b - a) / replay.duration > 0.12 && 'Rain'}</span>
-        ))}
+        {replay.meta.rain.map(([a, b]) => <span key={a} style={{ left: pct(a), width: pct(b - a) }} />)}
         {replay.meta.neutral.map((n) => (
           <i key={n.from} className={n.kind} style={{ left: pct(n.from), width: pct(n.to - n.from) }} />
         ))}

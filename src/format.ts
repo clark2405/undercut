@@ -38,3 +38,6 @@ export function eventText(e: RaceEvent, meta: RaceMeta): string {
   if (e.kind === 'lead') return `${surname(who!)} takes the lead`
   return NEUTRAL_NAME[e.kind]
 }
+
+export const shortDate = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })

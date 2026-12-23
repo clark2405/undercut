@@ -12,6 +12,8 @@ interface Props {
   onSelect: (car: number | null) => void
   /** A small inset: see-through, the road alone, and thinner lines. */
   mini?: boolean
+  /** The lap comparison is open and covers part of the map. */
+  tight?: boolean
 }
 
 type RGB = [number, number, number]
@@ -21,11 +23,17 @@ const PALETTES = {
   dark: { dry: [18, 21, 20], wet: [24, 38, 48], road: '#0c0d0f', edge: '#aab3ad' },
 } as const
 
-const FONT = '700 12px B612, sans-serif'
-const LABEL = '700 11px B612, sans-serif'
+const FONT = '700 12px "Archivo Variable", sans-serif'
+const LABEL = '650 11.5px "Archivo Variable", sans-serif'
 
 const mix = (a: readonly number[], b: readonly number[], f: number) =>
   a.map((v, i) => Math.round(v + (b[i] - v) * f)) as RGB
+
+/** Black or white, whichever reads better on a team's colour. */
+export function inkOn(color: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(color.slice(i, i + 2), 16) / 255) ** 2.2)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? '#111' : '#fff'
+}
 
 /** Everything about the circuit that changes during a race. The map repaints it only when this does. */
 export function circuitLook(replay: Replay, t: number, dark: boolean) {
@@ -40,14 +48,18 @@ export function circuitLook(replay: Replay, t: number, dark: boolean) {
   }
 }
 
-/** Room kept clear above the circuit for the headline, and below it for the key. */
-const HEADLINE = 72
-const KEY = 44
+/** Room on each side that panels cover, set in the stylesheet because it depends on the screen. */
+function insets(el: Element) {
+  const css = getComputedStyle(el)
+  const [top, right, bottom, left] = ['top', 'right', 'bottom', 'left'].map((side) => parseFloat(css.getPropertyValue(`--${side}`)) || 0)
+  return { top, right, bottom, left }
+}
+type Insets = ReturnType<typeof insets>
 
 /** Fits the circuit to the canvas, turned a quarter if that makes it larger. */
-function projection(track: Point[], w: number, fullHeight: number, mini: boolean) {
-  const top = mini ? 0 : HEADLINE - 10
-  const h = fullHeight - (mini ? 0 : HEADLINE + KEY)
+function projection(track: Point[], fullWidth: number, fullHeight: number, mini: boolean, { top, right, bottom, left }: Insets) {
+  const w = fullWidth - left - right
+  const h = fullHeight - top - bottom
   const pad = mini ? 14 : Math.max(26, Math.min(w, h) * 0.07)
   const fit = (turn: boolean) => {
     const rot = ([x, y]: Point): Point => (turn ? [y, x] : [x, -y])
@@ -56,7 +68,7 @@ function projection(track: Point[], w: number, fullHeight: number, mini: boolean
     const ys = pts.map((p) => p[1])
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
     const k = Math.min((w - pad * 2) / (x1 - x0), (h - pad * 2) / (y1 - y0))
-    const ox = (w - (x1 - x0) * k) / 2 - x0 * k
+    const ox = left + (w - (x1 - x0) * k) / 2 - x0 * k
     const oy = top + (h - (y1 - y0) * k) / 2 - y0 * k
     const to = (p: Point): Point => {
       const [x, y] = rot(p)
@@ -91,7 +103,7 @@ function savedOptions(): Options {
   }
 }
 
-export function TrackMap({ replay, clock, selected, onSelect, mini = false }: Props) {
+export function TrackMap({ replay, clock, selected, onSelect, mini = false, tight = false }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const hits = useRef<{ car: number; x: number; y: number }[]>([])
   const [circuit, setCircuit] = useState<Circuit | null>(null)
@@ -140,7 +152,8 @@ export function TrackMap({ replay, clock, selected, onSelect, mini = false }: Pr
       el.width = Math.round(w * dpr)
       el.height = Math.round(h * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      const fit = projection(meta.track, w, h, mini)
+      const room = mini ? { top: 0, right: 0, bottom: 0, left: 0 } : insets(el)
+      const fit = projection(meta.track, w, h, mini, room)
       to = fit.to
       scale = fit.k
       const pts = (circuit?.track ?? meta.track).map(to)
@@ -151,7 +164,7 @@ export function TrackMap({ replay, clock, selected, onSelect, mini = false }: Pr
       labels = []
       if (mini || !show.corners || !corners) return
       ctx.font = LABEL
-      const area: Box = { x: 6, y: HEADLINE - 6, w: w - 12, h: h - HEADLINE - KEY + 6 }
+      const area: Box = { x: room.left + 4, y: room.top - 8, w: w - room.left - room.right - 8, h: h - room.top - room.bottom + 8 }
       labels = placeCorners(corners, pts, area, [], (text) => ctx.measureText(text).width)
     }
 
@@ -270,7 +283,7 @@ export function TrackMap({ replay, clock, selected, onSelect, mini = false }: Pr
         ctx.fillStyle = r.driver.color
         ctx.fill()
         ctx.lineWidth = mini ? (on ? 2 : 1) : on ? 3 : 1.5
-        ctx.strokeStyle = on ? '#ffd400' : '#fff'
+        ctx.strokeStyle = '#fff'
         ctx.stroke()
         if (mini) continue
         // Team colours can match the road's, so a dark rim keeps every car apart from it.
@@ -295,7 +308,7 @@ export function TrackMap({ replay, clock, selected, onSelect, mini = false }: Pr
         if (!spot) continue
         taken.push({ x: spot.x - 19, y: spot.y - 9.5, w: 38, h: 19 })
         const on = r.car === selected
-        ctx.fillStyle = on ? '#ffd400' : '#fff'
+        ctx.fillStyle = on ? r.driver.color : '#fff'
         ctx.beginPath()
         ctx.roundRect(spot.x - 19, spot.y - 9.5, 38, 19, 4)
         ctx.fill()
@@ -304,7 +317,7 @@ export function TrackMap({ replay, clock, selected, onSelect, mini = false }: Pr
           ctx.strokeStyle = '#15181a'
           ctx.stroke()
         }
-        ctx.fillStyle = '#111'
+        ctx.fillStyle = on ? inkOn(r.driver.color) : '#111'
         ctx.fillText(r.driver.code, spot.x, spot.y + 1)
       }
     }
@@ -331,7 +344,7 @@ export function TrackMap({ replay, clock, selected, onSelect, mini = false }: Pr
       themed.disconnect()
       dark.removeEventListener('change', draw)
     }
-  }, [replay, clock, selected, mini, circuit, show])
+  }, [replay, clock, selected, mini, tight, circuit, show])
 
   const pick = (e: React.MouseEvent) => {
     const box = canvas.current!.getBoundingClientRect()

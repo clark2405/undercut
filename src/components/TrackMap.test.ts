@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { loadFromDisk } from '../engine/testing'
-import { circuitLook } from './TrackMap'
+import { circuitLook, inkOn } from './TrackMap'
 
 describe('circuitLook', () => {
   it('changes with rain, safety cars and the theme, and with nothing else', async () => {
@@ -22,4 +22,9 @@ describe('circuitLook', () => {
     expect(circuitLook(british, start + 60, false).ground).not.toBe(circuitLook(british, start - 1, false).ground)
     expect(look(100, true)).not.toBe(look(100, false))
   })
+})
+
+it('writes on team colours in a shade that can be read', () => {
+  expect(['#27f4d2', '#ff8000', '#ffffff'].map(inkOn)).toEqual(['#111', '#111', '#111'])
+  expect(['#1634cb', '#00594f', '#000000'].map(inkOn)).toEqual(['#fff', '#fff', '#fff'])
 })

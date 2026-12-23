@@ -48,9 +48,19 @@ def sector_lines(folder, track):
     return [int(np.median(f)) for f in found]
 
 
+def outline(track):
+    """The circuit as an SVG path in a box of 100, turned to lie flat like the big map."""
+    p = track[::8] * [1, -1]
+    if np.ptp(p[:, 1]) > np.ptp(p[:, 0]):
+        p = track[::8, ::-1]
+    p = p - (p.min(0) + p.max(0)) / 2
+    p = np.round(p / np.abs(p).max() * 46 + 50).astype(int)
+    return "M" + "L".join(f"{x} {y}" for x, y in p) + "Z"
+
+
 def main(telemetry, data):
     names = json.load(open(os.path.join(HERE, "corner_names.json"), encoding="utf-8"))
-    by = {}
+    outlines, by = {}, {}
     for r in json.load(open(f"{data}/index.json", encoding="utf-8")):
         by.setdefault(r["circuit"], []).append(r)
     for circuit, races in by.items():
@@ -69,8 +79,12 @@ def main(telemetry, data):
         called = names.get(circuit, {}).get("corners", {})
         out["sectors"] = sector_lines(folder, track)
         out["corners"] = [[n, i, called[str(n)]] if called.get(str(n)) else [n, i] for n, i in spots]
+        outlines[circuit] = outline(track)
         json.dump(out, open(path, "w", encoding="utf-8"), separators=(",", ":"), ensure_ascii=False)
         print(f"{circuit:20s} sectors {out['sectors']}  corners {len(spots)}, named {len(called)}")
+    # The race picker shows these before any circuit file is loaded.
+    with open(os.path.join(HERE, "../src/outlines.json"), "w", encoding="utf-8") as f:
+        f.write(json.dumps(outlines, indent=1) + "\n")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,10 @@
-import { useMemo } from 'react'
+import { type CSSProperties, useMemo } from 'react'
 import { type Clock, useTime } from '../clock'
 import { comparableLaps } from '../engine/compare'
 import type { Replay } from '../engine/replay'
 import type { Lap } from '../engine/types'
 import { lapTime, TYRE_NAME } from '../format'
+import { Dial } from './Dial'
 
 function stints(laps: Lap[]) {
   const out: { tyre: Lap['tyre']; from: number; count: number }[] = []
@@ -15,12 +16,15 @@ function stints(laps: Lap[]) {
   return out
 }
 
-export function DriverPanel({ replay, clock, car, rival, onCompare, onClose }: {
+/** Live telemetry for the followed car, or for the race leader when nobody is followed. */
+export function DriverPanel({ replay, clock, car, following, rival, onCompare, onStep, onClose }: {
   replay: Replay
   clock: Clock
   car: number
+  following: boolean
   rival: number | null
   onCompare: (car: number | null) => void
+  onStep: (by: -1 | 1) => void
   onClose: () => void
 }) {
   const t = useTime(clock)
@@ -38,27 +42,33 @@ export function DriverPanel({ replay, clock, car, rival, onCompare, onClose }: {
   )
 
   return (
-    <section className="driver" aria-label={`${d.name} telemetry`}>
+    <section className="driver" aria-label={`${d.name} telemetry`} style={{ '--team': d.color } as CSSProperties}>
       <header>
-        <i style={{ background: d.color }} />
+        <b className="number">{d.number}</b>
         <div>
           <h2>{d.name}</h2>
-          <p>{d.team}</p>
+          <p>{following ? d.team : `Race leader, ${d.team}`}</p>
         </div>
-        <button id="unfollow" onClick={onClose}>Stop following</button>
+        {following && (
+          <button id="unfollow" className="icon" onClick={onClose} aria-label="Stop following" title="Stop following">
+            <svg viewBox="0 0 24 24" width="18" height="18" className="line-icon" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        )}
       </header>
+      <div className="live">
+        <button id="panel-ahead" className="icon" onClick={() => onStep(-1)} aria-label="Follow the car ahead" title="Car ahead (W)">
+          <svg viewBox="0 0 24 24" width="20" height="20" className="line-icon" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" /></svg>
+        </button>
+        <Dial telemetry={live ? tel : null} />
+        <button id="panel-behind" className="icon" onClick={() => onStep(1)} aria-label="Follow the car behind" title="Car behind (S)">
+          <svg viewBox="0 0 24 24" width="20" height="20" className="line-icon" aria-hidden="true"><path d="M9.5 6l6 6-6 6" /></svg>
+        </button>
+      </div>
       <dl>
-        <div><dt>Speed</dt><dd>{live ? Math.round(tel.speed) : 0}<small> km/h</small></dd></div>
-        <div><dt>Gear</dt><dd>{live && tel.gear ? tel.gear : 'N'}</dd></div>
         <div><dt>Last lap</dt><dd>{last ? lapTime(last.time) : '–'}</dd></div>
         <div><dt>Best lap</dt><dd>{timed.length ? lapTime(Math.min(...timed)) : '–'}</dd></div>
       </dl>
-      <div className="pedals">
-        <span>Throttle</span>
-        <div className="bar"><i className="thr" style={{ width: `${live ? tel.throttle : 0}%` }} /></div>
-        <span>Brake</span>
-        <div className="bar"><i className="brk" style={{ width: live && tel.brake ? '100%' : 0 }} /></div>
-      </div>
+      <h3>Laps on each set of tyres</h3>
       <div className="stints" role="img"
         aria-label={stints(d.laps).map((s) => `${TYRE_NAME[s.tyre]} for ${s.count} laps`).join(', ')}>
         {stints(d.laps).map((s) => (
@@ -68,7 +78,6 @@ export function DriverPanel({ replay, clock, car, rival, onCompare, onClose }: {
         ))}
         <b style={{ left: `${Math.min(Math.max(replay.progress(car, t) / total, 0), 1) * 100}%` }} />
       </div>
-      <p className="note">Laps on each set of tyres</p>
       {comparable.has(car) && (
         <label className="versus">
           <span>Compare laps with</span>

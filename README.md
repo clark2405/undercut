@@ -29,7 +29,7 @@ npm run dev
 
 `npm test` runs the tests. `npm run build` writes a static site to `dist/`.
 
-Keyboard: space plays and pauses, left and right arrows skip 10 seconds.
+Keyboard: space plays and pauses, left and right arrows skip 10 seconds. V changes the view. W and S follow the car ahead or behind.
 
 ## How it works
 
