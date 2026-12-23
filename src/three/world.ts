@@ -77,8 +77,14 @@ export class World {
     const lane = joined(course, line ?? course.replay.meta.pitLane.map(([x, y]) => new THREE.Vector2(x / 10, -y / 10)))
     this.strip = new Strip(course, sections(course))
 
+    // Buildings on the map are pushed off the road, which can put them on the pit lane.
+    const onLane = (pts: THREE.Vector2[]) => lane.some((p) => inside(pts, p.x, p.y) || pts.some((a, i) => {
+      const b = pts[(i + 1) % pts.length]
+      const f = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (a.distanceToSquared(b) || 1)))
+      return Math.hypot(a.x + (b.x - a.x) * f - p.x, a.y + (b.y - a.y) * f - p.y) < 4.2
+    }))
     // Solid things first, since barriers, tents and trees keep clear of them.
-    const all = scenery.buildings.map((s) => this.block(s, 2.5)).filter((x) => x !== null).filter((x) => !unwanted(slug, x.pts) && !this.tunnels.walls(x.pts))
+    const all = scenery.buildings.map((s) => this.block(s, 2.5)).filter((x) => x !== null).filter((x) => !unwanted(slug, x.pts) && !this.tunnels.walls(x.pts) && !onLane(x.pts))
     const seating = this.stands(scenery)
     const sights = placeLandmarks(slug, course, far, all, (x, z) => !!pits?.(x, z, 1), seating.map((s) => s.block.pts))
     const stands = seating.filter(({ block }) => {

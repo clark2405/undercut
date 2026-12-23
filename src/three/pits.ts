@@ -46,11 +46,13 @@ export function pitArea(course: Course, replay: Replay, circuit: Circuit | null)
   const layout = motionFor(course, replay, circuit)?.layout
   if (!layout) return null
   const paddock = planPaddock(layout, course, circuit)
+  const [xs, zs] = [layout.line.map((p) => p[0]), layout.line.map((p) => p[1])]
+  const [x0, x1, z0, z1] = [Math.min(...xs) - 5, Math.max(...xs) + 5, Math.min(...zs) - 5, Math.max(...zs) + 5]
   return (x, z, margin = 0) => {
     if (paddock?.covers(x, z, margin)) return true
     const { u, out } = layout.locate(x, z)
     // The lane itself, all the way from the road and back to it.
-    if (Math.abs(out) < 4 + margin && u > 0 && u < layout.lane.length) return true
+    if (x > x0 - margin && x < x1 + margin && z > z0 - margin && z < z1 + margin && layout.line.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < (5 + margin) ** 2)) return true
     const inRow = u > layout.from - margin && u < layout.to + margin
     return u > layout.from - 9 - margin && u < layout.to + 9 + margin && out > layout.wall - 0.3 - margin && out < (inRow ? layout.back : layout.front) + margin
   }
@@ -59,7 +61,7 @@ export function pitArea(course: Course, replay: Replay, circuit: Circuit | null)
 /** The way the cars drive through the pits, every few metres. Null when the race has no usable lane. */
 export function pitLine(course: Course, replay: Replay, circuit: Circuit | null): THREE.Vector2[] | null {
   const layout = motionFor(course, replay, circuit)?.layout
-  return layout ? layout.line().map(([x, z]) => new THREE.Vector2(x, z)) : null
+  return layout ? layout.line.map(([x, z]) => new THREE.Vector2(x, z)) : null
 }
 
 /** The pit lane: garages, pit wall, and the crews at work. Everything follows from the time alone. */
