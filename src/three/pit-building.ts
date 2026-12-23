@@ -340,7 +340,7 @@ export class PitBuilding {
     sweep(shell, layout, from, to, [
       [[front - 2.3, top], [front + 1.9, top], grey],
       [[front - 2.3, top + 0.45], [front - 2.3, top], white],
-      [[back, top + 0.45], [front - 2.3, top + 0.45], '#9ea2a3'],
+      [[back, top + 0.45], [front - 2.3, top + 0.45], '#5f6466'],
       // The back wall, which the paddock sees.
       [[back, -1.5], [back, top + 0.45], '#b9bcbb'],
     ], step)
@@ -361,9 +361,31 @@ export class PitBuilding {
       const y = FLOOR + level * STOREY + 1.1
       sweep(glass, layout, from + 1, to - 1, [[[back + 0.03, y], [back + 0.03, y + 1.6], '#1d252c']], step)
     }
-    // Plant on the roof.
-    for (let u = from + 9; u < to - 6; u += 23) {
-      shell.in(frameAt(layout, u, (front + back) / 2 + 2, top + 0.45)).box([0, 0.7, 0], [4.2, 1.4, 2.4], '#a9adae').box([5.4, 0.5, 0.6], [2, 1, 1.6], '#8b9093')
+    // The roof, which the helicopter sees: sheets of felt with joints, a raised rim, a walkway,
+    // solar panels and the air conditioning.
+    const roof = top + 0.45
+    const middle = (front + back) / 2
+    const deep = back - front
+    shell.in(new THREE.Matrix4())
+    const sheets = ['#666b6d', '#5a5f61', '#626769', '#6c7173']
+    for (let u = from, i = 0; u + 7.5 <= to; u += 7.5, i++) slab(shell, layout, u + 0.08, u + 7.42, front - 1.9, back - 0.4, roof + 0.03, sheets[(i * 7 + (i >> 2)) % 4], step)
+    slab(shell, layout, from + 1, to - 1, front - 0.7, front + 0.5, roof + 0.06, '#8d9294', step)
+    for (const out of [front - 2.3, back - 0.35]) {
+      sweep(shell, layout, from, to, [
+        [[out + 0.35, roof + 0.35], [out, roof + 0.35], '#b4b8b8'],
+        [[out, roof + 0.35], [out, roof], '#a4a8a8'],
+        [[out + 0.35, roof], [out + 0.35, roof + 0.35], '#a4a8a8'],
+      ], step)
+    }
+    for (let u = from + 9, i = 0; u < to - 6; u += 11.5, i++) {
+      if (i % 3 === 2 && deep > 8) {
+        const kit = shell.in(frameAt(layout, u, middle, roof))
+        for (const x of [-3.2, 0, 3.2]) kit.box([x, 0.42, 0.4], [2.9, 0.1, Math.min(4.5, deep - 4)], '#1c2a3f')
+      } else {
+        shell.in(frameAt(layout, u, middle + (i % 2 ? 1.4 : 0), roof))
+          .box([0, 0.7, 0], [4.2, 1.4, 2.4], '#a2a6a7').box([0, 1.44, 0], [3.4, 0.1, 1.7], '#3b4043')
+          .box([4.4, 0.45, 0.5], [2, 0.9, 1.5], '#8b9093').box([-4.4, 0.25, 0], [3.4, 0.4, 0.5], '#92979a')
+      }
     }
     shell.in(new THREE.Matrix4())
   }
