@@ -10,6 +10,8 @@ export interface Sight {
   hides(from: THREE.Vector3, to: THREE.Vector3): boolean
   /** 1 where the road is in a tunnel, easing to 0 over `reach` metres on both sides. */
   roof(progress: number, reach?: number): number
+  /** Where the lamp posts stand. */
+  readonly posts: readonly { x: number; y: number }[]
 }
 
 export interface Orbit {
@@ -141,28 +143,18 @@ export class Cameras {
     }
   }
 
-  /** In front of the first car on the grid, slowly coming closer. */
-  grid(first: Pick<Pose, 'x' | 'y' | 'z' | 'dx' | 'dz'>, progress: number, seconds: number) {
-    const { camera, course } = this
-    const near = 1 - Math.exp(-seconds / 5)
-    const middle = course.at(progress)
-    // Stand on the emptier side of the road, so that the second row is not behind the first.
-    const side = Math.sign((first.x - middle.x) * -middle.dz + (first.z - middle.z) * middle.dx) || 1
-    const eye = course.at(progress + (21 - near * 8) / course.length, -side * 2.6)
-    const back = course.at(progress - 26 / course.length)
-    camera.position.set(eye.x, eye.y + 2.5 + near * 0.9, eye.z)
-    camera.lookAt(back.x, back.y + 0.6, back.z)
-    this.lens(46, 0.5)
-  }
-
-  /** Where the two pieces of the replay are filmed from: high up ahead of the grid, and beside turn one. */
+  /** Where the two pieces of the replay are filmed from: a helicopter over the grid, and beside turn one. */
   again(shot: number, bend: number, cars: { x: number; y: number; z: number }[]) {
     const { second, course, world } = this
     const at = cars.reduce<THREE.Vector3>((sum, c) => sum.add(vector(c)), new THREE.Vector3()).divideScalar(cars.length || 1)
     if (shot === 0) {
-      const p = course.at(105 / course.length, 5)
-      second.position.set(p.x, p.y + 15, p.z)
-      second.fov = 24
+      // Over the side of the road that shows the most, a little behind the cars it looks at.
+      const over = (side: number) => {
+        const near = course.at(course.survey(at.x, at.z).progress - 26 / course.length, side * 24)
+        return new THREE.Vector3(near.x, near.y + 30, near.z)
+      }
+      second.position.copy(world.hides(over(1), at) ? over(-1) : over(1))
+      second.fov = 42
     } else {
       const corner = vector(course.at(bend))
       // Somewhere the trackside cameras do not stand, so it is a new look at the corner.
@@ -220,7 +212,7 @@ export class Cameras {
     this.lens(fov, near)
   }
 
-  private lens(fov: number, near: number) {
+  lens(fov: number, near: number) {
     const { camera } = this
     // Keep the same width in view on a tall phone screen.
     const wide = Math.min(1, camera.aspect / 1.35)

@@ -71,17 +71,16 @@
   .start:disabled { background: var(--raised); }
 }
 
-/* The five lights */
-.lights { position: absolute; z-index: 2; top: var(--top); left: var(--left); right: var(--right); display: grid; justify-items: center; gap: 12px; pointer-events: none; }
+/* The five lights: small and above the cars, as on television, so the grid stays in full view */
+.lights { --lamp: 17px; position: absolute; z-index: 2; top: 72px; left: var(--left); right: var(--right); display: flex; justify-content: center; align-items: center; gap: 8px; pointer-events: none; }
 .lights > * { pointer-events: auto; }
-.gantry { display: flex; gap: 10px; padding: 12px; border-radius: 18px; background: #0a0c0ce6; }
-.gantry i { display: grid; gap: 8px; padding: 9px; border-radius: 12px; background: #1d2121; }
+.gantry { display: flex; gap: 5px; padding: 6px; border-radius: 12px; background: #0a0c0ce6; }
+.gantry i { display: grid; gap: 4px; padding: 4px; border-radius: 7px; background: #1d2121; }
 .gantry i::before, .gantry i::after { content: ''; width: var(--lamp); height: var(--lamp); border-radius: 50%; background: #3a1516; }
-.gantry i.lit::before, .gantry i.lit::after { background: radial-gradient(circle at 50% 42%, #ff6a5c, #ff1d1d 46%, #d90612); box-shadow: 0 0 26px #ff1c1ccc; }
-.lights { --lamp: clamp(30px, 4.3vw, 58px); }
+.gantry i.lit::before, .gantry i.lit::after { background: radial-gradient(circle at 50% 42%, #ff6a5c, #ff1d1d 46%, #d90612); box-shadow: 0 0 12px #ff1c1ccc; }
 .lights .words { padding: 14px 22px 15px; border-radius: 16px; background: #0a0c0ce6; color: #fff; text-align: center; font-size: 20px; font-weight: 750; }
 .lights .words small { display: block; margin-top: 2px; font-size: 14px; font-weight: 450; color: #c3cac7; }
-.lights button { min-height: 44px; padding: 0 22px; border-radius: 999px; background: #0a0c0ce6; color: #fff; font-weight: 600; }
+.lights button { min-height: 44px; padding: 0 18px; border-radius: 999px; background: #0a0c0ce6; color: #fff; font-weight: 600; }
 .lights button:hover { background: #2a2f2e; }
 .lights.gone { animation: gone .5s .7s both; }
 @keyframes gone { to { opacity: 0; } }
@@ -98,9 +97,7 @@
 .again svg { position: relative; }
 @keyframes drop { from { transform: translateY(calc(-100% - var(--top))); } }
 @media (max-width: 860px) {
-  .lights { top: 10px; gap: 8px; }
-  .gantry { gap: 7px; padding: 9px; border-radius: 15px; }
-  .gantry i { gap: 6px; padding: 7px; border-radius: 10px; }
+  .lights { --lamp: 14px; top: 10px; }
   .again { left: auto; right: 10px; width: 176px; }
   .again button { width: 44px; height: 44px; right: 0; top: 0; }
 }

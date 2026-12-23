@@ -639,8 +639,11 @@ const balloon: Shape = (k) => {
 /** A flat oval disc on one leaning mast. */
 const cloud: Shape = (k, [metal = '#c9ccd0']) => {
   const { w, d, h } = k.s
-  k.prism(oval(0, 0, w, d, 32), h - 4, 4, metal)
-  k.beam([-w * 0.1, 0, -d * 0.2], [0, h - 3, 0], 4, metal)
+  // A thick, round-edged disc on four legs.
+  k.prism(oval(0, 0, w * 0.86, d * 0.82, 40), h - 8, 2.2, '#8f9398')
+  k.prism(oval(0, 0, w, d, 40), h - 6, 4, metal)
+  k.prism(oval(0, 0, w * 0.88, d * 0.84, 40), h - 2, 1.6, metal)
+  for (const [x, z] of [[-0.24, -0.2], [0.24, -0.2], [-0.24, 0.2], [0.24, 0.2]]) k.beam([x * w * 1.15, 0, z * d * 1.15], [x * w, h - 7, z * d], 2.6, '#8f9398')
   k.box(0, 0, -d * 0.7, w * 1.1, h * 0.4, d * 0.6, '#b9bcc0', 'suite')
   k.box(0, 4, -d * 0.39, w * 0.7, h * 0.28, 0.6, '#ffffff', 'screen')
 }
@@ -731,7 +734,7 @@ const pool: Shape = (k) => {
 }
 
 /** Steep old concrete, 300 m of it, leaning towards the front. */
-const banking: Shape = (k, [concrete = '#b7b2a6']) => {
+const banking: Shape = (k, [concrete = '#8d877b']) => {
   const { w, h } = k.s
   const n = Math.round(w / 6)
   const at = (i: number): [number, number] => [(i / n - 0.5) * w, -((i / n - 0.5) ** 2) * w * 0.16]

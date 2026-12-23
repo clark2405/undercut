@@ -36,8 +36,9 @@ describe('the racing line', () => {
   })
 })
 
-// A narrow street circuit, a race with a poor feed, and one with a very busy first lap.
-describe.each(['2025-monaco', '2026-chinese', '2025-canadian'])('traffic in %s', (id) => {
+// A narrow street circuit, a race with a poor feed, one with a very busy first lap, and one where the
+// whole field squeezes through the inside of tight bends.
+describe.each(['2025-monaco', '2026-chinese', '2025-canadian', '2026-united-states'])('traffic in %s', (id) => {
   let course: Course
   beforeAll(async () => {
     const replay = await loadFromDisk(id)
@@ -56,7 +57,7 @@ describe.each(['2025-monaco', '2026-chinese', '2025-canadian'])('traffic in %s',
       }
       return deep / seen
     }
-    expect(share(0, 60, 0.25)).toBeLessThan(0.03)
+    expect(share(0, 60, 0.25)).toBeLessThan(0.02)
     expect(share(60, 1500, 1)).toBeLessThan(0.01)
   })
 

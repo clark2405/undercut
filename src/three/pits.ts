@@ -9,7 +9,7 @@ import { carDimensions, type CarState, createWheel, wheelLook } from './cars'
 import { liveryFor } from './liveries'
 import { Paddock, paddockShot } from './paddock'
 import { planPaddock } from './paddock-plan'
-import { frameAt, PitBuilding, type TeamLook, teamLook } from './pit-building'
+import { exitPost, frameAt, PitBuilding, type TeamLook, teamLook } from './pit-building'
 import { Figures, STANCES, statues } from './pit-crew'
 import type { Vec3 } from './pit-kit'
 import { layPits, type PitLayout, type PitMotion, type Service } from './pit-layout'
@@ -234,7 +234,7 @@ export class PitLane implements LooseWheels {
         mesh.setMatrixAt(i * 2 + k, frameAt(layout, box.at, layout.front).multiply(local))
       }
     })
-    const z = layout.exit > layout.to + 9 ? 4.4 : layout.front - 0.4
+    const z = exitPost(layout)
     for (const k of [0, 1]) {
       const local = new THREE.Matrix4().makeScale(2.1, 1.7, 1.7).setPosition(-layout.side * 0.12, 2.95 - k * 0.4, z)
       mesh.setMatrixAt(teams.length * 2 + k, frameAt(layout, layout.exit, 0).multiply(local))

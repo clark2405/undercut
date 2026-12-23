@@ -3,7 +3,7 @@ import type { Clock } from '../clock'
 import { type Circuit, loadCircuit } from '../engine/circuit'
 import type { Replay } from '../engine/replay'
 import type { View } from '../three/cameras'
-import type { Rerun } from '../start'
+import type { Countdown, Rerun } from '../start'
 import { SMALL, Stage } from '../three/stage'
 
 interface Props {
@@ -17,18 +17,19 @@ interface Props {
   waiting: 'paddock' | 'grid' | null
   /** Knows when to show the start again. */
   rerun: Rerun | null
+  countdown: Countdown | null
   /** Called when the first picture is there, or when there will not be one. */
   onReady: (drawn: boolean) => void
 }
 
 /** The share of the picture's width that lies under the paddock's panel. */
 const cover = (box: HTMLElement) => (parseFloat(getComputedStyle(box).getPropertyValue('--left')) || 0) / Math.max(box.clientWidth, 1)
-const wait = (box: HTMLElement, at: 'paddock' | 'grid', seconds: number) => ({ at, seconds, cover: at === 'paddock' ? cover(box) : 0 })
+const wait = (box: HTMLElement, at: 'paddock' | 'grid', seconds: number) => ({ at, seconds, cover: at === 'paddock' ? cover(box) : 0, lit: 0 })
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The race in 3D. Loaded only when someone opens a 3D view, because three.js is large. */
-export default function Race3D({ replay, clock, view, car, onSelect, onMap, waiting, rerun, onReady }: Props) {
+export default function Race3D({ replay, clock, view, car, onSelect, onMap, waiting, rerun, countdown, onReady }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const stage = useRef<Stage | null>(null)
   const ready = useRef(false)
@@ -122,6 +123,7 @@ export default function Race3D({ replay, clock, view, car, onSelect, onMap, wait
       if (!from) return
       const [dx, dy] = [e.clientX - from.x, e.clientY - from.y]
       if (Math.hypot(dx, dy) > 6) from.moved = true
+      if (from.moved) built.live = false
       if (!from.moved || (built.view !== 'chase' && built.view !== 'heli')) return
       built.orbit.yaw = from.yaw + dx * 0.008
       built.orbit.tilt = Math.min(1.2, Math.max(-0.65, from.tilt + dy * 0.005))
@@ -158,9 +160,11 @@ export default function Race3D({ replay, clock, view, car, onSelect, onMap, wait
     if (s.view !== view) s.orbit.yaw = s.orbit.tilt = 0
     s.view = view
     s.car = car
+    // The race has just begun, unless the lights were for another view.
+    s.live = !waiting && !!s.waiting && countdown?.kind === 'lights'
     if (!waiting) s.waiting = null
     if (ready.current) s.render(clock.time, clock.playing)
-  }, [view, car, clock, waiting])
+  }, [view, car, clock, waiting, countdown])
 
   // The race clock stands still before the start, so something else has to keep the picture moving.
   useEffect(() => {
@@ -171,13 +175,16 @@ export default function Race3D({ replay, clock, view, car, onSelect, onMap, wait
     let frame = 0
     s.waiting = wait(box.current!, waiting, 0)
     const tick = (now: number) => {
-      s.waiting!.seconds = calm ? 0 : Math.max(now - from, 1) / 1000
+      const lights = waiting === 'grid' ? countdown : null
+      // Without moving pictures it stays with the one still shot in front of the grid.
+      s.waiting!.seconds = lights ? lights.elapsed + (calm ? 60 : 0) : calm ? 0 : Math.max(now - from, 1) / 1000
+      s.waiting!.lit = lights ? Math.max(0, lights.lit) : 0
       s.render(clock.time, false)
-      if (!calm) frame = requestAnimationFrame(tick)
+      if (!calm || lights) frame = requestAnimationFrame(tick)
     }
     tick(from)
     return () => cancelAnimationFrame(frame)
-  }, [waiting, state, clock])
+  }, [waiting, state, clock, countdown])
 
   const label = waiting === 'paddock' ? `The paddock at ${replay.meta.circuit}` : waiting ? `The grid at ${replay.meta.circuit}` : `3D view of ${replay.meta.circuit}, following ${replay.meta.drivers[car].name}`
   return (

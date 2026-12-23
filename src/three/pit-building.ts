@@ -41,6 +41,27 @@ export function teamLook(raceId: string, driver: Driver): TeamLook {
 }
 
 /** A frame at a spot in the pits: x along the lane, y up and z towards the garages. */
+/** How far to the side a post at `u` can stand without being on the race track. Tries what is asked for first. */
+export function postAt(layout: PitLayout, u: number, out: number): number {
+  const { course } = layout
+  const free = (o: number) => {
+    const p = layout.at(u, o)
+    const { away, progress } = course.survey(p.x, p.z)
+    const { left, right } = course.edges(progress)
+    return away > Math.max(left, right) + 1
+  }
+  for (const more of [0, 1.5, 3, 5, 8, 12]) {
+    for (const side of [1, -1]) {
+      const o = side * (out + Math.sign(out) * more)
+      if (free(o)) return o
+    }
+  }
+  return out
+}
+
+/** Where the post with the exit lights stands. */
+export const exitPost = (layout: PitLayout) => postAt(layout, layout.exit, layout.exit > layout.to + 9 ? 4.4 : layout.front - 0.4)
+
 export function frameAt(layout: PitLayout, u: number, out: number, up = 0): THREE.Matrix4 {
   const p = layout.at(u, out)
   // Turned round when the garages are on the left, so that nothing comes out mirrored.
@@ -460,11 +481,11 @@ export class PitBuilding {
     const { layout } = this
     const { exit, entry, limit } = layout
     shell.in(frameAt(layout, exit, 0))
-    const z = layout.exit > layout.to + 9 ? 4.4 : layout.front - 0.4
+    const z = exitPost(layout)
     shell.box([0, 1.5, z], [0.12, 3, 0.12], FRAME).box([0, 2.75, z], [0.22, 0.95, 0.5], '#0d0e10')
     if (limit) {
       for (const side of [-1, 1]) {
-        const at = frameAt(layout, entry, side * 4.4)
+        const at = frameAt(layout, entry, postAt(layout, entry, side * 4.4))
         small.in(at).box([0, 1, 0], [0.07, 2, 0.07], '#7b8084')
       }
     }
@@ -492,7 +513,7 @@ export class PitBuilding {
       for (const side of [-1, 1]) {
         // Boards face the cars coming in.
         const face = new THREE.Matrix4().makeRotationY((-Math.PI / 2) * layout.side).setPosition(-0.06 * layout.side, 2.05, 0)
-        signs.push({ text: String(layout.limit), frame: frameAt(layout, layout.entry, side * 4.4).multiply(face), wide: 0.95, tall: 0.95, round: true, ink: '#111' })
+        signs.push({ text: String(layout.limit), frame: frameAt(layout, layout.entry, postAt(layout, layout.entry, side * 4.4)).multiply(face), wide: 0.95, tall: 0.95, round: true, ink: '#111' })
       }
     }
     const [across, cell] = [8, 128]

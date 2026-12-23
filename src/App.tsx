@@ -283,7 +283,7 @@ function Viewer({ replay, view, onView, phase, onPhase, flat, onReady }: ViewerP
             <Suspense fallback={<p className="race3d">Loading the 3D view…</p>}>
               <Race3D
                 replay={replay} clock={clock} view={view === 'map' ? 'tv' : view} car={followed} onSelect={select} onMap={() => onView('map')}
-                waiting={phase === 'race' ? null : opening ? 'paddock' : startKind(replay.meta) === 'pit-lane' ? null : 'grid'} rerun={rerun} onReady={onReady}
+                waiting={phase === 'race' ? null : opening ? 'paddock' : startKind(replay.meta) === 'pit-lane' ? null : 'grid'} rerun={rerun} countdown={countdown} onReady={onReady}
               />
             </Suspense>
             {!opening && (

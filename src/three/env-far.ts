@@ -81,8 +81,18 @@ export function addTown(out: Builder, far: Surroundings, course: Course, place: 
   })
 }
 
+/** A straight piece of a bridge, for what it hides. */
+export interface Span {
+  a: THREE.Vector2
+  b: THREE.Vector2
+  wide: number
+  low: number
+  high: number
+}
+
 /** The bridges that really cross the track: a deck with railings, held up at both ends. */
-export function addBridges(out: Builder, far: Surroundings, course: Course, skip: (progress: number) => boolean) {
+export function addBridges(out: Builder, far: Surroundings, course: Course, skip: (progress: number) => boolean): Span[] {
+  const spans: Span[] = []
   const [concrete, steel, dark] = ['#8f908c', '#a9adb0', '#3a3d40'].map((c) => new THREE.Color(c).multiplyScalar(0.6))
   const spots: number[] = []
   for (const [wide, ...line] of far.bridges) {
@@ -100,6 +110,7 @@ export function addBridges(out: Builder, far: Surroundings, course: Course, skip
       if (long < 0.3) return
       const [dx, dz] = [(b.x - a.x) / long, (b.y - a.y) / long]
       const [x, z] = [(a.x + b.x) / 2, (a.y + b.y) / 2]
+      spans.push({ a, b, wide, low: floor, high: floor + thick + (wide > 8 ? 1 : 2.3) })
       out.kind = layerOf('plain')
       out.box(x, floor, z, wide, thick, long + 0.3, dx, dz, concrete)
       for (const s of [-1, 1]) {
@@ -126,6 +137,7 @@ export function addBridges(out: Builder, far: Surroundings, course: Course, skip
     }
     pts.slice(1).forEach((q, i) => slab(pts[i], q))
   }
+  return spans
 }
 
 export const wetAt = (lakes: { pts: THREE.Vector2[]; level: number }[]) => {

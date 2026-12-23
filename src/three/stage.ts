@@ -7,8 +7,9 @@ import type { Circuit } from '../engine/circuit'
 import { circuitSlug } from '../engine/circuit'
 import { Course } from '../engine/course'
 import type { Replay } from '../engine/replay'
-import { filmOf, type StartFilm } from '../start'
+import { filmOf, type StartFilm, startKind } from '../start'
 import { Cameras, type Shot, type View } from './cameras'
+import { StartCameras } from './start-cameras'
 import { type CarState, CarFleet } from './cars'
 import { Light } from './light'
 import { clearForPits, pitArea, PitLane } from './pits'
@@ -34,13 +35,15 @@ const JUDGED = 75
 /** The same while the start is shown again, which has to go sooner if it is too much. */
 const BRIEF = 40
 
-/** The camera before the race starts: among the motorhomes, or in front of the grid. */
+/** The camera before the race starts: among the motorhomes, or around the grid. */
 export interface Waiting {
   at: 'paddock' | 'grid'
   /** Seconds since it got there. 0 for a still picture. */
   seconds: number
   /** The part of the picture's width that a panel covers on the left. */
   cover: number
+  /** How many of the five red lights are on. */
+  lit: number
 }
 
 /** Draws one race in 3D on a canvas. Knows nothing about React. */
@@ -50,6 +53,8 @@ export class Stage {
   readonly orbit = { yaw: 0, tilt: 0 }
   /** Null once the race runs, when the camera follows the car. */
   waiting: Waiting | null = null
+  /** Shows the start as on television, until it is over or someone picks a view of their own. */
+  live = false
   /** True when the small screen made the big picture stutter. */
   strained = false
   /** For the sound: metres from the camera to each car (-1 if it is not there), and how far to the right it is, -1 to 1. */
@@ -84,6 +89,7 @@ export class Stage {
   /** Milliseconds the last frame took to work out, before drawing. */
   private script = 0
   private paddock: Shot
+  private start: StartCameras | null = null
   private film: StartFilm | null
   /** What the small screen needs of its own: at night a way to tone map, and how far its cars' wheels have turned. */
   private smallNight: EffectComposer | null = null
@@ -120,6 +126,7 @@ export class Stage {
     this.scene.add(this.world.object, this.fleet.object, this.rain.object, this.light.object, this.pits.object)
     this.paddock = this.motorhomes()
     this.film = filmOf(replay)
+    if (startKind(replay.meta) !== 'pit-lane') this.start = new StartCameras(this.course, this.world, replay)
     if (theme.sky === 'night') this.composer = this.glow()
     this.labels = replay.meta.drivers.map((d) => {
       const [plain, marked] = [labelTexture(d.code, d.color), labelTexture(d.code, d.color, '#ffd400')]
@@ -230,18 +237,24 @@ export class Stage {
 
   /** Aims the camera and returns what it looks at, which is where the shadows have to be. */
   private aim(t: number, states: CarState[]): { x: number; y: number; z: number } {
-    const { replay, course, cameras, waiting } = this
+    const { course, cameras, waiting } = this
+    this.world.signals.count = (waiting?.lit ?? 0) * 2
     if (waiting?.at === 'paddock') {
       cameras.hold(this.paddock, waiting.seconds, waiting.cover)
       const { eye, target } = this.paddock
       const near = target.clone().sub(eye)
       return near.setLength(Math.min(near.length(), 12)).add(eye)
     }
-    const { car } = replay.standings(0)[0]
-    if (waiting) {
-      cameras.grid(states[car], course.progress(car, 0), waiting.seconds)
-      return states[car]
+    const { start } = this
+    if (start && (waiting || this.live)) {
+      const lens = waiting ? start.wait(cameras.camera, waiting.seconds, states) : start.live(cameras.camera, t, states)
+      if (lens !== null) {
+        // Nothing stands close to these cameras, and leaving that out keeps paint and road apart from afar.
+        cameras.lens(lens, waiting ? 2 : 6)
+        return start.middle
+      }
     }
+    this.live = false
     const until = Math.min(t, course.lastSeen(this.car))
     // The pits may have moved the car, so follow it where it is drawn.
     const followed = states[this.car]
@@ -267,7 +280,7 @@ export class Stage {
     // Rain does not wait for the lights.
     this.rain.update(t + (waiting?.seconds ?? 0), replay.isRaining(t) ? Math.max(wet, 0.15) : 0, camera.position)
     this.label(states)
-    if (waiting) for (const { sprite } of this.labels) sprite.visible = false
+    if (waiting || this.live) for (const { sprite } of this.labels) sprite.visible = false
     this.script = performance.now() - from
     this.renderer.info.reset()
     if (this.composer && quality === 'high') this.composer.render()
@@ -280,7 +293,7 @@ export class Stage {
   }
 
   /**
-   * Draws the start again onto a small screen, `shot` 0 from ahead of the grid and 1 at turn one.
+   * Draws the start again onto a small screen, `shot` 0 from over the grid and 1 at turn one.
    * It borrows a corner of the big canvas, so `render` has to follow at once and paint over it.
    */
   again(t: number, shot: number, to: CanvasRenderingContext2D) {
@@ -338,7 +351,8 @@ export class Stage {
     const { position, matrixWorld: { elements: e } } = this.cameras.camera
     states.forEach((s, i) => {
       const v = this.toCar.set(s.x, s.y, s.z).sub(position)
-      const far = v.length()
+      // The long lens is far away, but on television the microphones stand by the road.
+      const far = this.live ? v.length() * 0.2 : v.length()
       this.ears[i * 2] = s.visible ? far : -1
       this.ears[i * 2 + 1] = (v.x * e[0] + v.y * e[1] + v.z * e[2]) / (far || 1)
     })
@@ -347,8 +361,9 @@ export class Stage {
   /** Where shadows are drawn: round the car and what the camera sees beyond it. */
   private shaded(car: { x: number; y: number; z: number }): [THREE.Vector3, number] {
     const { camera } = this.cameras
-    const reach = this.view === 'heli' ? 80 : 55
-    const ahead = this.view === 'heli' ? 10 : 40
+    const wide = this.waiting?.at === 'grid' || this.live
+    const reach = wide ? 105 : this.view === 'heli' ? 80 : 55
+    const ahead = wide ? 0 : this.view === 'heli' ? 10 : 40
     const v = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().multiplyScalar(ahead)
     return [v.add(new THREE.Vector3(car.x, car.y, car.z)), reach]
   }

@@ -19,6 +19,8 @@ interface Item {
   d?: number
   h?: number
   paint?: string[]
+  /** Its middle in metres on the map, where a map names it but gives no outline. */
+  spot?: [x: number, z: number]
   /** Take over the building the map has within this many metres, with its size and direction. */
   snap?: number
   /** Faces this part of the lap instead of the nearest one, in percent. */
@@ -32,10 +34,14 @@ const [L, R] = [-1, 1] as const
 const by = (shape: ShapeName, at: number, side: -1 | 1, away: number, w: number, d: number, h: number, paint?: string[], snap = 45, turn = 0): Item => ({ shape, at, side, away, w, d, h, paint, snap, turn })
 /** On open ground, wherever the map has nothing. */
 const free = (...a: Parameters<typeof by>): Item => ({ ...by(...a), snap: 0, turn: a[9] ?? 0 })
+/** Exactly here. */
+const place = (shape: ShapeName, spot: [number, number], w: number, d: number, h: number, paint?: string[], snap = 0): Item => ({ shape, spot, w, d, h, paint, snap })
 const on = (shape: ShapeName, mark: string, more: Partial<Item> = {}): Item => ({ shape, mark, ...more })
 
 interface Sights {
   items: Item[]
+  /** Points in buildings of the map that stand in the way of a landmark, because the map has their outline or height wrong. */
+  without?: [x: number, z: number][]
   /** Truss footbridges put up for the race, in percent of the lap. */
   over?: number[]
   boats?: Moorings[]
@@ -62,7 +68,7 @@ const SIGHTS: Record<string, Sights> = {
     over: [2, 73, 93],
     boats: [{ from: 0.585, to: 0.9, away: 260, long: [16, 46] }],
   },
-  austin: { items: [by('pipes', 84.5, R, 58, 14, 14, 77, undefined, 90), free('coaster', 94.8, R, 90, 200, 120, 38)], over: [20.4, 38.9, 81.4] },
+  austin: { items: [by('pipes', 84.5, R, 58, 14, 14, 77, undefined, 90), free('coaster', 94.8, R, 90, 200, 120, 38)], without: [[273, -57]], over: [20.4, 38.9, 81.4] },
   baku: {
     items: [on('flames', 'flames'), on('maiden', 'maiden'), on('arcades', 'palace'), by('gate', 48.5, L, 10, 30, 6, 12), by('arcades', 63, L, 6, 55, 45, 22, ['#e0c48e', '#b8794a']), by('palace', 69, L, 18, 80, 35, 28, ['#d6c196', '#7a6f5c'])],
     over: [20, 57, 92],
@@ -78,10 +84,10 @@ const SIGHTS: Record<string, Sights> = {
   },
   'las-vegas': {
     items: [
-      on('eiffel', 'eiffel'), free('wheel', 70, L, 420, 160, 20, 168, ['#e9eaec', '#dfe1e3', '#bcd8e6', '#4fd0ff']),
+      on('eiffel', 'eiffel'), { ...place('wheel', [-355, -885], 160, 20, 168, ['#e9eaec', '#dfe1e3', '#bcd8e6', '#4fd0ff']), look: 70 },
       on('campanile', 'campanile'), on('needle', 'needle'), on('forum', 'arc', { w: 80 }), on('fountains', 'fountains', { w: 160 }),
-      by('curved', 47, R, 100, 180, 45, 187, ['#a5744c', '#f1ece2'], 90), by('cloud', 52.5, R, 40, 110, 60, 38, undefined, 0),
-      by('feathers', 70.5, L, 14, 34, 10, 20, undefined, 0), free('balloon', 78.5, L, 20, 22, 22, 45), by('shards', 84.8, R, 70, 150, 90, 60),
+      place('curved', [-120, -1910], 180, 45, 187, ['#a5744c', '#f1ece2'], 60), by('cloud', 52.5, R, 40, 110, 60, 38, undefined, 0),
+      by('feathers', 70.5, L, 14, 34, 10, 20, undefined, 0), place('balloon', [-719, -209], 22, 22, 45), by('shards', 84.8, R, 70, 150, 90, 60),
       by('columns', 70, R, 90, 90, 30, 30, ['#efe7d3'], 0),
     ],
     over: [51.1, 57.5, 72, 73.9, 83, 85.5],
@@ -89,7 +95,7 @@ const SIGHTS: Record<string, Sights> = {
   lusail: { items: [by('discs', 9, R, 40, 55, 40, 25, ['#e8dfcc', '#54646e', '#f1efe8'])] },
   madring: { items: [by('halls', 85, R, 9, 400, 130, 18)], over: [22.5] },
   melbourne: {
-    items: [on('spire', 'eureka', { paint: ['#5d7f95', '#d8a93a', '0'] }), on('spire', 'spire', { paint: ['#a9b7bd', '#d9dddd', '0.18'] }), on('shrine', 'shrine'), by('bowl', 29, R, 40, 170, 110, 14, ['#8fa3b5', '#d8d8d3']), by('halls', 18, L, 45, 200, 100, 16)],
+    items: [on('spire', 'eureka', { paint: ['#5d7f95', '#d8a93a', '0'] }), on('spire', 'spire', { paint: ['#a9b7bd', '#d9dddd', '0.18'] }), on('shrine', 'shrine'), place('bowl', [-449, -938], 230, 264, 14, ['#8fa3b5', '#d8d8d3']), by('halls', 18, L, 45, 200, 100, 16)],
     over: [3],
   },
   'mexico-city': { items: [on('facets', 'copper'), by('bowl', 24.5, R, 20, 190, 180, 40, ['#b9bec2', '#e9e9e4', '#f2f2ef'], 60)], over: [11.4, 20.6, 36, 43.2] },
@@ -109,7 +115,7 @@ const SIGHTS: Record<string, Sights> = {
   singapore: {
     items: [
       on('skypark', 'skypark'), on('wheel', 'wheel', { h: 165, w: 150, d: 30, paint: ['#eef1f3', '#e4e8ea', '#d5e6ee', '#7fa8ff'] }), on('durian', 'durian'), on('durian', 'durian#1'), on('lotus', 'lotus', { h: 50 }), on('merlion', 'merlion'),
-      on('columns', 'dome', { paint: ['#d3cfc2', '#6f9a86'] }), by('chapel', 45, R, 45, 28, 60, 34, ['#f3f3ee', '#8d9094', '#f3f3ee'], 60), by('columns', 61, R, 30, 100, 60, 37, ['#c9c2b0']), by('campanile', 55, R, 34, 12, 12, 54, ['#efe6cf', '#f6f1e2', '#8f8a7c'], 0),
+      on('columns', 'dome', { paint: ['#d3cfc2', '#6f9a86'] }), place('chapel', [-1245, -148], 28, 60, 34, ['#f3f3ee', '#8d9094', '#f3f3ee'], 40), by('columns', 61, R, 30, 100, 60, 37, ['#c9c2b0']), by('campanile', 55, R, 34, 12, 12, 54, ['#efe6cf', '#f6f1e2', '#8f8a7c'], 0),
     ],
     over: [72],
   },
@@ -160,7 +166,8 @@ export function placeLandmarks(slug: string, course: Course, far: Surroundings |
       ;[x, z] = [mark.x / 10, -mark.y / 10]
       h ||= mark.h
       if (mark.p) shape = outline(mark.p)
-    } else {
+    } else if (item.spot) [x, z] = item.spot
+    else {
       const p = course.at(item.at! / 100)
       const e = course.edges(item.at! / 100)
       const off = item.side! * ((item.side! < 0 ? e.left : e.right) + item.away! + item.d! / 2)
@@ -243,10 +250,24 @@ export function addLandmarks(out: Builder, lamps: Builder, placed: Placed[], bri
   for (const { item, stand } of placed) SHAPES[item.shape](new Kit(out, lamps, stand, bright, night), item.paint ?? [])
 }
 
+/** Whether a building of the map is left out. */
+export const unwanted = (slug: string, pts: THREE.Vector2[]) => (SIGHTS[slug]?.without ?? []).some(([x, z]) => inside(pts, x, z))
+
 export const mooringsOf = (slug: string) => SIGHTS[slug]?.boats ?? []
 
+/** A footbridge over the road, for what it hides: its middle at road height, the way of the road, and half its length. */
+export interface Deck {
+  x: number
+  y: number
+  z: number
+  dx: number
+  dz: number
+  half: number
+}
+
 /** The footbridges that are only there for the race: a box of steel tubes with boards on both sides. */
-export function addFootbridges(out: Builder, lamps: Builder, slug: string, course: Course, bright: number, skip: (progress: number) => boolean) {
+export function addFootbridges(out: Builder, lamps: Builder, slug: string, course: Course, bright: number, skip: (progress: number) => boolean): Deck[] {
+  const decks: Deck[] = []
   const steel = '#b9bec2'
   for (const [n, percent] of (SIGHTS[slug]?.over ?? []).entries()) {
     const at = percent / 100
@@ -256,6 +277,7 @@ export function addFootbridges(out: Builder, lamps: Builder, slug: string, cours
     const [from, to] = [-left - 4.5, right + 4.5]
     const mid = course.at(at, (from + to) / 2)
     const w = to - from
+    decks.push({ x: mid.x, y: p.y, z: mid.z, dx: p.dx, dz: p.dz, half: w / 2 })
     const k = new Kit(out, lamps, { x: mid.x, y: p.y, z: mid.z, fx: -p.dx, fz: -p.dz, w, d: 3, h: 9 }, bright, false)
     for (const s of [-1, 1]) {
       k.lattice(s * (w / 2 - 1), -1, 0, 2, 2, 9.4, steel, 5)
@@ -270,4 +292,5 @@ export function addFootbridges(out: Builder, lamps: Builder, slug: string, cours
     k.board(0, 6, 1.42, w - 2.4, 2.1, n * 3 + slug.length)
     k.part(0, 0, 0, Math.PI).board(0, 6, 1.42, w - 2.4, 2.1, n * 3 + slug.length)
   }
+  return decks
 }

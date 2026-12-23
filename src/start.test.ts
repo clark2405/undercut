@@ -115,8 +115,8 @@ describe('filmOf', () => {
   it('films the start and turn one after they have happened', async () => {
     const film = filmOf(await load('2026-barcelona'))!
     expect(film.at).toBeGreaterThanOrEqual(12)
-    expect(film.at).toBeLessThan(17)
-    expect(film.shots[1].to).toBeLessThan(film.at + 5)
+    expect(film.at).toBeLessThan(24)
+    expect(film.shots[1].to).toBeLessThan(film.at)
     // The middle of turn one at Barcelona is about 800 m from the line.
     expect(film.bend * 4657).toBeGreaterThan(600)
     expect(film.bend * 4657).toBeLessThan(900)

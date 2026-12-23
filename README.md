@@ -10,6 +10,7 @@ It covers all 71 Grands Prix from 2024 to 2026.
 
 ## What it does
 
+- Opens at the motorhomes of the circuit you pick. The start is filmed as on television: from behind the grid, head-on through a long lens as the five lights count down with sound, then from high up at turn one. A small screen shows it again from other angles once the race is under way
 - Plays any race at 1× to 60× speed, with a scrubber that shows who led, when it rained and when the safety car was out
 - Shows the race in 3D from TV, chase, onboard and helicopter cameras
 - Has sound: engines that follow each car's revs and gears, the crowd, rain and wheel guns. It is off until you turn it on
@@ -18,7 +19,8 @@ It covers all 71 Grands Prix from 2024 to 2026.
 - Shows the running order with the gap to the leader or to the car ahead
 - Follows one driver with speed, gear, throttle, brake, lap times and tyre stints
 - Compares any two laps by two drivers, with speed and time gap at every point on the track
-- Draws the real surroundings of each circuit, with the track coloured by height. Sectors and corner names can be switched on
+- Rebuilds each circuit with its real hills, coast and streets, and landmarks such as the casino and tunnel of Monaco or the Sphere in Las Vegas
+- Draws a map of each circuit, with the track coloured by height. Sectors and corner names can be switched on
 - Gives every race its own link, such as `#2024-british`
 
 ![A Mercedes pit stop at the 2026 Chinese Grand Prix](docs/pit-stop.jpg)
@@ -58,9 +60,9 @@ about 145 MB                                 about 0.9 MB
 
 **Circuit maps.** The centre line and height come from the cars' own GPS, and the road width from surveyed data where it exists. Buildings, grandstands, water, woods and gravel come from OpenStreetMap through Overture Maps. `scripts/fetch_scenery.py`, `build_circuits.py` and `label_circuits.py` make the files in `public/data/circuits`.
 
-**3D view.** The road, land and buildings are built from the same circuit files with three.js, and every texture is drawn by code when a race opens. The 3D code loads only when a 3D view is picked. Cars follow the rules of their season, with each team's colours and the special liveries of single races.
+**3D view.** The road, land and buildings are built from the same circuit files with three.js, and close-up textures are drawn by code when a race opens. For 3 km around the circuit, heights come from the Copernicus elevation model and ground colours from Sentinel-2 satellite pictures (`fetch_land.py` and `build_surroundings.py`). Landmarks stand on their place in the map data where it names them, and are built from simple shapes. The 3D code loads only when a 3D view is picked. Cars follow the rules of their season, with each team's colours and the special liveries of single races.
 
-**Side by side.** GPS is off by a few metres, too much to tell which side of the road a car was on. In 3D, cars therefore follow a racing line worked out from the shape of the road, and make room for each other when they run close.
+**Side by side.** GPS is off by a few metres, too much to tell which side of the road a car was on. In 3D, cars therefore follow a racing line worked out from the shape of the road, and make room for each other when they run close. `scripts/build_traffic.mjs` works this out once per race, and the result is a small file next to the race.
 
 **Sound.** Every sound is made by code in the browser with Web Audio, and none is a recording. Revs come from speed and gear, using ratios measured from the telemetry, so 2026 cars sound different from earlier ones.
 
@@ -84,6 +86,7 @@ Known limits:
 - Corner names were checked against published guides, not the official circuit maps. Corners without an established name show only a number
 - Which side of the road a car takes in 3D is a guess, and cars in a tight pack can still touch now and then
 - Cars line up in evenly spaced grid places. Where the feed does not show who started where (2026 China, Monaco, Hungary and Bahrain), the order comes from the first sector of lap 1
+- The circuits are not exact copies. Landmarks are simplified, and some that the map data does not name were placed by eye
 - Road widths are typical values at circuits without a survey, and some grandstands are missing
 - Liveries follow published descriptions and are not exact copies. The sponsors on the cars are made up
 - Cars can jump a few metres in the pit lane at some tracks, most at the 2026 Chinese and the Mexico City races
@@ -96,6 +99,7 @@ git clone --depth 1 https://github.com/TracingInsights/2026
 pip install numpy scipy
 python scripts/build_race.py "2026/Italian Grand Prix/Race" public/data 2026-italian
 python scripts/build_index.py
+node scripts/build_traffic.mjs 2026-italian
 ```
 
 If a race has broken GPS, add the id of another race at the same circuit as a fourth argument, such as `2025-monaco`.
@@ -108,6 +112,6 @@ If a race has broken GPS, add the id of another race at the same circuit as a fo
 
 Made with the help of [Claude](https://claude.com/claude-code).
 
-Telemetry from [TracingInsights](https://github.com/TracingInsights), MIT licensed (see `public/data/LICENSE`). Circuit surroundings © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License, through [Overture Maps](https://overturemaps.org). Track surveys from [TUMFTM](https://github.com/TUMFTM/racetrack-database) and outlines from [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits). Details are in `public/data/circuits/LICENSE.md`.
+Telemetry from [TracingInsights](https://github.com/TracingInsights), MIT licensed (see `public/data/LICENSE`). Circuit surroundings © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License, through [Overture Maps](https://overturemaps.org). Land heights © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under Copernicus by the European Union and ESA. Ground colours contain modified Copernicus Sentinel data 2024-2025. Track surveys from [TUMFTM](https://github.com/TUMFTM/racetrack-database) and outlines from [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits). Details are in `public/data/circuits/LICENSE.md`.
 
 Unofficial fan project, not connected with Formula 1 or any team. The sponsor names on the cars are invented, and any likeness to a real brand is unintended.

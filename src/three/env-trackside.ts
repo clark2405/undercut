@@ -241,7 +241,8 @@ export function postSpots(length: number, all: { bend: number }[]): { i: number;
 }
 
 /** Marshal posts, big screens, flags, tents, lorries and, at night races, the floodlight masts. */
-export function addFurniture(site: Site, out: Builder, lamps: Builder, stands: { block: Block; plan: StandPlan }[], clear: (x: number, z: number, gap: number) => boolean, paddock: THREE.Vector2[]) {
+export function addFurniture(site: Site, out: Builder, lamps: Builder, stands: { block: Block; plan: StandPlan }[], clear: (x: number, z: number, gap: number) => boolean, paddock: THREE.Vector2[]): THREE.Vector2[] {
+  const posts: THREE.Vector2[] = []
   const { course, strip, theme } = site
   const n = strip.all.length
   const next = random(91)
@@ -419,6 +420,7 @@ export function addFurniture(site: Site, out: Builder, lamps: Builder, stands: {
       const { dx, dz } = strip.all[i].pose
       out.kind = plain
       out.box(x, y - 1, z, 0.34, 15.5, 0.34, dx, dz, steel)
+      posts.push(new THREE.Vector2(x, z))
       const [ix, iz] = [dz * side, -dx * side]
       out.box(x + ix * 1.1, y + 14, z + iz * 1.1, 2.6, 0.2, 0.3, dx, dz, steel)
       for (const k of [-1.3, 0, 1.3]) {
@@ -428,6 +430,7 @@ export function addFurniture(site: Site, out: Builder, lamps: Builder, stands: {
       }
     }
   }
+  return posts
 }
 
 function tent(out: Builder, x: number, y: number, z: number, wide: number, dx: number, dz: number, color: THREE.Color) {
@@ -443,8 +446,9 @@ function tent(out: Builder, x: number, y: number, z: number, wide: number, dx: n
   })
 }
 
-/** The start lights, on a truss across the road just past the start line. */
-export function addGantry(course: Course, out: Builder, lamps: Builder) {
+/** The start lights, on a truss across the road just past the start line. Returns where the lamps are, two for each light. */
+export function addGantry(course: Course, out: Builder, lamps: Builder): THREE.Matrix4[] {
+  const places: THREE.Matrix4[] = []
   const line = (course.startLine() + 12) / course.length
   const p = course.at(line)
   const { left, right } = course.edges(line)
@@ -465,7 +469,6 @@ export function addGantry(course: Course, out: Builder, lamps: Builder) {
       out.box(x, p.y + h, z, 0.8, 0.07, 0.07, p.dx, p.dz, steel)
     }
   }
-  const [mx, mz] = at((from + to) / 2)
   for (const up of [6.7, 7.8]) for (const b of [-0.4, 0.4]) {
     const [x, z] = at((from + to) / 2, b)
     out.box(x, p.y + up, z, to - from + 0.8, 0.12, 0.12, p.dx, p.dz, steel)
@@ -474,11 +477,13 @@ export function addGantry(course: Course, out: Builder, lamps: Builder) {
     const [x, z] = at(off, b)
     out.box(x, p.y + 6.7, z, 0.06, 1.1, 0.06, p.dx, p.dz, steel)
   }
-  void mx
-  void mz
   for (let i = -2; i <= 2; i++) {
     const [x, z] = at((right - left) / 2 + i * 1.3)
     out.box(x, p.y + 5.2, z, 0.8, 1.5, 0.4, p.dx, p.dz, dark)
-    for (const h of [5.4, 6]) lamps.box(x - p.dx * 0.22, p.y + h, z - p.dz * 0.22, 0.5, 0.45, 0.1, p.dx, p.dz, red)
+    for (const h of [5.4, 6]) {
+      lamps.box(x - p.dx * 0.22, p.y + h, z - p.dz * 0.22, 0.5, 0.45, 0.1, p.dx, p.dz, red)
+      places.push(new THREE.Matrix4().makeRotationY(Math.atan2(-p.dx, -p.dz)).setPosition(x - p.dx * 0.29, p.y + h + 0.22, z - p.dz * 0.29))
+    }
   }
+  return places
 }

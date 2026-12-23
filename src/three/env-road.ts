@@ -155,7 +155,6 @@ class Surface {
 }
 
 const WHITE = new THREE.Color('#ffffff')
-const mix = (a: Point, b: Point, f: number): Point => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
 
 /** The point `off` metres to the right of the centre line, `up` metres above the road. */
 export const beside = (s: Section, off: number, up = 0): Point =>
@@ -164,9 +163,12 @@ export const beside = (s: Section, off: number, up = 0): Point =>
 /** Height of the ground `off` metres to the side, on the strip or on the open land beyond it. */
 export class Strip {
   private outer: Float32Array
+  /** How far across the strip it stays level beside the road before a steep bank starts, from 0 to 1. */
+  private shelf: Float32Array
 
   constructor(private course: Course, readonly all: Section[]) {
     this.outer = new Float32Array(all.length * 2)
+    this.shelf = new Float32Array(all.length * 2).fill(1 / 3)
     all.forEach((s, i) => {
       if (s.bridge) return
       for (const side of [-1, 1] as const) {
@@ -179,6 +181,20 @@ export class Strip {
   edge = (i: number, side: number) => (side < 0 ? -this.all[i].left : this.all[i].right)
   room = (i: number, side: number) => (side < 0 ? this.all[i].roomLeft : this.all[i].roomRight)
 
+  /** Keeps the ground level as far as the barriers, which stand `walls` metres beyond the edges of the road. */
+  shelve(walls: ArrayLike<number>) {
+    this.shelf = this.shelf.map((f, k) => {
+      const room = this.room(k >> 1, k % 2 ? 1 : -1)
+      return walls[k] >= 0 && room > 1 ? Math.max(0.2, Math.min(0.85, (walls[k] + 1) / room)) : f
+    })
+  }
+
+  /** Where the slope across the strip changes, as shares of its width. */
+  folds(i: number, side: -1 | 1) {
+    const s = this.shelf[i * 2 + (side > 0 ? 1 : 0)]
+    return [0, s, (1 + s) / 2, 1]
+  }
+
   /** `d` is metres beyond the edge of the road. */
   ground(i: number, side: -1 | 1, d: number): Point {
     const s = this.all[i]
@@ -186,7 +202,10 @@ export class Strip {
     const [x, , z] = beside(s, this.edge(i, side) + d * side)
     if (d > room) return [x, this.course.survey(x, z).y, z]
     const inner = s.pose.y - 0.02
-    return [x, inner + (this.outer[i * 2 + (side > 0 ? 1 : 0)] - inner) * (d / Math.max(room, 0.1)), z]
+    const k = i * 2 + (side > 0 ? 1 : 0)
+    const [rise, t, flat] = [this.outer[k] - inner, d / Math.max(room, 0.1), this.shelf[k]]
+    const gentle = Math.max(-0.08 * room, Math.min(0.08 * room, rise))
+    return [x, inner + gentle * t + (rise - gentle) * Math.max(0, (t - flat) / (1 - flat)), z]
   }
 }
 
@@ -232,15 +251,16 @@ export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]
       const [wa, wb] = [strip.room(i, side), strip.room(j, side)]
       const row = (k: number, w: number, e: number) => {
         const s = all[k]
-        const outer = strip.ground(k, side, w)
         const low = strip.ground(k, side, w + 5)
-        const points = [0, 0.33, 0.66, 1].map((f) => mix(beside(s, e * side, -0.02), outer, f))
+        const folds = strip.folds(k, side)
+        const points = folds.map((f) => strip.ground(k, side, w * f))
         points.push([low[0], low[1] - 2, low[2]])
         const first = verge.away.length
         points.forEach((v, f) => {
           verge.position.push(...v)
-          verge.away.push(e + (w * Math.min(f, 3)) / 3)
-          verge.brink.push(1 - ((w * Math.min(f, 3)) / 3 - 1.45 * (side < 0 ? s.kerbLeft : s.kerbRight)) / 5)
+          const d = w * (folds[f] ?? 1)
+          verge.away.push(e + d)
+          verge.brink.push(1 - (d - 1.45 * (side < 0 ? s.kerbLeft : s.kerbRight)) / 5)
         })
         return first
       }

@@ -239,7 +239,7 @@ export class Course {
     const busy = (car: number, at: number) => at <= this.lastSeen(car) && !drivers[car].pits.some(([a, b]) => at > a + 1.5 && at < b - EARLY)
     const found = lanes(this.replay, this, (car, k) => this.alone(car, this.replay.cars[car].progress[k]), busy)
     // Moving cars in one scene can bring them close to others just after it, so look again.
-    for (let i = 0; i < 4 && untangle(this.replay, this, (car, p) => this.alone(car, p), busy, found); i++);
+    for (let i = 0; i < 7 && untangle(this.replay, this, (car, p) => this.alone(car, p), busy, found, i); i++);
     return found
   }
 
@@ -303,6 +303,31 @@ export class Course {
 /** The surveyed road: its real centre line, height and width. Point i is lap fraction i / n. */
 function surveyed({ track, z, left, right }: Circuit): number[][] {
   const smooth = (v: number[]) => v.map((_, i) => (v[(i + v.length - 1) % v.length] + 2 * v[i] + v[(i + 1) % v.length]) / 4)
-  const [height, l, r] = [smooth(smooth(z)), smooth(left), smooth(right)]
+  const often = (v: number[], times: number) => Array.from({ length: times }).reduce<number[]>(smooth, v)
+  const height = smooth(smooth(z))
+  const [l, r] = [smooth(left), smooth(right)]
+  // White lines run dead straight along a straight. The survey wavers by some decimetres, which a long lens
+  // shows as a zigzag, so there the lines themselves are drawn out over a long way. The centre stays put.
+  const n = track.length
+  const [xs, zs] = [track.map(([x]) => x / 10), track.map(([, y]) => -y / 10)]
+  const way = xs.map((_, i) => {
+    const [a, b] = [(i + n - 2) % n, (i + 2) % n]
+    const long = Math.hypot(xs[b] - xs[a], zs[b] - zs[a]) || 1
+    return [(xs[b] - xs[a]) / long, (zs[b] - zs[a]) / long]
+  })
+  const wide = [often(xs, 40), often(zs, 40)]
+  const bend = xs.map((_, i) => {
+    const [[ax, az], [bx, bz], [cx, cz]] = [i + n - 6, i, i + 6].map((k) => [wide[0][k % n], wide[1][k % n]])
+    const [p, q] = [Math.hypot(bx - ax, bz - az) || 1, Math.hypot(cx - bx, cz - bz) || 1]
+    return Math.abs((bx - ax) * (cz - bz) - (bz - az) * (cx - bx)) / (p * q * ((p + q) / 2))
+  })
+  const straight = often(bend.map((k) => Math.min(1, Math.max(0, (1 / 450 - k) / (1 / 450 - 1 / 1400)))), 6)
+  for (const [side, off] of [[-1, l], [1, r]] as const) {
+    const line = [xs.map((x, i) => x - way[i][1] * side * off[i]), zs.map((v, i) => v + way[i][0] * side * off[i])].map((v) => often(v, 60))
+    off.forEach((d, i) => {
+      const drawn = side * ((line[0][i] - xs[i]) * -way[i][1] + (line[1][i] - zs[i]) * way[i][0])
+      off[i] = d + (drawn - d) * straight[i]
+    })
+  }
   return track.map(([x, y], i) => [x / 10, height[i], -y / 10, l[i], r[i]])
 }

@@ -80,6 +80,23 @@ const EARLIEST = 12
 /** Speed above which nobody has time for a replay. */
 const FASTEST = 2
 
+/** Lap fraction of turn one: the first corner the first car on the grid brakes for, not a kink in the straight. */
+export function turnOne(replay: Replay): number {
+  const { meta } = replay
+  const corners = cornerPositions(meta).map((c) => c.at).filter((at) => at * meta.lapLength > 120).sort((a, b) => a - b)
+  const first = replay.standings(0)[0].car
+  const near = 90 / meta.lapLength
+  for (let t = 2; t < 30; t += 0.25) {
+    if (!replay.telemetry(first, t).brake) continue
+    const at = replay.progress(first, t)
+    const next = corners.find((c) => c > at - near / 3 && c < at + near * 2)
+    if (next !== undefined) return next
+    // Some circuits have no list of corners. The bend is about this far beyond where the brakes go on.
+    if (!corners.length) return at + near
+  }
+  return corners[0] ?? 1
+}
+
 /** What to show again of the start, or null when lap one did not go as planned. */
 export function filmOf(replay: Replay): StartFilm | null {
   const { meta } = replay
@@ -87,11 +104,11 @@ export function filmOf(replay: Replay): StartFilm | null {
   // Someone who starts from the pits stands further round the lap than the grid.
   const grid = meta.drivers.flatMap((d, car) => (d.pits[0]?.[0] === 0 ? [] : [car]))
   const front = (t: number) => Math.max(...grid.map((car) => replay.progress(car, t)))
-  const first = cornerPositions(meta).map((c) => c.at).filter((at) => at * meta.lapLength > 120).sort((a, b) => a - b)[0] ?? 1
+  const first = turnOne(replay)
   let there = 3
   while (there < 14 && front(there) < first) there += 0.25
   const shots = [{ from: 0, to: 3.8 }, { from: Math.max(3, there - 2.2), to: there + 2 }]
-  const at = Math.max(EARLIEST, there + 1.5)
+  const at = Math.max(EARLIEST, there + 7)
   const end = at + shots.reduce((sum, s) => sum + (s.to - s.from) / SLOW, 0)
   if (meta.neutral.some((n) => n.from < end)) return null
   return { at, shots, bend: Math.min(first, front(there)) }

@@ -211,6 +211,10 @@ export function lanes(replay: Replay, road: Road, base: (car: number, k: number)
 
 /** What a car needs for itself, in metres: a little more than it is long and wide. */
 const [LONG, WIDE] = [6, 2.3]
+/** How much shorter the way between two cars is on the inside of a bend, `a` and `b` metres right of the middle. */
+const shorter = (bend: number, a: number, b: number) => Math.max(0.4, 1 - (bend * (a + b)) / 2)
+/** In a tight bend the corners of two cars stick out further. `turn` is the angle between them. */
+const corners = (turn: number) => Math.min(0.8, 2.8 * Math.abs(turn))
 /** Looks at each sample this many times, as one car can pass another between two samples. */
 const FINER = 3
 const ROUNDS = 600
@@ -221,15 +225,17 @@ const [SHIFT, QUEUE] = [12, 45]
  * Puts right what is left where many cars are together, mostly just after the start. `lanes` goes
  * through time and never looks back, so in a full pack it runs out of room. This takes the whole scene
  * at once: again and again it pushes apart whoever is too close at any moment, and spreads each push
- * over the seconds before and after, until all have room and all move smoothly. Returns how many
- * scenes there were to put right.
+ * over the seconds before and after, until all have room and all move smoothly. Each later `pass`
+ * takes in more of what goes on around a scene. Returns how many scenes there were to put right.
  */
-export function untangle(replay: Replay, road: Road, base: (car: number, progress: number) => number, busy: (car: number, t: number) => boolean, { aside, ahead }: Lanes): number {
+export function untangle(replay: Replay, road: Road, base: (car: number, progress: number) => number, busy: (car: number, t: number) => boolean, { aside, ahead }: Lanes, pass = 0): number {
   const { samples: n, dt } = replay.meta
   const { length } = road
   const count = replay.cars.length
   const wrap = (gap: number) => gap - Math.round(gap / length) * length
   const where = (c: number, at: number) => spline(replay.cars[c].progress, at) * length
+
+  const around = 9 + pass * 4
 
   // Find the scenes: moments when two cars are in the same place, and some time either side.
   const scenes: [number, number][] = []
@@ -239,7 +245,7 @@ export function untangle(replay: Replay, road: Road, base: (car: number, progres
     const k = Math.floor(at)
     const last = scenes[scenes.length - 1]
     // Inside a scene that goes on for a while, there is nothing new to find.
-    if (last && k < last[1] - 9) continue
+    if (last && k < last[1] - around) continue
     spot.forEach((s, c) => {
       s.on = busy(c, at * dt)
       if (s.on) s.along = where(c, at) + spline(ahead[c], at)
@@ -248,15 +254,18 @@ export function untangle(replay: Replay, road: Road, base: (car: number, progres
     let bad = false
     for (let i = 0; i < order.length && !bad; i++) {
       for (let j = i + 1; j < order.length && !bad; j++) {
-        if (Math.abs(wrap(order[i].along - order[j].along)) > LONG) continue
-        const [a, b] = [spot.indexOf(order[i]), spot.indexOf(order[j])]
-        const across = (c: number) => base(c, spot[c].along / length) + spline(aside[c], at)
-        bad = Math.abs(across(a) - across(b)) < WIDE - 0.2
+        const gap = Math.abs(wrap(order[i].along - order[j].along))
+        if (gap > LONG * 2) continue
+        const across = (s: typeof spot[number]) => base(spot.indexOf(s), s.along / length) + spline(aside[spot.indexOf(s)], at)
+        const [a, b] = [across(order[i]), across(order[j])]
+        const bend = road.bend(order[i].along / length)
+        const real = gap * shorter(bend, a, b)
+        bad = real < LONG - 0.2 && Math.abs(a - b) < WIDE - 0.2 + corners(real * bend)
       }
     }
     if (!bad) continue
-    if (last && k - 9 <= last[1]) last[1] = Math.min(n - 1, k + 9)
-    else scenes.push([Math.max(0, k - 9), Math.min(n - 1, k + 9)])
+    if (last && k - around <= last[1]) last[1] = Math.min(n - 1, k + around)
+    else scenes.push([Math.max(0, k - around), Math.min(n - 1, k + around)])
   }
 
   for (const [from, to] of scenes) {
@@ -299,7 +308,7 @@ export function untangle(replay: Replay, road: Road, base: (car: number, progres
     })
     /** Metres along the road between two cars. On the inside of a bend, it is shorter. */
     const between = (a: number, b: number, i: number) =>
-      wrap(along[a][i] + x[a][i] - along[b][i] - x[b][i]) * Math.max(0.5, 1 - (bend[a][i] * (y[a][i] + y[b][i])) / 2)
+      wrap(along[a][i] + x[a][i] - along[b][i] - x[b][i]) * shorter(bend[a][i], y[a][i], y[b][i])
 
     place()
     see()
@@ -342,8 +351,7 @@ export function untangle(replay: Replay, road: Road, base: (car: number, progres
           const gap = between(a, b, i)
           const short = LONG - Math.abs(gap)
           if (short <= 0) continue
-          // In a tight bend the corners of two cars stick out further.
-          const close = WIDE + Math.min(0.8, 2.8 * Math.abs(gap * bend[a][i])) - (y[b][i] - y[a][i]) * side
+          const close = WIDE + corners(gap * bend[a][i]) - (y[b][i] - y[a][i]) * side
           if (close <= 0) continue
           worst = Math.max(worst, Math.min(short, close))
           // Nearly clear of each other lengthways, it is enough to make that so.

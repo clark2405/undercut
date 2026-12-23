@@ -3,7 +3,7 @@ import type { Course } from '../engine/course'
 import type { Block } from './env-buildings'
 import { beside, type Point, STEP, type Strip } from './env-road'
 import { layerOf, STOREY } from './env-textures'
-import type { Builder } from './mesh'
+import { type Builder, inside } from './mesh'
 
 export interface Tunnel {
   /** Shares of a lap. */
@@ -11,11 +11,13 @@ export interface Tunnel {
   to: number
   /** The side that lets in daylight between pillars, and where. */
   open?: { side: -1 | 1; from: number; to: number }
+  /** A white building with balconies on top of the way in, as far as `to` and so many storeys high. */
+  hotel?: { to: number; floors: number }
 }
 
 /** From maps and onboard film: Monaco goes under the hotel and along the sea, Madrid twice under a road. */
 const TUNNELS: Record<string, Tunnel[]> = {
-  'monte-carlo': [{ from: 0.433, to: 0.558, open: { side: -1, from: 0.492, to: 0.552 } }],
+  'monte-carlo': [{ from: 0.433, to: 0.558, open: { side: -1, from: 0.492, to: 0.552 }, hotel: { to: 0.452, floors: 5 } }],
   madring: [{ from: 0.292, to: 0.316 }, { from: 0.75, to: 0.774 }],
 }
 
@@ -66,7 +68,8 @@ export class Tunnels {
     const c = (hex: string, f = 0.7) => new THREE.Color(hex).multiplyScalar(f)
     const [tiles, stone, rail, roof] = [c('#e6dcc2', 0.62), c('#b9b2a3'), c('#d8dadb'), c('#8b8a86')]
     const lamp = c(night ? '#ffd9a0' : '#ffe2b4', 2.2)
-    for (const { from, to, open } of this.list) {
+    for (const { from, to, open, hotel } of this.list) {
+      if (hotel) this.addHotel(out, strip, Math.round(from * n), Math.round(hotel.to * n), hotel.floors, night)
       const [first, last] = [Math.round(from * n), Math.round(to * n)]
       const at = (i: number, side: -1 | 1, d: number, up: number): Point => beside(strip.all[i % n], strip.edge(i % n, side) + d * side, up)
       const band = (i: number, side: -1 | 1, [d0, u0]: number[], [d1, u1]: number[], color: THREE.Color, layer: 'plain' | 'armco' | 'stone' | 'gravel' = 'plain') => {
@@ -123,6 +126,65 @@ export class Tunnels {
         out.quad(at(i, l, ASIDE + 0.9, HIGH - 0.35), at(i, r, ASIDE + 0.9, HIGH - 0.35), at(i, r, ASIDE + 0.9, HIGH + THICK + 0.9), at(i, l, ASIDE + 0.9, HIGH + THICK + 0.9), stone)
         for (const s of [l, r]) out.quad(at(i, s, ASIDE, -1), at(i, s, ASIDE + 6, -3), at(i, s, ASIDE + 6, HIGH + THICK), at(i, s, ASIDE, HIGH + THICK + 0.9), stone)
       }
+    }
+  }
+
+  /** Whether a building stands between the open side of a tunnel and the view. */
+  walls(pts: THREE.Vector2[]): boolean {
+    const { course } = this
+    return this.list.some(({ open }) => {
+      if (!open) return false
+      const steps = Math.round(((open.to - open.from) * course.length) / 4)
+      return Array.from({ length: steps }).some((_, k) => {
+        const at = open.from + ((k + 0.5) / steps) * (open.to - open.from)
+        const { left, right } = course.edges(at)
+        return [4, 9, 14].some((d) => {
+          const p = course.at(at, open.side * ((open.side < 0 ? left : right) + ASIDE + d))
+          return inside(pts, p.x, p.z)
+        })
+      })
+    })
+  }
+
+  private addHotel(out: Builder, strip: Strip, first: number, last: number, floors: number, night: boolean) {
+    const n = strip.all.length
+    const white = new THREE.Color('#efece4').multiplyScalar(night ? 0.35 : 0.68)
+    const slab = white.clone().multiplyScalar(1.2)
+    const wide = 5
+    const at = (i: number, side: -1 | 1, d: number, up: number): Point => beside(strip.all[i % n], strip.edge(i % n, side) + (ASIDE + 0.95 + d) * side, up)
+    const low = HIGH + THICK
+    const top = low + floors * STOREY
+    const wall = (a: (up: number, out: number) => Point, b: (up: number, out: number) => Point, u0: number, u1: number) => {
+      out.kind = layerOf('balcony')
+      out.quad(a(low, 0), b(low, 0), b(top, 0), a(top, 0), white, [u0, 0, u1, 0, u1, floors / 2, u0, floors / 2])
+      out.kind = layerOf('plain')
+      // Balconies in long bands over the way in.
+      for (let f = 0; f <= floors; f++) {
+        const y = low + f * STOREY
+        out.quad(a(y - 0.3, 1.3), b(y - 0.3, 1.3), b(y + (f < floors ? 0.75 : 0.3), 1.3), a(y + (f < floors ? 0.75 : 0.3), 1.3), slab)
+        out.quad(a(y - 0.3, 0), b(y - 0.3, 0), b(y - 0.3, 1.3), a(y - 0.3, 1.3), white)
+        out.quad(a(y + 0.02, 1.3), b(y + 0.02, 1.3), b(y + 0.02, 0), a(y + 0.02, 0), white)
+      }
+    }
+    for (let i = first; i < last; i++) {
+      for (const side of [-1, 1] as const) {
+        wall((up, o) => at(i, side, wide + o, up), (up, o) => at(i + 1, side, wide + o, up), (i * STEP) / 12, ((i + 1) * STEP) / 12)
+        // It rests on the ground beside the tunnel.
+        out.quad(at(i, side, wide, -4), at(i + 1, side, wide, -4), at(i + 1, side, wide, low), at(i, side, wide, low), white)
+      }
+      out.kind = layerOf('gravel')
+      out.quad(at(i, -1, wide, top), at(i, 1, wide, top), at(i + 1, 1, wide, top), at(i + 1, -1, wide, top), white)
+    }
+    for (const [i, way] of [[first, -1], [last, 1]] as const) {
+      const { dx, dz } = strip.all[i % n].pose
+      const end = (side: -1 | 1) => (up: number, o: number): Point => {
+        const [x, y, z] = at(i, side, wide, up)
+        return [x + dx * way * (o + 0.05), y, z + dz * way * (o + 0.05)]
+      }
+      const long = strip.all[i % n].left + strip.all[i % n].right + 2 * (ASIDE + wide)
+      wall(end(-1), end(1), 0, Math.round(long / 3) / 4)
+      out.kind = layerOf('plain')
+      for (const side of [-1, 1] as const) out.quad(end(side)(-4, 0), at(i, side, 0.05, -4), at(i, side, 0.05, low), end(side)(low, 0), white)
     }
   }
 
