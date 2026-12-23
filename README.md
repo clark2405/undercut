@@ -2,16 +2,17 @@
 
 Replay a real Formula 1 race in the browser. Every car moves on the track map from its own telemetry, with live gaps, pit stops, tyres and weather.
 
-The first race is the 2024 British Grand Prix at Silverstone, where rain and tyre calls changed the lead five times.
+It covers 70 of the 71 Grands Prix from 2024 to 2026.
 
 ![Undercut showing lap 19 at Silverstone, with Hamilton taking the lead in the rain](docs/screenshot.png)
 
 ## What it does
 
-- Plays the full 52 laps at 1× to 60× speed, with a scrubber that shows who led and when it rained
-- Jumps to key moments: lead changes, rain, the retirement and the finish
+- Plays any race at 1× to 60× speed, with a scrubber that shows who led, when it rained and when the safety car was out
+- Jumps to key moments: lead changes, rain, safety cars, red flags, retirements and the finish
 - Shows the running order with the gap to the leader or to the car ahead
 - Follows one driver with speed, gear, throttle, brake, lap times and tyre stints
+- Gives every race its own link, such as `#2024-british`
 
 ## Run it
 
@@ -27,44 +28,51 @@ Keyboard: space plays and pauses, left and right arrows skip 10 seconds.
 ## How it works
 
 ```
-raw telemetry ──► scripts/build_race.py ──► public/data/*.race + *.json ──► Replay engine ──► React + canvas
-   145 MB                                          about 1.1 MB
+raw telemetry ──► scripts/build_race.py ──► public/data/<race> ──► Replay engine ──► React + canvas
+about 145 MB                                 about 0.9 MB
+ per race                                       per race
 ```
 
-**Data.** The converter resamples 19 cars to 2 Hz, then delta codes and gzips the columns. The browser unpacks the file with `DecompressionStream`, so there is no decoding library.
+**Data.** The converter resamples every car to 2 Hz, stores second differences and gzips the columns. The browser unpacks the file with `DecompressionStream`, so there is no decoding library. Only the race you open is downloaded.
 
-**Position on the lap.** Distance worked out from speed drifts over a lap. The converter instead projects each car onto a reference line and pins both ends of every lap to the official timing line crossing.
+**Position on the lap.** Distance worked out from speed drifts over a lap. The converter instead projects each car onto a reference line, then pins every lap to four official times: the start, the two sector lines and the finish. Without the sector times, cars running nose to tail kept swapping places by mistake.
 
 **Gaps.** A gap is the time since the car ahead was at the same point on track. Each car's progress never decreases, so the engine finds that moment with a binary search.
+
+**Red flags.** The replay skips the part of a stoppage when no car is moving.
 
 **Rendering.** The map redraws on a canvas every frame, straight from the clock. React components update about six times a second.
 
 ## Is it accurate?
 
-The tests compare the engine with the timing feed:
+`npm test` checks every race against the timing feed: each car's position at the end of each lap. Out of 78,831 checks, 99.9% agree. Most of the rest are cars crossing the line within hundredths of a second of each other.
 
-- The finishing order matches the official classification
-- The winning margins match: 1.465 s to second, 7.547 s to third
-- Every car's position matches at the end of every lap, over 900 checks. One rule differs: the feed still ranks a car on the lap it retires, and the replay drops it straight away
+For the 2024 British Grand Prix it also checks the finishing order and the winning margins, 1.465 s and 7.547 s.
 
-Known limits: positions between samples are interpolated, and rain comes from a weather station that reports once a minute.
+Known limits:
 
-## Add another race
+- It shows the order on the road. Time penalties and disqualifications decided after the finish are not applied
+- Positions between samples are interpolated
+- The 2026 Bahrain Grand Prix is left out, because the lap times and positions in its feed contradict each other
+- GPS for the 2026 Monaco and Hungarian races is too broken to use. They borrow the 2025 track, and cars are placed from speed and sector times. The app says so on those races
+- Rain comes from a weather station that reports about once a minute
+
+## Add a race
 
 ```bash
-git clone --depth 1 https://github.com/TracingInsights/2024
+git clone --depth 1 https://github.com/TracingInsights/2026
 pip install numpy
-python scripts/build_race.py "2024/Italian Grand Prix/Race" public/data/monza-2024
+python scripts/build_race.py "2026/Italian Grand Prix/Race" public/data 2026-italian
+python scripts/build_index.py
 ```
 
-Then change the race id in `src/App.tsx`. The converter has only been checked on Silverstone so far. Races with red flags or safety cars may need extra handling.
+If a race has broken GPS, add the id of another race at the same circuit as a fourth argument, such as `2025-monaco`.
 
 ## Ideas for v2
 
 - Strategy simulator: what if they had pitted a lap earlier?
-- Race picker
 - Head to head lap comparison
 
 ## Credits
 
-Telemetry from [TracingInsights](https://github.com/TracingInsights/2024), MIT licensed (see `public/data/LICENSE`). Unofficial fan project, not connected with Formula 1 or any team.
+Telemetry from [TracingInsights](https://github.com/TracingInsights), MIT licensed (see `public/data/LICENSE`). Unofficial fan project, not connected with Formula 1 or any team.

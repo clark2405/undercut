@@ -1,8 +1,12 @@
 import type { Standing } from './engine/replay'
-import type { Driver, RaceEvent, RaceMeta, Tyre } from './engine/types'
+import type { Driver, Neutral, RaceEvent, RaceMeta, Tyre } from './engine/types'
 
 export const TYRE_NAME: Record<Tyre, string> = {
-  S: 'Soft', M: 'Medium', H: 'Hard', I: 'Intermediate', W: 'Wet',
+  S: 'Soft', M: 'Medium', H: 'Hard', I: 'Intermediate', W: 'Wet', '?': 'Unknown',
+}
+
+export const NEUTRAL_NAME: Record<Neutral, string> = {
+  sc: 'Safety car', vsc: 'Virtual safety car', red: 'Red flag',
 }
 
 export const surname = (d: { name: string }) => d.name.split(' ').slice(1).join(' ')
@@ -30,6 +34,7 @@ export function gapText(s: Standing, mode: 'gap' | 'interval'): string {
 export function eventText(e: RaceEvent, meta: RaceMeta): string {
   const who = meta.drivers.find((d: Driver) => d.code === e.code)
   if (e.kind === 'rain') return 'Rain starts falling'
-  if (e.kind === 'retired') return `${surname(who!)} retires`
-  return `${surname(who!)} takes the lead`
+  if (e.kind === 'retired') return `${surname(who!)} is out`
+  if (e.kind === 'lead') return `${surname(who!)} takes the lead`
+  return NEUTRAL_NAME[e.kind]
 }

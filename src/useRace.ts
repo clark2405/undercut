@@ -1,35 +1,41 @@
 import { useEffect, useState } from 'react'
-import { decodeSamples } from './engine/decode'
+import { decodeSamples, readMeta } from './engine/decode'
 import { Replay } from './engine/replay'
-import type { RaceMeta } from './engine/types'
+import type { RaceFile, RaceSummary } from './engine/types'
 
-export type RaceState =
+export type Loaded<T> =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; replay: Replay }
+  | { status: 'ready'; value: T }
 
-async function load(id: string): Promise<Replay> {
-  const get = async (ext: string) => {
-    const res = await fetch(`${import.meta.env.BASE_URL}data/${id}.${ext}`)
-    if (!res.ok) throw new Error(`${id}.${ext} answered ${res.status}`)
-    return res
-  }
+async function get(name: string): Promise<Response> {
+  const res = await fetch(`${import.meta.env.BASE_URL}data/${name}`)
+  if (!res.ok) throw new Error(`${name} answered ${res.status}`)
+  return res
+}
+
+async function loadRace(id: string): Promise<Replay> {
   const [meta, samples] = await Promise.all([
-    get('json').then((r) => r.json() as Promise<RaceMeta>),
-    get('race').then((r) => r.arrayBuffer()),
+    get(`${id}.json`).then(async (r) => readMeta((await r.json()) as RaceFile)),
+    get(`${id}.race`).then((r) => r.arrayBuffer()),
   ])
   return new Replay(meta, await decodeSamples(meta, samples))
 }
 
-export function useRace(id: string): RaceState {
-  const [state, setState] = useState<RaceState>({ status: 'loading' })
+const loadIndex = async (_: string) => (await get('index.json')).json() as Promise<RaceSummary[]>
+
+function useLoaded<T>(load: (key: string) => Promise<T>, key: string): Loaded<T> {
+  const [state, setState] = useState<{ key: string; result: Loaded<T> } | null>(null)
   useEffect(() => {
     let live = true
-    load(id).then(
-      (replay) => live && setState({ status: 'ready', replay }),
-      (err: Error) => live && setState({ status: 'error', message: err.message }),
+    load(key).then(
+      (value) => live && setState({ key, result: { status: 'ready', value } }),
+      (err: Error) => live && setState({ key, result: { status: 'error', message: err.message } }),
     )
     return () => void (live = false)
-  }, [id])
-  return state
+  }, [load, key])
+  return state?.key === key ? state.result : { status: 'loading' }
 }
+
+export const useRaceIndex = () => useLoaded(loadIndex, 'index')
+export const useRace = (id: string) => useLoaded(loadRace, id)

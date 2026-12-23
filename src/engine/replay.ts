@@ -1,4 +1,4 @@
-import type { CarSamples, Driver, Lap, RaceMeta } from './types'
+import type { CarSamples, Driver, Lap, Neutral, RaceMeta } from './types'
 
 export type Status = 'running' | 'pit' | 'finished' | 'retired'
 
@@ -13,7 +13,7 @@ export interface Standing {
   interval: number | null
   /** Whole laps behind the leader. */
   lapsDown: number
-  lap: Lap
+  tyre: Pick<Lap, 'tyre' | 'age' | 'stint'>
 }
 
 export interface Telemetry {
@@ -92,10 +92,15 @@ export class Replay {
     return (lo - 1 + f) * this.meta.dt
   }
 
-  /** The lap a car is on, or its last one once it has stopped. */
-  currentLap(car: number, t: number): Lap {
-    const { laps } = this.meta.drivers[car]
-    return laps.find((l) => l.end > t) ?? laps[laps.length - 1]
+  currentTyre(car: number, t: number): Pick<Lap, 'tyre' | 'age' | 'stint'> {
+    const { laps, lastTyre } = this.meta.drivers[car]
+    return laps.find((l) => l.end > t) ?? lastTyre
+  }
+
+  /** The lap the leader is on, which is the lap the race is on. */
+  raceLap(t: number): number {
+    const lap = Math.floor(this.standings(t)[0].progress) + 1
+    return Math.min(Math.max(lap, 1), this.meta.totalLaps)
   }
 
   /** Time gap from `ahead` to `behind`: how long ago `ahead` was where `behind` is now. */
@@ -111,7 +116,7 @@ export class Replay {
       driver,
       progress: this.progress(car, t),
       status: this.status(car, t),
-      lap: this.currentLap(car, t),
+      tyre: this.currentTyre(car, t),
     }))
     rows.sort((a, b) => {
       const out = Number(a.status === 'retired') - Number(b.status === 'retired')
@@ -130,6 +135,10 @@ export class Replay {
         lapsDown: Math.floor(leader.progress - r.progress),
       }
     })
+  }
+
+  neutral(t: number): Neutral | null {
+    return this.meta.neutral.find((n) => t >= n.from && t < n.to)?.kind ?? null
   }
 
   isRaining(t: number): boolean {

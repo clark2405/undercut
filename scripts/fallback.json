@@ -1,0 +1,193 @@
+{
+ "drivers": {
+  "ALB": [
+   "Alexander",
+   "Albon",
+   "23"
+  ],
+  "ALO": [
+   "Fernando",
+   "Alonso",
+   "14"
+  ],
+  "ANT": [
+   "Kimi",
+   "Antonelli",
+   "12"
+  ],
+  "BEA": [
+   "Oliver",
+   "Bearman",
+   "50"
+  ],
+  "BOR": [
+   "Gabriel",
+   "Bortoleto",
+   "5"
+  ],
+  "BOT": [
+   "Valtteri",
+   "Bottas",
+   "77"
+  ],
+  "CAM": [
+   "Rafael",
+   "Camara",
+   "51"
+  ],
+  "COL": [
+   "Franco",
+   "Colapinto",
+   "43"
+  ],
+  "DOO": [
+   "Jack",
+   "Doohan",
+   "61"
+  ],
+  "GAS": [
+   "Pierre",
+   "Gasly",
+   "10"
+  ],
+  "HAD": [
+   "Isack",
+   "Hadjar",
+   "6"
+  ],
+  "HAM": [
+   "Lewis",
+   "Hamilton",
+   "44"
+  ],
+  "HIR": [
+   "Ryo",
+   "Hirakawa",
+   "50"
+  ],
+  "HUL": [
+   "Nico",
+   "Hulkenberg",
+   "27"
+  ],
+  "LAW": [
+   "Liam",
+   "Lawson",
+   "30"
+  ],
+  "LEC": [
+   "Charles",
+   "Leclerc",
+   "16"
+  ],
+  "LIN": [
+   "Arvid",
+   "Lindblad",
+   "41"
+  ],
+  "MAG": [
+   "Kevin",
+   "Magnussen",
+   "20"
+  ],
+  "NOR": [
+   "Lando",
+   "Norris",
+   "4"
+  ],
+  "OCO": [
+   "Esteban",
+   "Ocon",
+   "31"
+  ],
+  "PER": [
+   "Sergio",
+   "Perez",
+   "11"
+  ],
+  "PIA": [
+   "Oscar",
+   "Piastri",
+   "81"
+  ],
+  "RIC": [
+   "Daniel",
+   "Ricciardo",
+   "3"
+  ],
+  "RUS": [
+   "George",
+   "Russell",
+   "63"
+  ],
+  "SAI": [
+   "Carlos",
+   "Sainz",
+   "55"
+  ],
+  "SAR": [
+   "Logan",
+   "Sargeant",
+   "2"
+  ],
+  "STR": [
+   "Lance",
+   "Stroll",
+   "18"
+  ],
+  "TSU": [
+   "Yuki",
+   "Tsunoda",
+   "22"
+  ],
+  "VER": [
+   "Max",
+   "Verstappen",
+   "1"
+  ],
+  "ZHO": [
+   "Guanyu",
+   "Zhou",
+   "24"
+  ]
+ },
+ "teams": {
+  "2024": {
+   "Red Bull Racing": "3671C6",
+   "Alpine": "0093cc",
+   "Aston Martin": "229971",
+   "Ferrari": "E80020",
+   "Haas F1 Team": "B6BABD",
+   "RB": "6692FF",
+   "Williams": "64C4FF",
+   "Kick Sauber": "52e252",
+   "McLaren": "FF8000",
+   "Mercedes": "27F4D2"
+  },
+  "2025": {
+   "Red Bull Racing": "4781D7",
+   "McLaren": "F47600",
+   "Ferrari": "ED1131",
+   "Mercedes": "00D7B6",
+   "Aston Martin": "229971",
+   "Haas F1 Team": "9C9FA2",
+   "Kick Sauber": "01C00E",
+   "Williams": "1868DB",
+   "Racing Bulls": "6C98FF",
+   "Alpine": "00A1E8"
+  },
+  "2026": {
+   "McLaren": "F47600",
+   "Alpine": "00A1E8",
+   "Cadillac": "909090",
+   "Mercedes": "00D7B6",
+   "Aston Martin": "229971",
+   "Ferrari": "ED1131",
+   "Williams": "1868DB",
+   "Audi": "F50537",
+   "Red Bull Racing": "4781D7",
+   "Racing Bulls": "6C98FF",
+   "Haas F1 Team": "9C9FA2"
+  }
+ }
+}

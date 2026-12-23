@@ -1,7 +1,20 @@
-import type { CarSamples, RaceMeta } from './types'
+import type { CarSamples, RaceFile, RaceMeta } from './types'
 
 /** Bytes per sample per car: three int16 columns and three uint8 columns. */
 const STRIDE = 9
+
+export function readMeta(file: RaceFile): RaceMeta {
+  return {
+    ...file,
+    corners: file.corners.map(([n, x, y]) => ({ n, x, y })),
+    neutral: file.neutral.map(([kind, from, to]) => ({ kind, from, to })),
+    drivers: file.drivers.map(({ tyre: [tyre, age, stint], laps, ...driver }) => ({
+      ...driver,
+      lastTyre: { tyre, age, stint },
+      laps: laps.map(([end, time, pos, tyre, age, stint]) => ({ end, time, pos, tyre, age, stint })),
+    })),
+  }
+}
 
 async function gunzip(bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> {
   // Some hosts send the file with Content-Encoding: gzip, and then the browser
@@ -11,36 +24,42 @@ async function gunzip(bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> {
   return new Response(stream).arrayBuffer()
 }
 
+/** Reads the column layout described at the top of scripts/build_race.py. */
 export async function decodeSamples(meta: RaceMeta, file: ArrayBuffer): Promise<CarSamples[]> {
   const n = meta.samples
-  const raw = await gunzip(new Uint8Array(file))
+  const raw = new Uint8Array(await gunzip(new Uint8Array(file)))
   const expected = n * STRIDE * meta.drivers.length
-  if (raw.byteLength !== expected) {
-    throw new Error(`Race file is ${raw.byteLength} bytes, expected ${expected}`)
+  if (raw.length !== expected) {
+    throw new Error(`Race file is ${raw.length} bytes, expected ${expected}`)
   }
 
-  const view = new DataView(raw)
   let at = 0
-  const readDeltas = (out: Float32Array | Float64Array, scale: number) => {
+  const secondDifferences = <T extends Float32Array | Float64Array>(out: T, scale: number): T => {
+    let step = 0
     let value = 0
-    for (let i = 0; i < n; i++, at += 2) {
-      value += view.getInt16(at, true)
-      out[i] = value / scale
+    for (let i = 0; i < n; i++) {
+      step += ((raw[at + i] | (raw[at + n + i] << 8)) << 16) >> 16
+      value += step
+      out[i] = value * scale
     }
+    at += n * 2
     return out
   }
-  const readBytes = () => {
-    const out = new Uint8Array(raw, at, n)
+  const differences = () => {
+    const out = new Uint8Array(n)
+    let value = 0
+    for (let i = 0; i < n; i++) out[i] = value = (value + raw[at + i]) & 255
     at += n
     return out
   }
+  const plain = () => raw.subarray(at, (at += n))
 
   return meta.drivers.map(() => ({
-    x: readDeltas(new Float32Array(n), 1) as Float32Array,
-    y: readDeltas(new Float32Array(n), 1) as Float32Array,
-    progress: readDeltas(new Float64Array(n), meta.progressScale) as Float64Array,
-    speed: Uint16Array.from(readBytes(), (v) => v * 2),
-    throttle: readBytes(),
-    flags: readBytes(),
+    x: secondDifferences(new Float32Array(n), meta.xyStep),
+    y: secondDifferences(new Float32Array(n), meta.xyStep),
+    progress: secondDifferences(new Float64Array(n), 1 / meta.progressScale),
+    speed: Uint16Array.from(differences(), (v) => v * 2),
+    throttle: differences(),
+    flags: plain(),
   }))
 }

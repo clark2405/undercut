@@ -54,11 +54,11 @@ export function DriverPanel({ replay, clock, car, onClose }: {
       <div className="stints" role="img"
         aria-label={stints(d.laps).map((s) => `${TYRE_NAME[s.tyre]} for ${s.count} laps`).join(', ')}>
         {stints(d.laps).map((s) => (
-          <span key={s.from} className={`tyre ${s.tyre}`} style={{ width: `${(s.count / total) * 100}%` }}>
+          <span key={s.from} className={`tyre ${s.tyre === '?' ? 'U' : s.tyre}`} style={{ width: `${(s.count / total) * 100}%` }}>
             {s.count > 2 && s.count}
           </span>
         ))}
-        <b style={{ left: `${Math.min(replay.progress(car, t) / total, 1) * 100}%` }} />
+        <b style={{ left: `${Math.min(Math.max(replay.progress(car, t) / total, 0), 1) * 100}%` }} />
       </div>
       <p className="note">Laps on each set of tyres</p>
     </section>

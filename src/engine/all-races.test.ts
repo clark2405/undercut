@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import type { Replay } from './replay'
+import { loadFromDisk, raceIndex } from './testing'
+
+/**
+ * Compares the replay with the timing feed for every car at the end of every lap.
+ * Cars that stop during a lap are left out of both sides: the feed drops them when
+ * the lap ends, the replay when they stop.
+ */
+function compareWithFeed(race: Replay) {
+  const { drivers } = race.meta
+  const wrong: string[] = []
+  let checked = 0
+  drivers.forEach((d, car) => {
+    d.laps.forEach((lap, n) => {
+      if (d.retired !== null && lap.end >= d.retired - 0.1) return
+      checked++
+      const counts = (i: number) => {
+        const o = drivers[i]
+        return i !== car && o.laps.length > n && (o.retired === null || o.retired > lap.end + 0.1)
+      }
+      const rows = race.standings(lap.end)
+      const got = rows.slice(0, rows.findIndex((s) => s.car === car)).filter((s) => counts(s.car)).length + 1
+      const feed = drivers.filter((o, i) => counts(i) && o.laps[n].pos < lap.pos).length + 1
+      if (got !== feed) wrong.push(`${d.code} lap ${n + 1}: ${got}, feed says ${feed}`)
+    })
+  })
+  return { checked, wrong }
+}
+
+describe.each(raceIndex())('$season $race', ({ id }) => {
+  it('is a sound race that agrees with the timing feed', async () => {
+    const race = await loadFromDisk(id)
+    const { meta, cars } = race
+
+    for (const c of cars) {
+      expect(c.progress.every((p, i) => i === 0 || p >= c.progress[i - 1])).toBe(true)
+      expect(c.x.every(Number.isFinite) && c.y.every(Number.isFinite)).toBe(true)
+    }
+    expect(meta.drivers.every((d) => (d.finish === null) !== (d.retired === null))).toBe(true)
+
+    const { checked, wrong } = compareWithFeed(race)
+    if (process.env.REPORT) console.log(id, checked, wrong.length, wrong.slice(0, 6))
+    expect(checked).toBeGreaterThan(600)
+    expect(wrong.length / checked).toBeLessThan(0.01)
+  }, 30_000)
+})

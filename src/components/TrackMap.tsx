@@ -119,8 +119,9 @@ export function TrackMap({ replay, clock, selected, onSelect }: Props) {
         ctx.strokeStyle = color
         ctx.stroke(path)
       }
-      stroke(lane, 6, pal.road)
-      stroke(road, 15, pal.edge)
+      if (meta.pitLane.length) stroke(lane, 6, pal.road)
+      const neutral = replay.neutral(t)
+      stroke(road, neutral ? 18 : 15, neutral === 'red' ? '#e5484d' : neutral ? '#ffb020' : pal.edge)
       stroke(road, 12, pal.road)
 
       ctx.beginPath()
