@@ -48,7 +48,13 @@ export function Leaderboard({ replay, clock, selected, onSelect }: Props) {
       {replay.meta.estimated > 0.02 && (
         <p className="note">
           GPS is missing or unusable for {Math.round(replay.meta.estimated * 100)}% of the laps in this race. Those cars are
-          placed from their speed and sector times.
+          placed from {replay.meta.borrowed ? 'the official lap and sector times' : 'their speed and sector times'}.
+        </p>
+      )}
+      {replay.meta.borrowed && (
+        <p className="note">
+          The speeds recorded at this race are unusable too. Speed, gear and pedals show what cars usually did here in{' '}
+          {replay.meta.borrowed}.
         </p>
       )}
     </section>

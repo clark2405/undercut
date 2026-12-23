@@ -96,13 +96,13 @@ describe.each(generations)('brands on the %i bodywork', (generation) => {
       expect(u.clone().cross(v).dot(n)).toBeCloseTo(1, 4)
       if (Math.abs(n.y) < 0.6) expect(v.y, `${d.part} ${d.slot}`).toBeGreaterThan(0.6)
       if (d.single) expect(Math.abs(d.centre[0])).toBeLessThan(0.01)
-      else expect(d.centre[0]).toBeGreaterThan(0.05)
+      else expect(d.centre[0]).toBeGreaterThan(d.part === 'fin' ? 0 : 0.05)
     }
   })
 
   it('stay clear of the race numbers', () => {
     const front = GENERATIONS[generation].wheelbase / 2
-    for (const [part, at, half] of [['nose', [0, 0.52, front + 0.24], 0.092], ['cover', [0.12, 0.84, front - 2.45], 0.076]] as const) {
+    for (const [part, at, half] of [['nose', [0, 0.52, front + 0.24], 0.115], ['cover', [0.12, 0.835, front - 2.44], 0.098]] as const) {
       for (const d of decals.filter((o) => o.part === part)) {
         const from = new THREE.Vector3(...at).sub(new THREE.Vector3(...d.centre))
         const [u, v, n] = [d.u, d.v, d.normal].map((a) => new THREE.Vector3(...a))

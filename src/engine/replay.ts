@@ -1,3 +1,4 @@
+import type { Lanes } from './traffic'
 import type { CarSamples, Driver, Lap, Neutral, RaceMeta } from './types'
 
 export type Status = 'running' | 'pit' | 'finished' | 'retired'
@@ -25,6 +26,10 @@ export interface Telemetry {
 
 /** Answers "what did the race look like at time t?". Holds no clock and no UI state. */
 export class Replay {
+  /** Where the cars are across the road, for the 3D view. It may arrive after the race itself. */
+  lanes?: Lanes
+  /** Settles once `lanes` is there, or is known to be missing. */
+  lanesLoaded?: Promise<void>
   readonly duration: number
 
   constructor(

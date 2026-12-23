@@ -85,6 +85,7 @@ export class PitLayout {
   /** Speed limit in km/h, read off what the cars did. Null when that is not clear. */
   readonly limit: number | null
   private readonly heights: Float64Array
+  private cleared: { from: Circuit; to: Circuit } | null = null
 
   constructor(readonly course: Course, readonly replay: Replay, readonly pits: PitStops, readonly lane: LanePath, circuit: Circuit | null) {
     const { boxes, pitch } = pits
@@ -291,6 +292,7 @@ export class PitLayout {
 
   /** The circuit without the buildings, trees and stands that the modelled pits stand on. */
   clear(circuit: Circuit): Circuit {
+    if (this.cleared?.from === circuit) return this.cleared.to
     const taken = (x: number, z: number) => {
       const { u, out } = this.locate(x, z)
       return u > this.from - 4 && u < this.to + 4 && out > this.wall - 1 && out < this.back - 1
@@ -310,10 +312,12 @@ export class PitLayout {
     const { buildings, stands, trees } = circuit.scenery
     const kept: number[] = []
     for (let i = 0; i + 1 < trees.length; i += 2) if (!taken(trees[i] / 10, -trees[i + 1] / 10)) kept.push(trees[i], trees[i + 1])
-    return {
+    const to = {
       ...circuit,
       scenery: { ...circuit.scenery, buildings: buildings.filter((b) => !clash(b.p)), stands: stands.filter((s) => !clash(s.p)), trees: kept },
     }
+    this.cleared = { from: circuit, to }
+    return to
   }
 }
 

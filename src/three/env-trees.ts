@@ -61,12 +61,14 @@ function cards(species: Species): Card[] {
         const a = i * 2.39996 + next()
         const w = Math.sqrt(1 - h * h)
         const dir = new THREE.Vector3(Math.cos(a) * w, h * (pine ? 0.62 : 0.92), Math.sin(a) * w)
-        const at = new THREE.Vector3(x, y, z).addScaledVector(dir, r * (0.78 + next() * 0.25))
+        const at = new THREE.Vector3(x, y, z).addScaledVector(dir, r * (0.7 + next() * 0.24))
         const face = dir.clone().add(new THREE.Vector3(next() - 0.5, next() * 0.5, next() - 0.5).multiplyScalar(0.9)).normalize()
         const whole = new THREE.Vector3(at.x, (at.y - (pine ? 9.5 : 7)) * 1.1, at.z).normalize().lerp(dir, 0.45)
-        const size = pine ? 2 + next() * 0.9 : 2.5 + next() * 1.1
-        const low = pine ? 8 : 3
-        add(at, face, size, size, next() * 6.28, 0.42 + 0.58 * THREE.MathUtils.smoothstep(at.y, low, low + 7) * (0.8 + 0.2 * next()), whole)
+        const size = pine ? 1.9 + next() * 0.9 : 2.3 + next() * 1.1
+        const low = pine ? 8 : 2.6
+        // Dark underneath and inside, bright on top, with each bough a little ball of its own.
+        const lit = 0.3 + 0.5 * THREE.MathUtils.smoothstep(at.y, low, low + (pine ? 5 : 8.5)) + 0.17 * dir.y
+        add(at, face, size, size, next() * 6.28, Math.max(0.24, lit * (0.84 + 0.32 * next())), whole)
       }
     }
   } else if (species === 'conifer') {
@@ -74,7 +76,7 @@ function cards(species: Species): Card[] {
     for (let t = 0; t < tiers; t++) {
       const f = t / tiers
       const y = 1.9 + f * 16.4
-      const reach = 4 * (1 - f) ** 0.85 + 0.45
+      const reach = 4 * (1 - f * f * 0.35) * (1 - f) ** 0.62 + 0.5
       const n = Math.max(4, Math.round(8 - f * 4))
       for (let i = 0; i < n; i++) {
         const a = (i / n) * 6.2832 + t * 1.1 + next() * 0.35
@@ -85,7 +87,7 @@ function cards(species: Species): Card[] {
         const at = new THREE.Vector3(0, y, 0).addScaledVector(arm, long * 0.5)
         const flat = new THREE.Vector3().crossVectors(new THREE.Vector3(-out2.z, 0, out2.x), arm).normalize()
         out.push({
-          at, light: 0.5 + 0.5 * f * (0.8 + 0.2 * next()) + 0.1 * next(),
+          at, light: 0.42 + 0.42 * f + 0.3 * next(),
           normal: out2.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.75, 0)).normalize(),
           u: new THREE.Vector3(-out2.z, 0, out2.x).multiplyScalar(Math.min(long * 0.42, 1.35)).addScaledVector(flat, (next() - 0.5) * 0.5),
           v: arm.clone().multiplyScalar(-long / 2),
@@ -93,7 +95,7 @@ function cards(species: Species): Card[] {
       }
     }
     // The tip.
-    for (const a of [0, 1.57]) out.push({ at: new THREE.Vector3(0, 18.1, 0), normal: new THREE.Vector3(0, 1, 0), light: 1, u: new THREE.Vector3(Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42), v: new THREE.Vector3(0, -1.3, 0) })
+    for (const a of [0, 1.57]) out.push({ at: new THREE.Vector3(0, 17.7, 0), normal: new THREE.Vector3(0, 1, 0), light: 1, u: new THREE.Vector3(Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62), v: new THREE.Vector3(0, -0.95, 0) })
   } else {
     for (let i = 0; i < 17; i++) {
       const a = i * 2.39996
@@ -132,12 +134,15 @@ export function treeSheet(sun: THREE.Vector3) {
       const green = (dark: number, light: number, hue = 88) => `hsl(${hue + next() * 22} ${26 + next() * 16}% ${dark + next() * (light - dark)}%)`
       if (species === 'broadleaf') {
         for (let pass = 0; pass < 3; pass++) {
-          for (let i = 0; i < 420; i++) {
-            const [a, r] = [next() * 6.28, Math.sqrt(next()) * (118 - pass * 14)]
-            const wobble = 0.72 + 0.28 * Math.sin(a * 5 + 1) * Math.sin(a * 3)
-            c.fillStyle = green(11 + pass * 6, 19 + pass * 8)
+          for (let i = 0; i < 460; i++) {
+            // Thick in the middle and loose at the edge, where single leaves stand out.
+            const [a, r] = [next() * 6.28, next() ** (0.62 + pass * 0.1) * 120]
+            const wobble = 0.84 + 0.16 * Math.sin(a * 5 + 1) * Math.sin(a * 3)
+            // Upper leaves catch the light and turn yellower.
+            const top = Math.max(0, -Math.sin(a)) * (r / 120)
+            c.fillStyle = green(9 + pass * 6 + top * 5, 18 + pass * 9 + top * 8, 92 - pass * 5 - top * 10)
             c.beginPath()
-            c.ellipse(128 + Math.cos(a) * r * wobble, 128 + Math.sin(a) * r * wobble, 2.4 + next() * 3.4, 1.6 + next() * 2, next() * 3.14, 0, 7)
+            c.ellipse(128 + Math.cos(a) * r * wobble, 128 + Math.sin(a) * r * wobble, 2.2 + next() * 3.2, 1.6 + next() * 2, next() * 3.14, 0, 7)
             c.fill()
           }
         }
@@ -164,7 +169,7 @@ export function treeSheet(sun: THREE.Vector3) {
           const s = next() < 0.5 ? -1 : 1
           const d = next() * half
           const [x, y] = [128 + s * d, 6 + f * 240 + d * 0.32]
-          c.strokeStyle = green(10 + (1 - d / half) * 4, 18 + (d / half) * 11, 100)
+          c.strokeStyle = green(9 + (d / half) * 5, 18 + (d / half) * 17, 96)
           c.lineWidth = 2.6
           c.beginPath()
           c.moveTo(x, y)
@@ -200,7 +205,7 @@ export function treeSheet(sun: THREE.Vector3) {
     const right = new THREE.Vector3(0, 1, 0).cross(eye).normalize()
     const up = new THREE.Vector3().crossVectors(eye, right)
     // Four shades of each leaf picture stand in for light and shade.
-    const shades = [0.34, 0.52, 0.76, 1]
+    const shades = [0.26, 0.42, 0.6, 0.8, 1]
     KINDS.forEach((species, k) => {
       const lit = shades.map((s) => {
         const canvas = document.createElement('canvas')
@@ -208,8 +213,13 @@ export function treeSheet(sun: THREE.Vector3) {
         const c = canvas.getContext('2d')!
         c.drawImage(leaves[k], 0, 0, CELL / 2, CELL / 2)
         c.globalCompositeOperation = 'source-atop'
-        c.fillStyle = `rgba(4,8,6,${1 - s})`
+        // Shade is bluish, and the sun side is warm.
+        c.fillStyle = `rgba(6,12,14,${1 - s})`
         c.fillRect(0, 0, CELL, CELL)
+        if (s > 0.7) {
+          c.fillStyle = `rgba(214,206,110,${(s - 0.7) * 0.5})`
+          c.fillRect(0, 0, CELL, CELL)
+        }
         return canvas
       })
       const { tall, wide } = TREE[species]
@@ -229,8 +239,8 @@ export function treeSheet(sun: THREE.Vector3) {
       ctx.fill()
       const order = [...all[k]].sort((a, b) => a.at.dot(eye) - b.at.dot(eye))
       for (const c of order) {
-        const bright = c.light * (0.45 + 0.55 * Math.max(0, c.normal.dot(sun))) + 0.08
-        const pick = lit[Math.min(3, Math.max(0, Math.round(bright * 3.4)))]
+        const bright = c.light * (0.5 + 0.6 * Math.max(0, c.normal.dot(sun))) + 0.05
+        const pick = lit[Math.min(4, Math.max(0, Math.round(bright * 4.4)))]
         ctx.setTransform(
           (c.u.dot(right) * px * 2) / (CELL / 2), (-c.u.dot(up) * py * 2) / (CELL / 2),
           (-c.v.dot(right) * px * 2) / (CELL / 2), (c.v.dot(up) * py * 2) / (CELL / 2),
@@ -247,7 +257,7 @@ export function treeSheet(sun: THREE.Vector3) {
       const lean = (x - 128) * 0.35 + (next() - 0.5) * 50
       const tall = 90 + next() * 150
       const g = ctx.createLinearGradient(0, 1022, 0, 1022 - tall)
-      g.addColorStop(0, '#5d6240')
+      g.addColorStop(0, '#7c8156')
       g.addColorStop(1, `hsl(${58 + next() * 22} 30% ${46 + next() * 20}%)`)
       ctx.fillStyle = g
       ctx.beginPath()
@@ -265,7 +275,7 @@ export function treeSheet(sun: THREE.Vector3) {
   })
 }
 
-const BARK: Record<Species, string> = { broadleaf: '#5d5344', conifer: '#4e4034', pine: '#80543a', palm: '#857a64' }
+const BARK: Record<Species, string> = { broadleaf: '#5d5344', conifer: '#4e4034', pine: '#5f4a3d', palm: '#857a64' }
 
 /** A tree of size 1: its trunk and all its leaf cards. */
 function model(species: Species, list: Card[]) {
@@ -437,7 +447,11 @@ export class Forest {
       }
       mesh.count = n
       mesh.visible = n > 0
-      mesh.instanceMatrix.needsUpdate = tint.needsUpdate = true
+      for (const [list, size] of [[mesh.instanceMatrix, 16], [tint, 3]] as const) {
+        list.clearUpdateRanges()
+        list.addUpdateRange(0, n * size)
+        list.needsUpdate = true
+      }
     }
   }
 }
@@ -445,14 +459,27 @@ export class Forest {
 const REACH = 48
 const TUFTS = 20000
 
-/** Tufts of longer grass beside the road, planted only where the camera is. */
+/** Numbers kept for each tuft: where it stands, its height, and its width turned to face some way. */
+const EACH = 6
+const PATCH = STEP / 2
+/** Tufts tried on each side of a section, most of them close to the road where they are seen against it. */
+const TRIES = 130
+const LAYOUTS = Array.from({ length: 24 }, (_, i) => {
+  const next = random(i + 1000)
+  return Array.from({ length: TRIES * 2 }, () => {
+    const [wide, turn] = [2.8 + next() * 2.2, next() * 3]
+    return { d: next() ** 1.7 * 14, f: (next() - 0.5) * STEP, luck: next(), size: 0.035 + next() ** 2 * 0.06, c: Math.cos(turn) * wide, s: Math.sin(turn) * wide }
+  })
+})
+
+/** Tufts of longer grass beside the road. They are all placed up front and drawn only near the camera. */
 export class Tufts {
   readonly mesh: THREE.InstancedMesh
-  private rows = new Map<number, Float32Array>()
+  private rows: Float32Array[]
   private last = new THREE.Vector3(Infinity, 0, 0)
   private high = true
 
-  constructor(private strip: Strip, private ground: string, map: THREE.Texture | null, private bare: (x: number, z: number) => boolean) {
+  constructor(private strip: Strip, private ground: string, map: THREE.Texture | null, private bare: (x: number, z: number, reach: number) => (x: number, z: number) => boolean) {
     const b = new Builder()
     const white = new THREE.Color('#ffffff')
     for (const a of [0, 1.05, 2.1]) {
@@ -463,43 +490,59 @@ export class Tufts {
     const g = b.build()
     const up = g.getAttribute('normal')
     for (let i = 0; i < up.count; i++) up.setXYZ(i, 0, 1, 0)
-    const material = leafy(new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true, roughness: 1, color: new THREE.Color(this.ground).multiplyScalar(5.2) }), 'tuft', '',
-      `#ifdef USE_INSTANCING\ntransformed *= 1.0 - smoothstep(${(REACH * 0.6).toFixed(1)}, ${REACH.toFixed(1)}, distance(instanceMatrix[3].xyz, cameraPosition));\n#endif`, {})
+    const material = leafy(new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true, roughness: 1, color: new THREE.Color(this.ground).lerp(new THREE.Color('#7d7448'), 0.4).multiplyScalar(3.7) }), 'tuft', '',
+      `#ifdef USE_INSTANCING\ntransformed *= 1.0 - smoothstep(${(REACH * 0.35).toFixed(1)}, ${REACH.toFixed(1)}, distance(instanceMatrix[3].xyz, cameraPosition));\n#endif`, {})
     this.mesh = new THREE.InstancedMesh(g, material, TUFTS)
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.mesh.count = 0
     this.mesh.frustumCulled = false
     this.mesh.receiveShadow = true
+    const buffer = new Float32Array(TRIES * 2 * EACH)
+    this.rows = strip.all.map((_, i) => this.row(i, buffer))
   }
 
-  /** Matrices for the tufts beside one section of the road, worked out the first time it is seen. */
-  private row(i: number): Float32Array {
-    const known = this.rows.get(i)
-    if (known) return known
-    const next = random(i + 1000)
-    const out: number[] = []
-    const o = new THREE.Object3D()
+  /** The tufts beside one section of the road. */
+  private row(i: number, buffer: Float32Array): Float32Array {
+    // A few layouts take turns along the lap. The drifts below keep them from looking alike.
+    const layout = LAYOUTS[(i * 7) % LAYOUTS.length]
+    let used = 0
+    const { pose } = this.strip.all[i]
+    const bare = this.bare(pose.x, pose.z, 32)
     for (const side of [-1, 1] as const) {
       const room = this.strip.room(i, side)
       const kerb = side < 0 ? this.strip.all[i].kerbLeft : this.strip.all[i].kerbRight
-      for (let k = 0; k < 130; k++) {
-        const d = (kerb > 0 ? 1.9 : 0.5) + next() * 14
+      if (room < 0.6) continue
+      // The ground is flat between the road and the far side of the strip.
+      const [p, q] = [this.strip.ground(i, side, 0), this.strip.ground(i, side, room)]
+      // Ask once for each metre and a half out from the road whether grass grows there.
+      const grows = Array.from({ length: Math.ceil(room / PATCH) }, (_, k) => {
+        const g = Math.min(1, ((k + 0.5) * PATCH) / room)
+        return !bare(p[0] + (q[0] - p[0]) * g, p[2] + (q[2] - p[2]) * g)
+      })
+      if (!grows.includes(true)) continue
+      const first = side < 0 ? 0 : TRIES
+      for (let k = first; k < first + TRIES; k++) {
+        const t = layout[k]
+        const d = (kerb > 0 ? 1.7 : 0.25) + t.d
         if (d > room) continue
-        const [x, y, z] = this.strip.ground(i, side, d)
-        const { dx, dz } = this.strip.all[i].pose
-        const f = (next() - 0.5) * STEP
-        if (this.bare(x + dx * f, z + dz * f)) continue
-        const size = 0.035 + next() ** 2 * 0.07
-        o.position.set(x + dx * f, y - 0.02 + this.strip.all[i].pose.slope * f, z + dz * f)
-        o.rotation.y = next() * 3
-        o.scale.set(size * 2.6, size, size * 2.6)
-        o.updateMatrix()
-        out.push(...o.matrix.elements)
+        const f = t.f
+        if (!grows[Math.floor(d / PATCH)]) continue
+        const g = d / room
+        const x = p[0] + (q[0] - p[0]) * g + pose.dx * f
+        const z = p[2] + (q[2] - p[2]) * g + pose.dz * f
+        // They grow in drifts rather than evenly.
+        const drift = Math.sin(x * 0.31 + z * 0.12) * Math.sin(z * 0.27 - x * 0.09)
+        if (t.luck > 0.6 + drift * 0.6) continue
+        const size = t.size + (drift > 0 ? drift * 0.03 : 0)
+        buffer[used++] = x
+        buffer[used++] = p[1] + (q[1] - p[1]) * g - 0.02 + pose.slope * f
+        buffer[used++] = z
+        buffer[used++] = size
+        buffer[used++] = t.c * size
+        buffer[used++] = t.s * size
       }
     }
-    const row = new Float32Array(out)
-    this.rows.set(i, row)
-    return row
+    return buffer.slice(0, used)
   }
 
   look(camera: THREE.Vector3, high: boolean) {
@@ -507,17 +550,29 @@ export class Tufts {
     this.high = high
     this.last.copy(camera)
     const { all } = this.strip
+    const m = this.mesh.instanceMatrix.array
     let n = 0
     const reach = high ? REACH : REACH * 0.45
     all.forEach((s, i) => {
       if (Math.abs(s.pose.x - camera.x) > reach + 15 || Math.abs(s.pose.z - camera.z) > reach + 15 || Math.abs(s.pose.y - camera.y) > reach) return
-      const row = this.row(i)
-      const room = Math.min(row.length, (TUFTS - n) * 16)
-      this.mesh.instanceMatrix.array.set(row.subarray(0, room), n * 16)
-      n += room / 16
+      const row = this.rows[i]
+      for (let k = 0; k < row.length && n < TUFTS; k += EACH, n++) {
+        const at = n * 16
+        m[at] = m[at + 10] = row[k + 4]
+        m[at + 2] = -row[k + 5]
+        m[at + 8] = row[k + 5]
+        m[at + 5] = row[k + 3]
+        m[at + 12] = row[k]
+        m[at + 13] = row[k + 1]
+        m[at + 14] = row[k + 2]
+        m[at + 15] = 1
+      }
     })
     this.mesh.count = n
     this.mesh.visible = n > 0
+    // Send only the tufts in use. The whole list is over a megabyte.
+    this.mesh.instanceMatrix.clearUpdateRanges()
+    this.mesh.instanceMatrix.addUpdateRange(0, n * 16)
     this.mesh.instanceMatrix.needsUpdate = true
   }
 }

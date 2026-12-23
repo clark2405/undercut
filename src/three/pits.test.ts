@@ -114,7 +114,12 @@ describe.each(['2024-belgian', '2025-monaco', '2025-singapore', '2026-malaysian'
     const clear = clearForPits(course, replay, circuit)!
     const area = pitArea(course, replay, circuit)!
     expect(clear.scenery.buildings.length).toBeGreaterThan(circuit.scenery.buildings.length * 0.9)
-    for (let i = 0; i < clear.scenery.trees.length; i += 2) expect(area(clear.scenery.trees[i] / 10, -clear.scenery.trees[i + 1] / 10)).toBe(false)
+    const { layout } = motion
+    // The paddock behind the garages keeps its own trees away.
+    for (let i = 0; i < clear.scenery.trees.length; i += 2) {
+      const { u, out } = layout.locate(clear.scenery.trees[i] / 10, -clear.scenery.trees[i + 1] / 10)
+      expect(u > layout.from && u < layout.to && out > layout.wall && out < layout.back - 1).toBe(false)
+    }
     const box = motion.layout.at(motion.layout.pits.boxes[0].at, motion.layout.box)
     expect(area(box.x, box.z)).toBe(true)
     const track = course.at(0.5)

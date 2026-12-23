@@ -193,7 +193,8 @@ export class PitStops {
 
   /** Races without car data have speeds worked out from lap times, which know nothing of the pits. */
   private hasSpeed(): boolean {
-    const { drivers, dt } = this.replay.meta
+    const { drivers, dt, borrowed } = this.replay.meta
+    if (borrowed) return false
     let slow = 0
     let all = 0
     drivers.forEach((d, car) => {

@@ -7,6 +7,8 @@ import type { Replay } from '../engine/replay'
 import type { Tyre } from '../engine/types'
 import { carDimensions, type CarState, createWheel, wheelLook } from './cars'
 import { liveryFor } from './liveries'
+import { Paddock, paddockShot } from './paddock'
+import { planPaddock } from './paddock-plan'
 import { frameAt, PitBuilding, type TeamLook, teamLook } from './pit-building'
 import { Figures, STANCES, statues } from './pit-crew'
 import type { Vec3 } from './pit-kit'
@@ -37,13 +39,15 @@ export function clearForPits(course: Course, replay: Replay, circuit: Circuit | 
 }
 
 /**
- * Tells whether a place belongs to the pits: from the wall to the back of the garages. The
+ * Tells whether a place belongs to the pits: from the wall to the back of the garages, and the paddock. The
  * world leaves barriers, trees and grass out there. Null when the race has no usable lane.
  */
 export function pitArea(course: Course, replay: Replay, circuit: Circuit | null): ((x: number, z: number, margin?: number) => boolean) | null {
   const layout = motionFor(course, replay, circuit)?.layout
   if (!layout) return null
+  const paddock = planPaddock(layout, course, circuit)
   return (x, z, margin = 0) => {
+    if (paddock?.covers(x, z, margin)) return true
     const { u, out } = layout.locate(x, z)
     const inRow = u > layout.from - margin && u < layout.to + margin
     return u > layout.from - 9 - margin && u < layout.to + 9 + margin && out > layout.wall - 0.3 - margin && out < (inRow ? layout.back : layout.front) + margin
@@ -60,6 +64,9 @@ export class PitLane implements LooseWheels {
   private readonly looks = new Map<string, TeamLook>()
   private readonly byTeam = new Map<string, Service[]>()
   private building: PitBuilding | null = null
+  private paddock: Paddock | null = null
+  /** A view along the paddock, with room to slide. Null when there is no paddock. */
+  readonly paddockShot: ReturnType<typeof paddockShot> = null
   private people: THREE.InstancedMesh[] = []
   private figures: Figures | null = null
   private crews: Crews | null = null
@@ -88,6 +95,12 @@ export class PitLane implements LooseWheels {
 
     this.building = new PitBuilding(this.layout, this.looks, meta.drivers, isNight(circuitSlug(meta.circuit)))
     this.object.add(this.building.object)
+    const plan = planPaddock(this.layout, course, circuit)
+    if (plan) {
+      this.paddock = new Paddock(plan, this.looks, typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches)
+      this.paddockShot = paddockShot(this.layout, course, circuit)
+      this.object.add(this.paddock.object)
+    }
     const { seats, standing } = this.building
     const dress = (list: { frame: THREE.Matrix4; team: string }[]) => list.map(({ frame, team }) => ({ frame, look: this.looks.get(team)! }))
     const half = (n: number) => dress(standing.filter((_, i) => i % 2 === n))
@@ -155,6 +168,7 @@ export class PitLane implements LooseWheels {
     const nearest = layout.at(u, layout.box)
     const far = Math.hypot(nearest.x - x, nearest.y - y, nearest.z - z)
     building.detail.visible = far < SMALL
+    this.paddock?.watch(cameraPosition)
     for (const p of this.people) p.visible = far < PEOPLE
 
     this.used = 0

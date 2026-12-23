@@ -3,7 +3,7 @@ import { ASPECT, type BrandId, cellOf, SERIES_PARTNER, sponsorsOf } from './car-
 
 /** Parts that carry something drawn by the shader. The number travels with every point of the part. */
 export const MARKS = {
-  none: 0, nose: 1, cover: 2, helmet: 3, pod: 4, frontWing: 5, frontEnd: 6, rearWing: 7, rearEnd: 8, halo: 9, mirror: 10, side: 11, board: 12, lamp: 13,
+  none: 0, nose: 1, cover: 2, helmet: 3, pod: 4, frontWing: 5, frontEnd: 6, rearWing: 7, rearEnd: 8, halo: 9, mirror: 10, side: 11, board: 12, lamp: 13, fin: 14, dash: 15,
 } as const
 export type Mark = keyof typeof MARKS
 
@@ -26,8 +26,6 @@ interface Place {
   on: string
   /** On the centre line, so there is only one. */
   single?: boolean
-  /** Always in the shade, so light ink reads better. */
-  dim?: boolean
 }
 
 const BACK: V3 = [0, 0, -1]
@@ -40,22 +38,29 @@ export function placesFor(old: boolean, front: number): Place[] {
   const span = old ? 1 : 0.95
   const nose = front + (old ? 1.08 : 1.1)
   return [
-    { part: 'cover', slot: 'cover', at: [0.2, old ? 0.755 : 0.75, front - (old ? 2.87 : 2.82)], out: [1, 0.3, 0], read: [0, -0.16, -1], wide: old ? 0.66 : 0.6, on: 'cover' },
-    { part: 'pod', slot: 'pod', at: [old ? 0.76 : 0.68, old ? 0.45 : 0.49, mouth - 0.47], out: [1, 0.1, 0], read: BACK, wide: old ? 0.68 : 0.6, on: 'sidepod' },
+    { part: 'cover', slot: 'cover', at: [0.2, old ? 0.745 : 0.74, front - (old ? 2.95 : 2.9)], out: [1, 0.3, 0], read: [0, -0.16, -1], wide: old ? 0.76 : 0.7, on: 'cover' },
+    { part: 'pod', slot: 'pod', at: [old ? 0.76 : 0.68, old ? 0.45 : 0.49, mouth - (old ? 0.44 : 0.42)], out: [1, 0.1, 0], read: BACK, wide: old ? 0.68 : 0.62, on: 'sidepod' },
+    // On the shoulder above the intake, for a camera in front of the car.
+    { part: 'pod', slot: 4, at: [old ? 0.52 : 0.49, 0.62, mouth - (old ? 0.24 : 0.28)], out: [0.1, 1, 0.1], read: [1, 0, 0], wide: old ? 0.3 : 0.26, on: 'sidepod' },
+    { part: 'fin', slot: 5, at: [0.004, old ? 0.85 : 0.8, -front + (old ? 0.3 : 0.42)], out: [1, 0, 0], read: [0, -0.12, -1], wide: old ? 0.34 : 0.26, on: 'fin' },
+    { part: 'cover', slot: 4, at: [0.13, 0.88, front - 2.195], out: [1, 0.1, 0], read: [0, 0, -1], wide: 0.17, on: 'airbox' },
     { part: 'pod', slot: 2, at: [0.6, old ? 0.36 : 0.38, mouth - (old ? 1.32 : 1.2)], out: [1, 0.7, 0], read: [0, -0.3, -1], wide: old ? 0.36 : 0.3, on: 'sidepodRear' },
     // On the slope behind the cooling slots, for a camera that follows the car.
     { part: 'pod', slot: 3, at: [old ? 0.46 : 0.415, 0.55, mouth - (old ? 1.1 : 1.04)], out: [0.15, 1, -0.4], read: [-1, 0, 0], wide: old ? 0.33 : 0.26, on: 'sidepodRear' },
-    { part: 'nose', slot: 4, at: [0.3, 0.42, front - 0.98], out: [1, 0, 0], read: BACK, wide: 0.4, on: 'chassis' },
-    { part: 'nose', slot: 'title', at: [0, 0.6, front - 0.12], out: [0, 1, 0.2], read: [1, 0, 0], wide: 0.27, on: 'noseStripe', single: true },
-    { part: 'nose', slot: 5, at: [0.2, 0.335, front + 0.32], out: [1, 0.1, 0], read: [0, 0.2, -1], wide: 0.34, on: 'nose' },
-    { part: 'side', slot: 3, at: [0.3, 0.68, front - 1.78], out: [1, 0.2, 0], read: [0, 0.13, -1], wide: 0.27, on: 'chassis' },
+    { part: 'nose', slot: 4, at: [0.3, 0.42, front - 0.98], out: [1, 0, 0], read: BACK, wide: 0.52, on: 'chassis' },
+    { part: 'nose', slot: 'title', at: [0, 0.6, front - 0.12], out: [0, 1, 0.2], read: [1, 0, 0], wide: 0.29, on: 'noseStripe', single: true },
+    { part: 'nose', slot: 0, at: [0, 0.64, front - 0.95], out: [0, 1, 0.1], read: [1, 0, 0], wide: 0.36, on: 'chassis', single: true },
+    { part: 'nose', slot: 1, at: [0, 0.36, front + 0.56], out: [0, 1, 0.5], read: [1, 0, 0], wide: 0.17, on: 'noseStripe', single: true },
+    { part: 'nose', slot: 5, at: [0.2, 0.335, front + 0.32], out: [1, 0.1, 0], read: [0, 0.2, -1], wide: 0.42, on: 'nose' },
+    { part: 'side', slot: 3, at: [0.3, 0.68, front - 1.78], out: [1, 0.2, 0], read: [0, 0.13, -1], wide: 0.33, on: 'chassis' },
     { part: 'halo', slot: 'series', at: [0.36, 0.888, front - 1.77], out: [1, 0, 0], read: [0, -0.07, -1], wide: 0.16, on: 'halo' },
     { part: 'mirror', slot: 6, at: [0.6, 0.743, mouth + 0.12], out: [0, 0.3, 1], read: [1, 0, 0], wide: 0.13, on: 'chassis' },
     { part: 'frontWing', slot: 'title', at: [0.46, 0.15, nose - (old ? 0.27 : 0.32)], out: [0, 1, 0.4], read: [1, 0, -0.2], wide: old ? 0.36 : 0.4, on: 'frontWing' },
-    { part: 'frontEnd', slot: 2, at: [span, 0.15, nose - (old ? 0.49 : 0.46)], out: [1, 0, 0], read: BACK, wide: 0.27, on: 'frontWingEnds' },
-    { part: 'rearWing', slot: 'title', at: [0, 0.89, post - (old ? 0.32 : 0.4)], out: [0, -0.6, -1], read: [-1, 0, 0], wide: old ? 0.68 : 0.56, on: 'rearWing', single: true, dim: true },
-    { part: 'rearWing', slot: 'title', at: [0, 0.89, post - (old ? 0.32 : 0.4)], out: [0, 1, 0.6], read: [1, 0, 0], wide: old ? 0.68 : 0.56, on: 'rearWing', single: true },
-    { part: 'rearEnd', slot: 1, at: [0.5, old ? 0.66 : 0.72, post - (old ? 0.16 : 0.2)], out: [1, 0, 0], read: BACK, wide: old ? 0.27 : 0.36, on: 'rearWingEnds' },
+    { part: 'frontEnd', slot: 2, at: [span, 0.15, nose - (old ? 0.49 : 0.46)], out: [1, 0, 0], read: BACK, wide: 0.32, on: 'frontWingEnds' },
+    { part: 'rearWing', slot: 'title', at: [0, old ? 0.935 : 0.94, post - (old ? 0.318 : 0.402)], out: [0, -0.8, -0.7], read: [-1, 0, 0], wide: old ? 0.74 : 0.76, on: 'rearWing', single: true },
+    { part: 'rearWing', slot: 'title', at: [0, 0.915, post - (old ? 0.3 : 0.385)], out: [0, 0.7, 0.8], read: [1, 0, 0], wide: old ? 0.76 : 0.72, on: 'rearWing', single: true },
+    { part: 'rearEnd', slot: 1, at: [0.5, old ? 0.66 : 0.72, post - (old ? 0.16 : 0.2)], out: [1, 0, 0], read: BACK, wide: old ? 0.29 : 0.4, on: 'rearWingEnds' },
+    { part: 'rearEnd', slot: 3, at: [0.5, old ? 0.55 : 0.6, post - (old ? 0.17 : 0.2)], out: [1, 0, 0], read: BACK, wide: old ? 0.2 : 0.3, on: 'rearWingEnds' },
     ...(old ? [] : [{ part: 'board', slot: 5, at: [0.8, 0.17, front - 0.95], out: [1, 0, 0], read: BACK, wide: 0.3, on: 'carbon' } satisfies Place]),
   ]
 }
@@ -168,7 +173,7 @@ export function decalTexture(decals: Decal[], teams: string[], paintOf: (car: nu
     const trims = trimsOf(car)
     decals.forEach((decal, k) => {
       for (const side of [0, 1] as const) {
-        const { ink, second } = inksOn(paintOf(car, decal.on, side).multiplyScalar(decal.dim ? 0.35 : 1), trims)
+        const { ink, second } = inksOn(paintOf(car, decal.on, side), trims)
         const at = ((car * decals.length + k) * 2 + side) * 8
         const [u, v] = cellOf(brands[k])
         const big = cellOf(brands[k])[2] > 0.2 ? 1 : 0

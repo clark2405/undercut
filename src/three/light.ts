@@ -15,13 +15,14 @@ export class Light {
   private key: THREE.DirectionalLight
   private dome: Sky | THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>
   private maker: THREE.PMREMGenerator
-  private reflected: THREE.WebGLRenderTarget | null = null
+  /** The sky at a few steps from dry to wet, all made at the start: making one while driving stops the picture. */
+  private skies: { haze: THREE.Color; fog: THREE.Color; reflected: THREE.WebGLRenderTarget }[] = []
   private wet = -1
-  private baked = -1
+  private rest = false
   private right = new THREE.Vector3()
   private up = new THREE.Vector3()
 
-  constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private theme: Theme) {
+  constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private theme: Theme, rains: boolean) {
     const look = SKY[theme.sky]
     this.exposure = look.exposure
     const [turn, high] = [THREE.MathUtils.degToRad(look.turn), THREE.MathUtils.degToRad(look.high)]
@@ -42,11 +43,34 @@ export class Light {
     this.maker = new THREE.PMREMGenerator(renderer)
     this.object.add(this.dome, this.key, this.key.target)
     scene.fog = this.fog
+    scene.environmentIntensity = look.ambient
+    for (const amount of rains ? [0, 0.25, 0.5, 0.75, 1] : [0]) this.skies.push(this.bake(amount))
+    this.maker.dispose()
     this.setWet(0)
   }
 
   set shadows(on: boolean) {
     this.key.castShadow = on
+  }
+
+  /** Hides the shadows without taking them out of the materials, which would freeze the picture for a moment. */
+  set resting(on: boolean) {
+    this.rest = on
+    this.shade()
+  }
+
+  private shade() {
+    // Many masts light a night race, so no single shadow is deep.
+    const dry = this.theme.sky === 'night' ? 0.5 : 1
+    this.key.shadow.intensity = this.rest ? 0 : dry * (1 - Math.max(this.wet, 0) * 0.55)
+  }
+
+  private cloud(amount: number) {
+    if (!(this.dome instanceof Sky)) return
+    const look = SKY[this.theme.sky]
+    const { cloudCoverage, cloudDensity } = this.dome.material.uniforms
+    cloudCoverage.value = look.clouds + (1 - look.clouds) * amount
+    cloudDensity.value = 0.4 + amount * 0.35
   }
 
   /** 0 is a dry day, 1 is heavy rain under full cloud. */
@@ -55,15 +79,14 @@ export class Light {
     this.wet = amount
     const look = SKY[this.theme.sky]
     this.key.intensity = look.strength * (1 - amount * look.dimmed)
-    this.key.shadow.intensity = 1 - amount * 0.55
+    this.shade()
     this.fog.density = look.haze + amount * 0.0011
-    if (this.dome instanceof Sky) {
-      const { cloudCoverage, cloudDensity } = this.dome.material.uniforms
-      cloudCoverage.value = look.clouds + (1 - look.clouds) * amount
-      cloudDensity.value = 0.4 + amount * 0.35
-    }
-    // Working out the reflected light again takes a few milliseconds, so do it in steps.
-    if (this.baked < 0 || Math.abs(amount - this.baked) > 0.24 || (amount === 0) !== (this.baked === 0)) this.bake(amount)
+    this.cloud(amount)
+    const step = amount * (this.skies.length - 1)
+    const [low, high] = [this.skies[Math.floor(step)], this.skies[Math.ceil(step)]]
+    this.fog.color.lerpColors(low.fog, high.fog, step % 1)
+    if (this.dome instanceof Sky) this.dome.material.uniforms.veil.value.lerpColors(low.haze, high.haze, step % 1)
+    this.scene.environment = (step % 1 < 0.5 ? low : high).reflected.texture
   }
 
   /** Keeps the sky round the camera and the sharp shadows round the car. */
@@ -87,7 +110,7 @@ export class Light {
 
   /** Photographs the sky from the ground, for reflections and for the colour of the haze. */
   private bake(amount: number) {
-    this.baked = amount
+    this.cloud(amount)
     const { renderer, dome, theme } = this
     const look = SKY[theme.sky]
     const scene = new THREE.Scene()
@@ -95,10 +118,21 @@ export class Light {
     const at = dome.position.clone()
     dome.position.set(0, 0, 0)
     scene.add(dome)
-    if (dome instanceof Sky) dome.material.uniforms.showSunDisc.value = 0
+    if (dome instanceof Sky) dome.material.uniforms.showSunDisc.value = dome.material.uniforms.veiled.value = 0
 
-    const haze = this.horizon(scene)
-    this.fog.color.copy(haze)
+    // Under cloud the horizon itself is far too bright, so take the grey from higher up.
+    const haze = this.horizon(scene, 0.06 + amount * 0.3)
+    if (theme.sky !== 'night') {
+      const grey = haze.r * 0.3 + haze.g * 0.55 + haze.b * 0.15
+      haze.lerp(new THREE.Color(grey * 1.02, grey, grey * 0.99), 0.4).multiplyScalar(1 - amount * 0.18)
+    }
+    // Fog is mixed in after tone mapping, so by day it needs the colour the sky ends up with on screen.
+    // At night the whole picture is tone mapped at the end.
+    const fog = new THREE.Color().copy(theme.sky === 'night' ? haze : filmic(haze, this.exposure))
+    if (dome instanceof Sky) {
+      dome.material.uniforms.veil.value.copy(haze)
+      dome.material.uniforms.veiled.value = 1
+    }
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(900, 32).rotateX(-Math.PI / 2).translate(0, -4, 0),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(theme.ground).multiplyScalar(look.bounce), toneMapped: false }),
@@ -106,11 +140,7 @@ export class Light {
     scene.add(ground)
     const lamps = theme.sky === 'day' ? null : floodlights(theme.sky === 'night' ? 26 : 7)
     if (lamps) scene.add(lamps)
-    const old = this.reflected
-    this.reflected = this.maker.fromScene(scene, 0, 1, 20000)
-    this.scene.environment = this.reflected.texture
-    this.scene.environmentIntensity = look.ambient
-    old?.dispose()
+    const reflected = this.maker.fromScene(scene, 0, 1, 20000)
 
     ground.geometry.dispose()
     ground.material.dispose()
@@ -120,38 +150,41 @@ export class Light {
     dome.position.copy(at)
     if (parent) parent.add(dome)
     renderer.setRenderTarget(null)
+    return { haze, fog, reflected }
   }
 
-  /** The average colour just above the horizon, before tone mapping. */
-  private horizon(scene: THREE.Scene) {
+  /** The usual colour just above the horizon, before tone mapping. Leaves out the glare round the sun. */
+  private horizon(scene: THREE.Scene, up: number) {
     const { renderer } = this
     const size = 8
     const target = new THREE.WebGLRenderTarget(size, size, { type: THREE.FloatType })
     const camera = new THREE.PerspectiveCamera(5, 1, 1, 20000)
     const pixels = new Float32Array(size * size * 4)
-    const sum = new THREE.Color(0, 0, 0)
     const sides = 6
+    const seen: THREE.Color[] = []
     for (let i = 0; i < sides; i++) {
       const a = (i / sides) * Math.PI * 2
-      camera.lookAt(Math.sin(a), 0.06, Math.cos(a))
+      camera.lookAt(Math.sin(a), up, Math.cos(a))
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
       renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels)
+      const sum = new THREE.Color(0, 0, 0)
       for (let p = 0; p < pixels.length; p += 4) {
         sum.r += pixels[p]
         sum.g += pixels[p + 1]
         sum.b += pixels[p + 2]
       }
+      seen.push(sum.multiplyScalar(1 / (size * size)))
     }
     renderer.setRenderTarget(null)
     target.dispose()
-    return sum.multiplyScalar(1 / (sides * size * size))
+    const calm = seen.sort((a, b) => a.g - b.g).slice(0, sides / 2)
+    return calm.reduce((a, b) => a.add(b), new THREE.Color(0, 0, 0)).multiplyScalar(1 / calm.length)
   }
 
   dispose() {
     this.key.dispose()
-    this.reflected?.dispose()
-    this.maker.dispose()
+    for (const s of this.skies) s.reflected.dispose()
     if (this.dome instanceof Sky) this.dome.dispose()
     else {
       this.dome.geometry.dispose()
@@ -161,9 +194,29 @@ export class Light {
   }
 }
 
+/** The tone mapping three.js calls ACESFilmic, for a single colour. */
+export function filmic(color: THREE.Color, exposure: number) {
+  const fit = (v: number) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081)
+  const { r, g, b } = color.clone().multiplyScalar(exposure / 0.6)
+  const x = fit(0.59719 * r + 0.35458 * g + 0.04823 * b)
+  const y = fit(0.076 * r + 0.90834 * g + 0.01566 * b)
+  const z = fit(0.0284 * r + 0.13383 * g + 0.83777 * b)
+  const clip = (v: number) => Math.min(1, Math.max(0, v))
+  return new THREE.Color(
+    clip(1.60475 * x - 0.53108 * y - 0.07367 * z),
+    clip(-0.10208 * x + 1.10813 * y - 0.00605 * z),
+    clip(-0.00327 * x - 0.07276 * y + 1.07602 * z),
+  )
+}
+
 function daySky(sun: THREE.Vector3, look: (typeof SKY)[keyof typeof SKY]) {
   const sky = new Sky()
   sky.scale.setScalar(10000)
+  // Haze gathers at the horizon in the same colour as the fog, so far hills fade into the sky.
+  Object.assign(sky.material.uniforms, { veil: { value: new THREE.Color(0, 0, 0) }, veiled: { value: 0 } })
+  sky.material.fragmentShader = sky.material.fragmentShader
+    .replace('void main() {', 'uniform vec3 veil;\nuniform float veiled;\nvoid main() {')
+    .replace('gl_FragColor = vec4( texColor, 1.0 );', 'texColor = mix(texColor, veil, veiled * exp(-max(direction.y, 0.0) * 20.0));\ngl_FragColor = vec4( texColor, 1.0 );')
   const u = sky.material.uniforms
   u.sunPosition.value.copy(sun)
   u.rayleigh.value = look.rayleigh
@@ -183,7 +236,7 @@ function nightSky() {
       vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec3 p; void main() {
         float h = max(normalize(p).y, 0.0);
-        vec3 c = mix(vec3(0.0022, 0.0034, 0.0075), vec3(0.03, 0.03, 0.036), exp(-h * 9.0));
+        vec3 c = mix(vec3(0.003, 0.0048, 0.0115), vec3(0.046, 0.041, 0.047), exp(-h * 6.5));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

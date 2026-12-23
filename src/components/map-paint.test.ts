@@ -4,7 +4,7 @@ import type { Circuit } from '../engine/circuit'
 import { type Box, groupCorners, heightColor, placeCorners, type Point, sectorOf } from './map-paint'
 
 const folder = 'public/data/circuits/'
-const files = readdirSync(folder).filter((f) => f.endsWith('.json'))
+const files = readdirSync(folder).filter((f) => f.endsWith('.json') && !f.endsWith('.far.json'))
 const read = (f: string) => JSON.parse(readFileSync(folder + f, 'utf8')) as Circuit
 
 function fitted(track: Point[], area: Box): Point[] {

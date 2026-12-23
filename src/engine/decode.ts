@@ -16,7 +16,7 @@ export function readMeta(file: RaceFile): RaceMeta {
   }
 }
 
-async function gunzip(bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> {
+export async function gunzip(bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> {
   // Some hosts send the file with Content-Encoding: gzip, and then the browser
   // has already unpacked it. The magic number says which case this is.
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes.buffer
