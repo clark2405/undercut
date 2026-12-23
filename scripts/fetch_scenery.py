@@ -13,9 +13,13 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 HOST = "https://overturemaps-us-west-2.s3.amazonaws.com/"
-TYPES = ("base/type=land", "base/type=land_use", "base/type=water", "buildings/type=building")
-COLUMNS = ("geometry", "subtype", "class", "height", "num_floors")
+TYPES = ("base/type=land", "base/type=land_use", "base/type=water", "base/type=infrastructure", "buildings/type=building",
+         "buildings/type=building_part", "places/type=place", "transportation/type=segment")
+COLUMNS = ("id", "geometry", "subtype", "class", "names", "height", "min_height", "num_floors", "building_id", "has_parts",
+           "road_flags", "width_rules", "roof_shape", "roof_height", "roof_color", "roof_direction", "facade_color", "facade_material", "categories", "source_tags")
 MARGIN = 0.006  # degrees, about 500 m
+FAR = 0.025  # degrees, about 2.5 km, for what can be seen from a distance
+TALL = 40  # metres
 
 
 class Remote(io.RawIOBase):
@@ -70,7 +74,18 @@ def main(circuits, out_file, release):
     for path in glob.glob(circuits + "/circuits/*.geojson"):
         f = json.load(open(path, encoding="utf-8"))["features"][0]
         x0, y0, x1, y1 = f["bbox"]
-        boxes[f["properties"]["id"]] = (x0 - MARGIN, y0 - MARGIN, x1 + MARGIN, y1 + MARGIN)
+        boxes[f["properties"]["id"]] = (x0 - FAR, y0 - FAR, x1 + FAR, y1 + FAR)
+
+    def wanted(row, c, x, y):
+        """Everything near the circuit, and further out only what stands out."""
+        a, b, d, e = boxes[c]
+        rim = FAR - MARGIN
+        if a + rim <= x <= d - rim and b + rim <= y <= e - rim:
+            return True
+        named = bool((row.get("names") or {}).get("primary"))
+        kind = row["type"]
+        return (kind == "building_part" or (kind == "building" and (named or row["has_parts"] or (row["height"] or 0) >= TALL))
+                or (kind == "infrastructure" and named) or kind == "water")
 
     def row_groups(file):
         meta = pq.ParquetFile(Remote(*file)).metadata
@@ -99,7 +114,12 @@ def main(circuits, out_file, release):
         if not masks:
             return []
         table = file.read_row_group(g, columns=[c for c in COLUMNS if c in file.schema_arrow.names])
-        return [(c, dict(r, type=kind)) for c, m in masks.items() for r in table.filter(m).to_pylist()]
+        found = []
+        for c, m in masks.items():
+            left, low = x0.filter(m).to_pylist(), y0.filter(m).to_pylist()
+            rows = (dict(r, type=kind) for r in table.filter(m).to_pylist())
+            found += [(c, r) for r, x, y in zip(rows, left, low) if wanted(r, c, x, y)]
+        return found
 
     out = {c: [] for c in boxes}
     with ThreadPoolExecutor(16) as pool:

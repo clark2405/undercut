@@ -19,12 +19,17 @@ columns store all low bytes, then all high bytes, because that compresses better
 """
 import gzip, json, os, re, sys
 import numpy as np
+from scipy.linalg import solveh_banded
 
 DT = 0.5
 P_SCALE = 20000
 XY_STEP = 4
+STEP = 0.25  # seconds between the points where a car is placed
 N = 2400  # points on the reference line
 CIRCUIT_NAMES = {"Kuala Lumpur": "Sepang"}  # the feed uses the city
+# Metres from the timing line to first place on the grid, from other races at the same circuit.
+# Only for races whose own feed does not show where the cars stood.
+FRONT_ROW = {"Shanghai": 161, "Monte Carlo": -29, "Hungaroring": 18}
 TYRES = dict(SOFT="S", MEDIUM="M", HARD="H", INTERMEDIATE="I", WET="W")
 num = lambda v: v if isinstance(v, (int, float)) and v == v else None
 arr = lambda v: np.array([x if num(x) is not None else np.nan for x in v], float)
@@ -115,6 +120,26 @@ def fix_clocks(racing):
             l["tel"] = {k: v[m] for k, v in whole.items()}
 
 
+def fix_splits(racing):
+    """Move a lap end that came far too late, so that the next lap is as long as its own lap time.
+
+    After the red flag in Japan in 2024 one car was given a lap of three seconds.
+    """
+    for c in racing:
+        for l, m in zip(c["laps"], c["laps"][1:]):
+            if not (l["done"] and m["done"] and m["time"]) or m["fresh"] or m["end"] - m["start"] > 0.5 * m["time"]:
+                continue
+            at = m["end"] - m["time"]
+            if at < l["start"] + 20:
+                continue
+            print(f'{c["info"]["driver"]}: lap end moved by {at - l["end"]:+.1f} s')
+            tel = {k: np.concatenate([l["tel"][k], m["tel"][k]]) for k in l["tel"]}
+            l["end"] = m["start"] = at
+            for q in (l, m):
+                cut = (tel["time"] >= q["start"] - 1e-6) & (tel["time"] <= q["end"] + 0.5)
+                q["tel"] = {k: v[cut] for k, v in tel.items()}
+
+
 def wet_start(load, info, racing):
     """When the field lined up again after starting the race behind the safety car, if it did.
 
@@ -150,12 +175,14 @@ def reference_line(racing):
 
 
 def project(ref, x, y, guess):
-    """Nearest point on the reference line, near where the car is expected to be."""
+    """Nearest point on the reference line, near where the car is expected to be, and metres to it."""
     win = np.arange(-160, 161)
     idx = np.round(guess * N).astype(int)[:, None] + win
     q = ref[idx % N]
-    k = np.argmin((q[..., 0] - x[:, None]) ** 2 + (q[..., 1] - y[:, None]) ** 2, axis=1)
-    return idx[np.arange(len(x)), k] / N
+    d = (q[..., 0] - x[:, None]) ** 2 + (q[..., 1] - y[:, None]) ** 2
+    k = np.argmin(d, axis=1)
+    row = np.arange(len(x))
+    return idx[row, k] / N, np.sqrt(d[row, k]) / 10
 
 
 def repair_speed(length, lap):
@@ -171,59 +198,280 @@ def repair_speed(length, lap):
         t["speed"] = np.interp(t["time"], even, np.minimum(speed, 370))
 
 
-def lap_progress(ref, length, lap):
-    """Fraction of the lap at each sample, tied to the timing line where the car crossed it."""
-    t = lap["tel"]
-    dist = np.r_[0, np.cumsum(t["speed"][1:] / 3.6 * np.diff(t["time"]))]
-    s0 = 0.0
-    if lap["fresh"] and lap["gps"]:  # on the grid, or in the queue after a red flag: start from where it stands
-        near = np.arange(-300, 300)
-        q = ref[near % N]
-        s0 = near[np.argmin(np.hypot(q[:, 0] - t["x"][0], q[:, 1] - t["y"][0]))] / N
-    span = dist[-1] / (1 - s0) if lap["done"] and dist[-1] > length / 2 else length
-    p = s0 + dist / span
-    if lap["gps"]:
-        # Position samples arrive late and sometimes repeat, so they only steer the
-        # speed-based distance, averaged over about three seconds.
-        # The median ignores samples that jump; the mean removes the steps it leaves.
-        drift = project(ref, t["x"], t["y"], p) - p
-        windows = lambda v, k: np.lib.stride_tricks.sliding_window_view(np.pad(v, k // 2, mode="edge"), k)
-        p = p + windows(np.median(windows(drift, 21), axis=1), 9).mean(axis=1)
-    p = np.maximum.accumulate(p)
-    if not lap["done"]:
-        return np.minimum(s0 + p - p[0], 0.999)
-    if p[-1] - p[0] < 1e-6:
-        return np.linspace(s0, 1, len(p))
-    return s0 + (p - p[0]) / (p[-1] - p[0]) * (1 - s0)
+def runs(same, least):
+    """Marks every stretch of at least `least` True values in a row."""
+    edge = np.flatnonzero(np.diff(np.r_[0, same.astype(int), 0]))
+    out = np.zeros(len(same), bool)
+    for a, b in edge.reshape(-1, 2):
+        out[a:b] = b - a >= least
+    return out
 
 
-def tie_to_sectors(racing):
-    """Warp every lap so all cars reach the two sector lines at the same progress.
+def signals(length, laps):
+    """One unbroken run of laps on an even clock, with a note of where each signal had frozen."""
+    tel = {k: np.concatenate([l["tel"][k] for l in laps]) for k in ("time", "x", "y", "speed")}
+    time, keep = np.unique(tel["time"], return_index=True)
+    raw = tel["speed"][keep]
+    even = np.arange(time[0], time[-1] + STEP, STEP)
+    at = np.clip(np.searchsorted(time, even), 0, len(time) - 1)
+    held = lambda v: np.r_[False, np.abs(np.diff(v[at])) < 1e-9]
+    x, y = (np.interp(even, time, tel[k][keep]) for k in ("x", "y"))
+    speed = np.interp(even, time, raw)
+    # Nothing holds exactly the same speed for long except a car that stands still or is in the pits.
+    pits = np.zeros(len(even), bool)
+    for l, m in zip(laps, laps[1:] + laps[-1:]):
+        if l["pin"]:
+            pits |= (even > l["pin"] - 1) & (even < (m["pout"] or l["pin"] + 40) + 1)
+    same = held(raw) & (speed > 3) & ~pits
+    stuck, short = runs(same, int(3 / STEP)), runs(same, int(1.25 / STEP))
+    short &= ~stuck
+    # A frozen position still trembles by a few centimetres.
+    near = lambda v: np.r_[False, np.abs(np.diff(v)) < 3]
+    lost = runs(near(x) & near(y), int(1.5 / STEP)) & (speed > 25)
+    for l in laps:
+        if not l["gps"]:
+            lost |= (even >= l["start"]) & (even <= l["end"])
+    # A car that completes a lap without ever moving has lost its signal.
+    still = held(raw) & (speed <= 3) & ~pits
+    for l in laps:
+        m = (even >= l["start"]) & (even <= l["end"])
+        if l["done"] and speed[m].sum() / 3.6 * STEP < 0.85 * length:
+            dead = runs(still & m, int(12 / STEP))
+            stuck |= dead
+            lost |= dead & runs(near(x) & near(y), int(1.5 / STEP))
+    if short.any():  # a car speeds up or slows down evenly enough over two seconds
+        speed[short] = np.interp(even[short], even[~short], speed[~short])
+    parked = stuck & (np.hypot(x - x[-1], y - y[-1]) < 30)
+    if parked[-1] and not laps[-1]["done"]:  # the signal died with the car
+        dead = np.flatnonzero(~parked)
+        dead = dead[-1] + 1 if len(dead) else 0
+        speed[dead:] = 0
+        stuck[dead:] = False
+    return dict(t=even, x=x, y=y, v=speed, stuck=stuck, short=short, lost=lost, pits=pits)
 
-    Position samples lag by a few tenths, differently for each car. That is enough to
-    swap two cars running nose to tail, so use the official sector times as anchors.
+
+def solve(d, loose, gps, trust, pins):
+    """The distances that agree best with the driven distances `d`, the positions and the pins.
+
+    Least squares over neighbours only, so it is one banded system however long the race is.
     """
-    laps = [l for c in racing for l in c["laps"]]
+    n = len(gps)
+    diag, side, rhs = np.zeros(n), np.zeros(n), np.zeros(n)
+    w = 1 / loose ** 2
+    diag[:-1] += w
+    diag[1:] += w
+    side[1:] -= w
+    rhs[:-1] -= w * d
+    rhs[1:] += w * d
+    diag += trust
+    rhs += trust * gps
+    for i, f, where, tight in pins:
+        w = 1 / tight ** 2
+        diag[i] += w * (1 - f) ** 2
+        diag[i + 1] += w * f ** 2
+        side[i + 1] += w * f * (1 - f)
+        rhs[i] += w * (1 - f) * where
+        rhs[i + 1] += w * f * where
+    return solveh_banded(np.vstack([side, diag]), rhs)
+
+
+def pin(sig, t, where, tight=1.0):
+    f = np.clip((t - sig["t"][0]) / STEP, 0, len(sig["t"]) - 1.001)
+    return int(f), f - int(f), where, tight
+
+
+def fuse(ref, length, sig, pins, usual=None):
+    """Metres covered at every step, from speed, positions and official times together.
+
+    Each signal fails now and then: a speed that freezes for half a minute, or positions that stop
+    and then arrive seconds late. Speed says how fast the car moves and the positions only steer it,
+    and positions that cannot be true for a car at that speed are left out.
+    """
+    v = sig["v"].copy()
+    stuck, lost = sig["stuck"], sig["lost"]
+    smooth = lambda a: np.convolve(np.pad(a, 4, mode="edge"), np.ones(9) / 9, mode="valid")
+    if stuck.any():
+        seen = np.minimum(np.hypot(np.gradient(smooth(sig["x"])), np.gradient(smooth(sig["y"]))) / 10 / STEP * 3.6, 350)
+        v[stuck & ~lost] = seen[stuck & ~lost]
+    none = np.zeros(len(v))
+    blind = stuck & lost
+    loose = np.where(stuck, 4.0, np.where(sig["short"], 2.0, 1.0))[1:]
+    step = lambda: (v[1:] + v[:-1]) / 2 / 3.6 * STEP
+    s = solve(step(), loose, none, none, pins)
+    if blind.any() and usual is not None:
+        for _ in range(4):
+            v[blind] = np.interp(s[blind] / length % 1 * len(usual) - 0.5, np.arange(len(usual)), usual, period=len(usual)) * sig["pace"][blind]
+            v = np.where(sig["pits"] & blind, 80, np.minimum(v, np.where(blind, sig["getaway"], 400)))
+            s = solve(step(), loose, none, none, pins)
+    use = ~lost
+    lag = 0.0
+    trust = none
+    for turn in range(8):
+        if not use.any():
+            break
+        if turn in (0, 2):  # the answer hardly moves after that, and this is the slow part
+            at, off = project(ref, sig["x"], sig["y"], s / length)
+        # Positions are a few tenths old, and how many differs from car to car.
+        late = s - at * length
+        fast = use & (v > 100) & (np.abs(late) < 60) & (off < 20)
+        lag = float(np.clip(np.median(late[fast] / (v[fast] / 3.6)), 0, 1)) if fast.sum() > 100 else lag
+        gps = at * length + lag * v / 3.6
+        # Far off counts for almost nothing, so late positions cannot drag the car back.
+        trust = use / 30 ** 2 / (1 + ((s - gps) / 25) ** 2) ** 2 / (1 + (off / 25) ** 2)
+        s = solve(step(), loose, gps, trust, pins)
+    sig["v2"] = v
+    sig["bad"] = lost | (trust * 30 ** 2 < 0.05)
+    return s
+
+
+def usual_speed(length, parts):
+    """The middle speed of the whole field at each place on the lap."""
+    where = np.concatenate([(s / length % 1 * 200).astype(int) for sig, s in parts])
+    v = np.concatenate([np.where(sig["stuck"], np.nan, sig["v"]) for sig, s in parts])
+    return np.array([np.nanmedian(v[where == k]) if (where == k).any() else 150.0 for k in range(200)])
+
+
+def usual_pedals(laps):
+    """Where a car's signal had frozen, show the pedals and gear most cars use at that place."""
+    where = np.concatenate([(l["p"] % 1 * 200).astype(int) for l in laps])
+    good = ~np.concatenate([l["blind"] for l in laps])
+    for col in ("throttle", "gear", "brake"):
+        v = np.concatenate([l["tel"][col] for l in laps]).astype(float)
+        table = np.array([np.median(v[good & (where == k)]) if (good & (where == k)).any() else 0 for k in range(200)])
+        for l in laps:
+            l["tel"][col] = np.where(l["blind"], table[(l["p"] % 1 * 200).astype(int)], l["tel"][col])
+
+
+def lent_speeds(out_dir, lender):
+    """What cars usually do at 200 places round the lap, from the fast laps of another race here."""
+    meta = json.load(open(os.path.join(out_dir, lender + ".json"), encoding="utf-8"))
+    raw = np.frombuffer(gzip.decompress(open(os.path.join(out_dir, lender + ".race"), "rb").read()), np.uint8)
+    raw = raw.reshape(len(meta["drivers"]), 9, meta["samples"])
+    quick = 1.03 * np.median([l[1] for d in meta["drivers"] for l in d["laps"] if l[1]])
+    where, rows = [], []
+    for d, c in zip(meta["drivers"], raw):
+        step = (c[4].astype(np.uint16) | (c[5].astype(np.uint16) << 8)).astype(np.int16).astype(np.int64)
+        p = np.cumsum(np.cumsum(step)) / meta["progressScale"]
+        ok = np.isin(p.astype(int), [i for i, l in enumerate(d["laps"]) if i > 1 and l[1] and l[1] < quick]) & ((c[8] >> 5) == 0)
+        where.append((p[ok] % 1 * 200).astype(int))
+        rows.append(np.c_[np.cumsum(c[6].astype(int)) % 256 * 2, np.cumsum(c[7].astype(int)) % 256, c[8] & 15, c[8] >> 4 & 1][ok])
+    where, rows = np.concatenate(where), np.concatenate(rows).astype(float)
+    return np.array([np.median(rows[where == k], axis=0) for k in range(200)])
+
+
+def speeds_are_useless(length, racing):
+    """True for a race whose recorded speeds do not even add up to the length of a lap."""
+    drive = lambda l: np.sum(l["tel"]["speed"][1:] / 3.6 * np.diff(l["tel"]["time"])) / length
+    off = [abs(drive(l) - 1) for c in racing for l in c["laps"][1:] if l["done"] and not l["fresh"]]
+    return float(np.median(off)) > 0.04
+
+
+def grid_places(ref, length, racing, front=None):
+    """Metres from the timing line for every car at the start, on places 8 m apart.
+
+    Standing positions are a few metres out, which puts cars on top of each other. Where most of
+    them are useless, the order at the first sector line stands in, with the front row at `front`.
+    """
+    stand = {}
+    for k, c in enumerate(racing):
+        l = c["laps"][0]
+        if l["pout"] and not l["pin"]:
+            continue  # starts from the pit lane
+        near = np.arange(-300, 300)
+        d = np.hypot(ref[near % N, 0] - l["tel"]["x"][0], ref[near % N, 1] - l["tel"]["y"][0])
+        stand[k] = near[d.argmin()] / N * length if l["gps"] and d.min() < 300 else np.nan
+    order = sorted((k for k in stand if stand[k] == stand[k]), key=lambda k: -stand[k])
+    m = np.array([stand[k] for k in order])
+    fit = float(np.median(m + 8 * np.arange(len(m)))) if len(m) else 0.0
+    good = len(m) > 0.7 * len(stand) and np.median(-np.diff(m)) > 5
+    if not good:
+        first = lambda k: racing[k]["laps"][0]["sectors"][0] or racing[k]["laps"][0]["end"]
+        order = sorted(stand, key=first)
+        fit = front if front is not None else fit
+        print(f"grid made up from the order at the first sector line, front at {fit:.0f} m")
+        return {k: fit - 8 * i for i, k in enumerate(order)}
+    out, place = {}, -1
+    for i, k in enumerate(order):
+        # Someone who did not start leaves an empty place.
+        place = max(place + 1, min(int(round((fit - m[i]) / 8)), place + 2))
+        out[k] = fit - 8 * place
+    if place > len(order) + 2:
+        out = {k: fit - 8 * i for i, k in enumerate(order)}
+    return out
+
+
+def place_cars(ref, length, racing, front=None, lent=None):
+    """Works out how far round every car is, and gives each lap its share of the answer in l["p"].
+
+    Two passes. The first shows where on the lap the two sector lines are. The second pins every
+    car to them, because a few tenths are enough to swap two cars running nose to tail.
+    """
+    grid = grid_places(ref, length, racing, front)
+    parts = []
+    for car, c in enumerate(racing):
+        part = []
+        for i, l in enumerate(c["laps"]):
+            if l["fresh"] and part:
+                parts.append((car, part))
+                part = []
+            part.append((i, l))
+        parts.append((car, part))
+
+    ordinary = np.median([l["time"] for c in racing for l in c["laps"] if l["time"]])
+    work = []
+    for car, part in parts:
+        sig = signals(length, [l for _, l in part])
+        first, lap = part[0]
+        pins = []
+        s0 = 0.0
+        if lap["fresh"] and lap["gps"]:  # on the grid, or in the queue after a red flag: start from where it stands
+            near = np.arange(-300, 300)
+            q = ref[near % N]
+            s0 = near[np.argmin(np.hypot(q[:, 0] - lap["tel"]["x"][0], q[:, 1] - lap["tel"]["y"][0]))] / N
+        if first == 0 and car in grid:
+            s0 = grid[car] / length
+        pins.append(pin(sig, lap["start"], s0 * length))
+        pins += [pin(sig, l["end"], (i - first + 1) * length) for i, l in part if l["done"]]
+        # Behind a safety car everything is slower, by as much as the lap took longer.
+        sig["pace"], sig["getaway"] = np.ones(len(sig["t"])), np.full(len(sig["t"]), 400.0)
+        for _, l in part:
+            if l["done"] and l["time"]:
+                sig["pace"][(sig["t"] >= l["start"]) & (sig["t"] <= l["end"])] = np.clip(ordinary / l["time"], 0.2, 1.1)
+        if lap["fresh"]:
+            sig["getaway"] = np.maximum(sig["t"] - lap["start"], 0) * 36
+        work.append([part, first, sig, pins])
+
+    if lent is not None:  # the speeds of this race cannot be used at all
+        for _, _, sig, _ in work:
+            sig["stuck"][:] = sig["lost"][:] = True
+        usual = lent[:, 0]
+        done = [(sig, fuse(ref, length, sig, pins, usual)) for _, _, sig, pins in work]
+    else:
+        done = [(sig, fuse(ref, length, sig, pins)) for _, _, sig, pins in work]
+        usual = usual_speed(length, done)
     seen = [[], []]
-    for l in laps:
-        for k, t in enumerate(l["sectors"]):
-            ok = t is not None and l["start"] < t < l["end"] and l["done"] and not l["fresh"]
-            l["at"] = l.get("at", []) + [float(np.interp(t, l["tel"]["time"], l["p"])) if t is not None else None]
-            if ok:
-                seen[k].append(l["at"][-1])
+    for (part, first, _, _), (sig, s) in zip(work, done):
+        for i, l in part:
+            for k, t in enumerate(l["sectors"]):
+                if t is not None and l["start"] < t < l["end"] and l["done"] and not l["fresh"]:
+                    seen[k].append(float(np.interp(t, sig["t"], s)) / length - (i - first))
     line = [float(np.median(v)) if len(v) > 50 else None for v in seen]
-    for l in laps:
-        lo, hi = l["p"][0], l["p"][-1]
-        src, dst = [lo], [lo]
-        for k in (0, 1):
-            a = l["at"][k]
-            if line[k] is None or a is None or not l["start"] < l["sectors"][k] < l["end"]:
-                continue
-            if abs(a - line[k]) < 0.02 and a > src[-1] and line[k] > dst[-1]:
-                src.append(a), dst.append(line[k])
-        if hi > src[-1] and hi > dst[-1]:
-            src.append(hi), dst.append(hi)
-            l["p"] = np.interp(l["p"], src, dst)
+
+    for part, first, sig, pins in work:
+        for i, l in part:
+            for k, t in enumerate(l["sectors"]):
+                if t is None or line[k] is None or not l["start"] < t < l["end"]:
+                    continue
+                pins.append(pin(sig, t, (i - first + line[k]) * length))
+        s = fuse(ref, length, sig, pins, usual)
+        for i, l in part:
+            t = l["tel"]
+            p = np.maximum.accumulate(np.interp(t["time"], sig["t"], s) / length - (i - first))
+            l["p"] = np.minimum(p, 1 if l["done"] else 0.999)
+            mended = np.interp(t["time"], sig["t"], sig["v2"])
+            t["speed"] = np.where(np.abs(mended - t["speed"]) > 8, mended, t["speed"])
+            l["blind"] = np.interp(t["time"], sig["t"], sig["stuck"].astype(float)) > 0.5
+            l["bad"] = np.interp(t["time"], sig["t"], runs(sig["bad"], int(1.5 / STEP)).astype(float))
     return line
 
 
@@ -282,6 +530,7 @@ def build(src, out_dir, rid, lender=None):
     cars = [read_car(load, d) for d in driver_records(load, info["session_info"]["StartDate"][:4])]
     racing = [c for c in cars if c["laps"]]
     fix_clocks(racing)
+    fix_splits(racing)
     everything = [l for c in racing for l in c["laps"]]
     if lender:
         lent = json.load(open(os.path.join(out_dir, lender + ".json"), encoding="utf-8"))
@@ -298,13 +547,29 @@ def build(src, out_dir, rid, lender=None):
     for c in racing:
         for l in c["laps"]:
             repair_speed(length, l)
-            l["p"] = lap_progress(ref, length, l)
-    tie_to_sectors(racing)
+    ground = info["session_info"]["Meeting"]["Circuit"]["ShortName"]
+    lent_speed = lent_speeds(out_dir, lender) if lender and speeds_are_useless(length, racing) else None
+    place_cars(ref, length, racing, FRONT_ROW.get(ground), lent_speed)
+    if lent_speed is None:
+        usual_pedals(everything)
+    else:
+        print("speeds, gears and pedals borrowed from", lender)
+        for l in everything:
+            at = (l["p"] % 1 * 200).astype(int) % 200
+            pits = (l["tel"]["time"] < (l["pout"] or -1)) | (l["tel"]["time"] > (l["pin"] or np.inf))
+            for k, col in enumerate(("throttle", "gear", "brake"), 1):
+                l["tel"][col] = np.where(pits, l["tel"][col], lent_speed[at, k])
     for l in everything:
-        if not l["gps"]:  # no positions for this lap: place the car on the line by its progress
-            at = l["p"] % 1 * N
-            for k, col in enumerate(("x", "y")):
-                l["tel"][col] = np.interp(at, np.arange(N + 1), np.r_[ref[:, k], ref[0, k]])
+        # Where the positions are missing or wrong, put the car on the line by its progress.
+        t = l["tel"]
+        pits = np.zeros(len(t["time"]), bool)
+        if l["gps"]:  # the pit lane is off the line, so there even a poor position is better
+            pits |= t["time"] < (l["pout"] or -1) + 1
+            pits |= t["time"] > (l["pin"] or np.inf) - 1
+        w = np.where(pits, 0.0, l["bad"]) if l["gps"] else 1.0
+        at = l["p"] % 1 * N
+        for k, col in enumerate(("x", "y")):
+            t[col] = t[col] + (np.interp(at, np.arange(N + 1), np.r_[ref[:, k], ref[0, k]]) - t[col]) * w
 
     def clock(t):
         """Session time to replay time, with the stoppages taken out."""
@@ -475,6 +740,8 @@ def build(src, out_dir, rid, lender=None):
         corners=[[int(n), round(x), round(y)] for n, x, y in zip(corners["CornerNumber"], corners["X"], corners["Y"])],
         estimated=round(1 - float(np.mean([l["gps"] for l in everything])), 2), rain=rain, neutral=neutral, events=ev, drivers=drivers,
         dns=[dict(code=c["info"]["driver"], name=f'{c["info"]["fn"]} {c["info"]["ln"]}') for c in cars if not c["laps"]])
+    if lent_speed is not None:
+        meta["borrowed"] = int(lent["date"][:4])
     os.makedirs(out_dir, exist_ok=True)
     out = os.path.join(out_dir, rid)
     with open(out + ".json", "w", encoding="utf-8") as f:
