@@ -197,10 +197,10 @@ export class World {
     return mesh
   }
 
-  /** The height of the land, or of the lower road where one passes over another. */
+  /** The height of the land, or of the lower road where one passes over another. Sunk below the floor of the pits. */
   private level = (x: number, z: number, y: number) => {
     const low = this.course.lowestNear(x, z, 22)
-    return low < y - 3.5 ? low : y
+    return (low < y - 3.5 ? low : y) - (this.pits?.(x, z, 7) ? 1.2 : 0)
   }
 
   /** Reads an outline, nudges it clear of the road, and drops it if the road still runs through. */

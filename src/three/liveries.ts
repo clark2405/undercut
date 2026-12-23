@@ -16,6 +16,12 @@ export type Paint = string | { a: string; b: string; pattern: Pattern; finish?: 
 /** One paint for both sides, or one for the car's left and one for its right. */
 export type Sided = Paint | { left: Paint; right: Paint }
 
+/**
+ * A smooth cover, real spokes with the cover behind them, a cover with a thin ring of coloured
+ * arcs, or a cover with this many spokes drawn on it.
+ */
+export type WheelStyle = 'disc' | 'spokes' | 'arcs' | number
+
 export interface Livery {
   /** Everything not listed below. */
   base: Paint
@@ -42,7 +48,9 @@ export interface Livery {
   rearWing?: Paint
   rearWingEnds?: Paint
   floorEdge?: Paint
+  /** The wheel covers, or the spokes where they can be seen. Dark when left out. */
   rim?: Paint
+  wheel?: WheelStyle
   /** Colour of the number on the nose. */
   number?: string
   finish?: Finish
@@ -74,7 +82,7 @@ const RED_BULL: Livery = {
 const MCLAREN: Livery = {
   base: '#ff8000', nose: '#ff8000', chassis: '#ff8000', cover: '#ff8000', coverLow: CARBON, sidepod: CARBON,
   sidepodRear: '#ff8000', halo: CARBON, airbox: CARBON, fin: '#ff8000', frontWing: CARBON, frontWingEnds: '#ff8000',
-  rearWing: '#ff8000', rearWingEnds: CARBON, rim: '#ff8000', number: '#17181b',
+  rearWing: '#ff8000', rearWingEnds: CARBON, wheel: 'arcs', number: '#17181b',
 }
 const ALPINE: Livery = {
   base: '#0a4bb5', noseTip: '#ff7fc0', nose: '#ff7fc0', chassis: '#0a4bb5', cover: '#0a4bb5', coverLow: CARBON,
@@ -110,7 +118,7 @@ export const TEAMS: Record<number, Record<string, Livery>> = {
     // Red, with yellow and white stripes across nose and engine cover.
     Ferrari: {
       base: '#d6001c', noseStripe: '#fff200', coverLow: '#d6001c', fin: '#ffffff', halo: '#d6001c', airbox: '#d6001c',
-      frontWing: CARBON, frontWingEnds: '#d6001c', rearWing: '#d6001c', rearWingEnds: CARBON, rim: '#d6001c', number: '#ffffff', finish: 'matt',
+      frontWing: CARBON, frontWingEnds: '#d6001c', rearWing: '#d6001c', rearWingEnds: CARBON, number: '#ffffff', finish: 'matt',
     },
     // Mostly bare carbon in 2024.
     'Haas F1 Team': { ...HAAS, base: CARBON, nose: CARBON, sidepod: CARBON, sidepodRear: '#f2f3f4', fin: '#d8102a', number: '#ffffff' },
@@ -124,7 +132,7 @@ export const TEAMS: Record<number, Record<string, Livery>> = {
     Mercedes: {
       base: CARBON, noseTip: '#c9ced1', nose: '#c9ced1', chassis: fade('#c9ced1', '#4a4e52'), sidepod: CARBON, sidepodRear: CARBON,
       cover: CARBON, airbox: '#a01522', halo: CARBON, frontWing: CARBON, frontWingEnds: '#00d2be', rearWing: CARBON, rearWingEnds: '#c9ced1',
-      floorEdge: '#00d2be', rim: '#00d2be', number: '#17181b',
+      floorEdge: '#00d2be', number: '#17181b',
     },
     // Blue with white and red, after the 2017 to 2019 Toro Rosso.
     RB: {
@@ -156,7 +164,7 @@ export const TEAMS: Record<number, Record<string, Livery>> = {
     // The silver now reaches back over the flanks and engine cover.
     Mercedes: {
       base: CARBON, noseTip: '#d5dadd', nose: '#d5dadd', chassis: '#d5dadd', sidepod: fade('#b9bfc3', CARBON), sidepodRear: CARBON, cover: fade('#8d9397', CARBON),
-      airbox: '#a01522', halo: CARBON, frontWing: CARBON, frontWingEnds: '#00d2be', rearWing: CARBON, rearWingEnds: '#b9bfc3', floorEdge: '#00d2be', rim: '#00d2be', number: '#17181b',
+      airbox: '#a01522', halo: CARBON, frontWing: CARBON, frontWingEnds: '#00d2be', rearWing: CARBON, rearWingEnds: '#b9bfc3', floorEdge: '#00d2be', number: '#17181b',
     },
     'Racing Bulls': RACING_BULLS_WHITE,
     'Red Bull Racing': RED_BULL,
@@ -166,13 +174,15 @@ export const TEAMS: Record<number, Record<string, Livery>> = {
       airbox: '#1868db', fin: '#ffffff', halo: CARBON, frontWing: '#0b2358', frontWingEnds: '#5cc3ff', rearWing: '#1868db', rearWingEnds: '#0b2358', number: '#ffffff',
     },
   },
+  // Teams were free to choose their wheels from 2026 on. The number of drawn-on spokes, and who shows
+  // the real ones, is from https://www.auto-motor-und-sport.de/formel-1/felgen-design-speichen-f1-raeder/
   2026: {
     Alpine: ALPINE,
-    'Aston Martin': { ...ASTON, sidepodRear: CARBON, coverLow: CARBON, rearWingEnds: CARBON },
+    'Aston Martin': { ...ASTON, sidepodRear: CARBON, coverLow: CARBON, rearWingEnds: CARBON, wheel: 6 },
     // Titanium in front, carbon and red behind.
     Audi: {
       base: '#a9adb0', noseTip: '#a9adb0', nose: '#a9adb0', chassis: '#a9adb0', sidepod: '#a9adb0', sidepodRear: CARBON, cover: CARBON, coverLow: '#f50537',
-      airbox: CARBON, halo: CARBON, fin: '#f50537', frontWing: CARBON, frontWingEnds: '#f50537', rearWing: '#f50537', rearWingEnds: CARBON, number: '#17181b', finish: 'gloss',
+      airbox: CARBON, halo: CARBON, fin: '#f50537', frontWing: CARBON, frontWingEnds: '#f50537', rearWing: '#f50537', rearWingEnds: CARBON, wheel: 10, number: '#17181b', finish: 'gloss',
     },
     // The symmetrical car used from Austria on. The two-sided debut car is a special below.
     Cadillac: {
@@ -184,17 +194,17 @@ export const TEAMS: Record<number, Record<string, Livery>> = {
       base: '#dc0018', noseStripe: '#dc0018', cover: '#ffffff', coverLow: '#dc0018', fin: '#ffffff', halo: '#ffffff', airbox: '#ffffff', frontWing: CARBON,
       frontWingEnds: '#dc0018', rearWing: '#dc0018', rearWingEnds: CARBON, number: '#ffffff', finish: 'gloss',
     },
-    'Haas F1 Team': { ...HAAS, chassis: '#f2f3f4', cover: '#f2f3f4', sidepodRear: '#d8102a', coverLow: CARBON, airbox: CARBON },
-    McLaren: MCLAREN,
+    'Haas F1 Team': { ...HAAS, chassis: '#f2f3f4', cover: '#f2f3f4', sidepodRear: '#d8102a', coverLow: CARBON, airbox: CARBON, wheel: 'spokes' },
+    McLaren: { ...MCLAREN, wheel: 'spokes' },
     Mercedes: {
       base: CARBON, noseTip: '#cdd2d5', nose: '#cdd2d5', chassis: '#cdd2d5', sidepod: '#cdd2d5', sidepodRear: lines(CARBON, '#00d2be'), cover: lines(CARBON, '#3a3e42'), airbox: CARBON,
-      halo: CARBON, frontWing: CARBON, frontWingEnds: '#00d2be', rearWing: CARBON, rearWingEnds: '#cdd2d5', floorEdge: '#00d2be', rim: '#00d2be', number: '#17181b',
+      halo: CARBON, frontWing: CARBON, frontWingEnds: '#00d2be', rearWing: CARBON, rearWingEnds: '#cdd2d5', floorEdge: '#00d2be', wheel: 'spokes', number: '#17181b',
     },
     'Racing Bulls': RACING_BULLS_WHITE,
     // Gloss again, and a much brighter blue with white.
     'Red Bull Racing': {
       base: '#1c3f9e', noseTip: '#ffc20e', noseStripe: '#e3122f', cover: '#1c3f9e', coverLow: '#ffffff', sidepodRear: '#e3122f', airbox: '#ffc20e', halo: '#1c3f9e',
-      frontWing: '#1c3f9e', frontWingEnds: '#e3122f', rearWing: '#e3122f', rearWingEnds: '#1c3f9e', number: '#ffffff', finish: 'gloss',
+      frontWing: '#1c3f9e', frontWingEnds: '#e3122f', rearWing: '#e3122f', rearWingEnds: '#1c3f9e', wheel: 9, number: '#ffffff', finish: 'gloss',
     },
     // Blue, with white on the engine cover and wings.
     Williams: {
@@ -234,7 +244,7 @@ export const SPECIALS: Special[] = [
   {
     races: ['2024-monaco'], team: 'McLaren', note: 'Ayrton Senna tribute in yellow, green and blue',
     source: 'https://www.dive-bomb.com/article/the-most-memorable-liveries-of-the-2024-f1-season',
-    livery: { ...all('#ffd500'), noseStripe: '#0a3fa8', coverLow: '#009a4e', sidepodRear: '#009a4e', fin: '#0a3fa8', airbox: '#0a3fa8', frontWing: CARBON, frontWingEnds: '#009a4e', rearWingEnds: '#0a3fa8', halo: CARBON, rim: '#ffd500' },
+    livery: { ...all('#ffd500'), noseStripe: '#0a3fa8', coverLow: '#009a4e', sidepodRear: '#009a4e', fin: '#0a3fa8', airbox: '#0a3fa8', frontWing: CARBON, frontWingEnds: '#009a4e', rearWingEnds: '#0a3fa8', halo: CARBON },
   },
   {
     races: ['2024-british'], team: 'Red Bull Racing', note: 'Fan design in Stallion Red with a camouflage pattern',
@@ -316,7 +326,7 @@ export const SPECIALS: Special[] = [
   {
     races: ['2025-miami'], team: 'Racing Bulls', note: 'Bright pink',
     source: 'https://www.racefans.net/2025/05/01/racing-bulls-turns-pink-with-one-off-livery-for-miami-grand-prix/',
-    livery: { ...all('#f0218a'), noseStripe: '#ffffff', coverLow: '#ff5fb0', sidepodRear: '#ff5fb0', number: '#ffffff' },
+    livery: { ...all('#f0218a'), noseStripe: '#ffffff', coverLow: '#ff5fb0', sidepodRear: '#ff5fb0', rim: '#b9bec2', number: '#ffffff' },
   },
   {
     races: ['2025-miami'], team: 'Ferrari', note: 'Blue and white over the red',
@@ -361,7 +371,7 @@ export const SPECIALS: Special[] = [
   {
     races: ['2025-italian'], team: 'Ferrari', note: "Niki Lauda's 1975 312T: brighter red, white engine cover",
     source: 'https://www.ferrari.com/en-BE/formula1/articles/scuderia-ferrari-hp-celebrates-50th-anniversary-of-niki-lauda-first-world-title-at-monza',
-    livery: { base: '#e10a17', cover: '#ffffff', coverLow: '#ffffff', fin: '#ffffff', airbox: '#ffffff', noseStripe: '#e10a17', rearWing: '#c9ced1', rim: '#c9ced1', finish: 'gloss' },
+    livery: { base: '#e10a17', cover: '#ffffff', coverLow: '#ffffff', fin: '#ffffff', airbox: '#ffffff', noseStripe: '#e10a17', rearWing: '#c9ced1', wheel: 10, finish: 'gloss' },
   },
   {
     races: ['2025-united-states'], team: 'McLaren', note: 'Iridescent white stripe',
@@ -466,7 +476,7 @@ export const SPECIALS: Special[] = [
   {
     races: ['2026-british'], team: 'McLaren', note: 'White and green after the first McLaren, the 1966 M2B',
     source: 'https://speedcafe.com/f1-news-2026-british-grand-prix-silverstone-mclaren-williams-special-liveries-celebration-gallery-pictures/',
-    livery: { ...all('#f5f4ee'), noseStripe: '#0b6b3a', frontWing: CARBON, halo: CARBON, coverLow: '#0b6b3a', rearWingEnds: '#0b6b3a', rim: '#c9ced1', number: '#17181b' },
+    livery: { ...all('#f5f4ee'), noseStripe: '#0b6b3a', frontWing: CARBON, halo: CARBON, coverLow: '#0b6b3a', rearWingEnds: '#0b6b3a', number: '#17181b' },
   },
   {
     races: ['2026-british'], team: 'Williams', note: 'Union Jack on nose and sidepods',

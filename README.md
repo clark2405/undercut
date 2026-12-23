@@ -1,16 +1,18 @@
 # Undercut
 
-Replay a real Formula 1 race in the browser. Every car moves on the track map from its own telemetry, with live gaps, pit stops, tyres and weather.
+Replay a real Formula 1 race in the browser. Every car moves from its own telemetry, on a map or in 3D, with live gaps, pit stops, tyres and weather.
 
 It covers all 71 Grands Prix from 2024 to 2026.
 
 **[Open the live site](https://clark2405.github.io/undercut/)**
 
-![Undercut showing lap 19 at Silverstone, with Hamilton taking the lead in the rain](docs/screenshot.png)
+![Following Piastri round Spa in the 3D chase view, with the running order, map and telemetry at the sides](docs/chase.jpg)
 
 ## What it does
 
 - Plays any race at 1× to 60× speed, with a scrubber that shows who led, when it rained and when the safety car was out
+- Shows the race in 3D from TV, chase, onboard and helicopter cameras
+- Plays every pit stop with the crew changing the tyres, and jumps straight to any of them
 - Jumps to key moments: lead changes, rain, safety cars, red flags, retirements and the finish
 - Shows the running order with the gap to the leader or to the car ahead
 - Follows one driver with speed, gear, throttle, brake, lap times and tyre stints
@@ -18,7 +20,11 @@ It covers all 71 Grands Prix from 2024 to 2026.
 - Draws the real surroundings of each circuit, with the track coloured by height. Sectors and corner names can be switched on
 - Gives every race its own link, such as `#2024-british`
 
-![Comparing the best laps of Hamilton and Verstappen, with speed and time gap round the lap](docs/comparison.png)
+![A Mercedes pit stop at the 2026 Chinese Grand Prix](docs/pit-stop.jpg)
+
+![The map of Silverstone, with the track coloured by height](docs/screenshot.jpg)
+
+![Comparing the best laps of Hamilton and Verstappen, with speed and time gap round the lap](docs/comparison.jpg)
 
 ## Run it
 
@@ -34,7 +40,7 @@ Keyboard: space plays and pauses, left and right arrows skip 10 seconds. V chang
 ## How it works
 
 ```
-raw telemetry ──► scripts/build_race.py ──► public/data/<race> ──► Replay engine ──► React + canvas
+raw telemetry ──► scripts/build_race.py ──► public/data/<race> ──► Replay engine ──► React + canvas + three.js
 about 145 MB                                 about 0.9 MB
  per race                                       per race
 ```
@@ -50,6 +56,10 @@ about 145 MB                                 about 0.9 MB
 **Red flags.** The replay skips the part of a stoppage when no car is moving.
 
 **Circuit maps.** The centre line and height come from the cars' own GPS, and the road width from surveyed data where it exists. Buildings, grandstands, water, woods and gravel come from OpenStreetMap through Overture Maps. `scripts/fetch_scenery.py`, `build_circuits.py` and `label_circuits.py` make the files in `public/data/circuits`.
+
+**3D view.** The road, land and buildings are built from the same circuit files with three.js, and every texture is drawn by code when a race opens. The 3D code loads only when a 3D view is picked. Cars follow the rules of their season, with each team's colours and the special liveries of single races.
+
+**Pit stops.** The time a car stands still comes from its telemetry, to about half a second. The crew's movements are fitted to that time.
 
 **Rendering.** The map redraws on a canvas every frame, straight from the clock. React components update about six times a second.
 
@@ -67,6 +77,10 @@ Known limits:
 - GPS for the 2026 Monaco and Hungarian races is too broken to use. They borrow the 2025 track, and cars are placed from speed and sector times. The app says so on those races
 - Lap comparisons use two samples a second, so tiny differences inside a corner are not reliable
 - Corner names were checked against published guides, not the official circuit maps. Corners without an established name show only a number
+- Cars in the 3D view follow the middle of the road, not their exact line
+- Road widths are typical values at circuits without a survey, and some grandstands are missing
+- Liveries follow published descriptions and are not exact copies. The sponsors on the cars are made up
+- Cars can jump a few metres in the pit lane at some tracks, most at the 2026 Chinese and the Mexico City races
 - Rain comes from a weather station that reports about once a minute
 
 ## Add a race
@@ -90,4 +104,4 @@ Made with the help of [Claude](https://claude.com/claude-code).
 
 Telemetry from [TracingInsights](https://github.com/TracingInsights), MIT licensed (see `public/data/LICENSE`). Circuit surroundings © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License, through [Overture Maps](https://overturemaps.org). Track surveys from [TUMFTM](https://github.com/TUMFTM/racetrack-database) and outlines from [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits). Details are in `public/data/circuits/LICENSE.md`.
 
-Unofficial fan project, not connected with Formula 1 or any team.
+Unofficial fan project, not connected with Formula 1 or any team. The sponsor names on the cars are invented, and any likeness to a real brand is unintended.

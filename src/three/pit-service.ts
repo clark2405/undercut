@@ -194,7 +194,7 @@ export class Crews {
       const roll = smooth(moving) * total / this.size.tyreRadius
       const turn = mix(yaw, side > 0 ? 0 : Math.PI, settled)
       const goal = this.loose(role, s, t, f)
-      this.wheels.add(this.frame, [mix(x + sx * 0.52, goal[0], settled), this.size.tyreRadius, mix(z + sz * 0.52, goal[2], settled)], turn, wheel, role.job === 'on' ? s.stop.to.tyre : s.stop.from.tyre, roll)
+      this.wheels.add(this.frame, [mix(x + sx * 0.52, goal[0], settled), this.size.tyreRadius, mix(z + sz * 0.52, goal[2], settled)], turn, wheel, role.job === 'on' ? s.stop.to.tyre : s.stop.from.tyre, roll, s.car)
     }
     const nearest = yaw + Math.atan2(Math.sin(at.yaw - yaw), Math.cos(at.yaw - yaw)) * smooth(settled)
     return { x, z, yaw: nearest, stance: blend(stride, at.stance, smooth(settled)) }
@@ -275,7 +275,7 @@ export class Crews {
       const holding = job === 'on' ? f < 0.42 + late : f >= 0.26 + late
       const slid = carDuring(s, t).wheels[wheel]
       const hand: Vec3 = holding ? w : [size.hubs[wheel].x + side * slid * PULLED, w[1], size.hubs[wheel].z]
-      if (holding && there) this.wheels.add(this.frame, w, side > 0 ? 0 : Math.PI, wheel, job === 'on' ? s.stop.to.tyre : s.stop.from.tyre, 0)
+      if (holding && there) this.wheels.add(this.frame, w, side > 0 ? 0 : Math.PI, wheel, job === 'on' ? s.stop.to.tyre : s.stop.from.tyre, 0, s.car)
       // Off the ground before the car arrives, then a step back once the wheel is on.
       const free = job === 'on' ? between(f, 0.56 + late, 0.7 + late) : 0
       const x = mix(Math.abs(w[0]) + 0.1, 2.35, free) * side
@@ -376,5 +376,5 @@ export class Crews {
 
 /** Wheels that are off a car. They share the cars' own wheel and its shader. */
 export interface LooseWheels {
-  add(frame: THREE.Matrix4, at: Vec3, yaw: number, wheel: number, tyre: string, roll: number): void
+  add(frame: THREE.Matrix4, at: Vec3, yaw: number, wheel: number, tyre: string, roll: number, car: number): void
 }

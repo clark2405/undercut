@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { loadFromDisk } from '../engine/testing'
 import type { RaceMeta } from '../engine/types'
 import { buildCar, buildWheel, type CarState, CarFleet, carDimensions, createWheel, GENERATIONS, generationOf, type Level, paintsFor } from './cars'
+import { MARKS } from './car-decals'
 import { TEAMS } from './liveries'
 
 const box = (g: THREE.BufferGeometry) => {
@@ -29,6 +30,24 @@ describe('car models', () => {
       expect(max.z - min.z).toBeGreaterThan(5.1)
       expect(max.z - min.z).toBeLessThan(5.7)
       expect(min.y).toBeGreaterThan(-0.01)
+    }
+  })
+
+  it.each(generations)('%i cars keep the paint out of the cockpit opening', (generation) => {
+    const seat = GENERATIONS[generation].wheelbase / 2 - 1.62
+    for (const level of [0, 1] as const) {
+      const car = buildCar(generation, level)
+      const [at, bake, index] = [car.getAttribute('position'), car.getAttribute('bake'), car.index!.array]
+      let inside = 0
+      for (let i = 0; i < index.length; i += 3) {
+        const corners = [0, 1, 2].map((k) => index[i + k])
+        if (bake.getY(corners[0]) !== MARKS.nose) continue
+        const [x, y, z] = [at.getX, at.getY, at.getZ].map((get) => corners.reduce((sum, c) => sum + get.call(at, c), 0) / 3)
+        // The padding hides the outer 2.6 cm of the opening.
+        const s = (z - seat) / 0.374
+        if (y > 0.5 && Math.abs(s) < 1 && Math.abs(x) < 0.206 * (1 - 0.32 * Math.max(0, s) ** 2) * (1 - Math.abs(s) ** 2.6) ** (1 / 2.6)) inside++
+      }
+      expect(inside, `level ${level}`).toBe(0)
     }
   })
 
