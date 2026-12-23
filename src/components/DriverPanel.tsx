@@ -1,4 +1,6 @@
+import { useMemo } from 'react'
 import { type Clock, useTime } from '../clock'
+import { comparableLaps } from '../engine/compare'
 import type { Replay } from '../engine/replay'
 import type { Lap } from '../engine/types'
 import { lapTime, TYRE_NAME } from '../format'
@@ -13,10 +15,12 @@ function stints(laps: Lap[]) {
   return out
 }
 
-export function DriverPanel({ replay, clock, car, onClose }: {
+export function DriverPanel({ replay, clock, car, rival, onCompare, onClose }: {
   replay: Replay
   clock: Clock
   car: number
+  rival: number | null
+  onCompare: (car: number | null) => void
   onClose: () => void
 }) {
   const t = useTime(clock)
@@ -28,6 +32,10 @@ export function DriverPanel({ replay, clock, car, onClose }: {
   const last = done[done.length - 1]
   const timed = done.filter((l) => l.time !== null).map((l) => l.time!)
   const total = replay.meta.totalLaps
+  const comparable = useMemo(
+    () => new Set(replay.meta.drivers.flatMap((_, i) => (comparableLaps(replay, i).length ? [i] : []))),
+    [replay],
+  )
 
   return (
     <section className="driver" aria-label={`${d.name} telemetry`}>
@@ -61,6 +69,17 @@ export function DriverPanel({ replay, clock, car, onClose }: {
         <b style={{ left: `${Math.min(Math.max(replay.progress(car, t) / total, 0), 1) * 100}%` }} />
       </div>
       <p className="note">Laps on each set of tyres</p>
+      {comparable.has(car) && (
+        <label className="versus">
+          <span>Compare laps with</span>
+          <select id="rival" value={rival ?? ''} onChange={(e) => onCompare(e.target.value === '' ? null : Number(e.target.value))}>
+            <option value="">Pick a driver</option>
+            {replay.meta.drivers.map((o, i) => i !== car && comparable.has(i) && (
+              <option key={o.code} value={i}>{o.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
     </section>
   )
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Clock, useTime } from './clock'
 import { Controls } from './components/Controls'
 import { DriverPanel } from './components/DriverPanel'
+import { LapComparison } from './components/LapComparison'
 import { Leaderboard } from './components/Leaderboard'
 import { RacePicker } from './components/RacePicker'
 import { Timeline } from './components/Timeline'
@@ -89,6 +90,12 @@ function Moments({ replay, clock }: { replay: Replay; clock: Clock }) {
 function Viewer({ replay }: { replay: Replay }) {
   const clock = useMemo(() => new Clock(replay.duration), [replay])
   const [selected, setSelected] = useState<number | null>(null)
+  const [rival, setRival] = useState<number | null>(null)
+  const comparing = selected !== null && rival !== null
+  const select = (car: number | null) => {
+    setSelected(car)
+    setRival(null)
+  }
 
   useEffect(() => {
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) clock.play()
@@ -97,7 +104,7 @@ function Viewer({ replay }: { replay: Replay }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLElement && e.target.closest('input, button, a')) return
+      if (e.target instanceof HTMLElement && e.target.closest('input, select, button, a')) return
       if (e.key === ' ') clock.toggle()
       else if (e.key === 'ArrowRight') clock.seek(clock.time + 10)
       else if (e.key === 'ArrowLeft') clock.seek(clock.time - 10)
@@ -110,11 +117,14 @@ function Viewer({ replay }: { replay: Replay }) {
 
   return (
     <div className="app">
-      <main>
+      <main className={comparing ? 'comparing' : ''}>
         <div className="stage">
-          <TrackMap replay={replay} clock={clock} selected={selected} onSelect={setSelected} />
+          <TrackMap replay={replay} clock={clock} selected={selected} onSelect={select} />
           <Headline replay={replay} clock={clock} />
         </div>
+        {comparing && (
+          <LapComparison key={`${selected}-${rival}`} replay={replay} car={selected} rival={rival} onClose={() => setRival(null)} />
+        )}
         <div className="deck">
           <Timeline replay={replay} clock={clock} />
           <Controls clock={clock} />
@@ -123,9 +133,10 @@ function Viewer({ replay }: { replay: Replay }) {
       </main>
       <aside>
         {selected !== null && (
-          <DriverPanel replay={replay} clock={clock} car={selected} onClose={() => setSelected(null)} />
+          <DriverPanel replay={replay} clock={clock} car={selected} rival={rival} onCompare={setRival}
+            onClose={() => select(null)} />
         )}
-        <Leaderboard replay={replay} clock={clock} selected={selected} onSelect={setSelected} />
+        <Leaderboard replay={replay} clock={clock} selected={selected} onSelect={select} />
         <footer>
           <p>
             {replay.meta.race}, {replay.meta.circuit}, {replay.meta.date}. This is the order on the road. Penalties and
