@@ -25,6 +25,8 @@ interface Item {
   snap?: number
   /** Faces this part of the lap instead of the nearest one, in percent. */
   look?: number
+  /** The paddock stands inside it, so it may take the same ground. */
+  around?: boolean
   /** Turned from facing the track, in degrees. */
   turn?: number
 }
@@ -95,13 +97,13 @@ const SIGHTS: Record<string, Sights> = {
   lusail: { items: [by('discs', 9, R, 40, 55, 40, 25, ['#e8dfcc', '#54646e', '#f1efe8'])] },
   madring: { items: [by('halls', 85, R, 9, 400, 130, 18)], over: [22.5] },
   melbourne: {
-    items: [on('spire', 'eureka', { paint: ['#5d7f95', '#d8a93a', '0'] }), on('spire', 'spire', { paint: ['#a9b7bd', '#d9dddd', '0.18'] }), on('shrine', 'shrine'), place('bowl', [-449, -938], 230, 264, 14, ['#8fa3b5', '#d8d8d3']), by('halls', 18, L, 45, 200, 100, 16)],
+    items: [on('spire', 'eureka', { paint: ['#5d7f95', '#d8a93a', '0'] }), on('spire', 'spire', { paint: ['#a9b7bd', '#d9dddd', '0.18'] }), on('shrine', 'shrine'), place('bowl', [-449, -938], 185, 120, 14, ['#8fa3b5', '#d8d8d3']), by('halls', 18, L, 45, 200, 100, 16)],
     over: [3],
   },
   'mexico-city': { items: [on('facets', 'copper'), by('bowl', 24.5, R, 20, 190, 180, 40, ['#b9bec2', '#e9e9e4', '#f2f2ef'], 60)], over: [11.4, 20.6, 36, 43.2] },
   miami: {
     items: [
-      on('bowl', 'stadium', { h: 66, paint: ['#2aa3a8', '#eceeed', '#f6f7f6', '#3f8a3f', '#f1f2f1'] }), free('seaside', 30, L, 30, 110, 60, 8),
+      on('bowl', 'stadium', { h: 66, around: true, paint: ['#2aa3a8', '#eceeed', '#f6f7f6', '#3f8a3f', '#f1f2f1'] }), free('seaside', 30, L, 30, 110, 60, 8),
       free('gondola', 32, L, 24, 120, 4, 13), by('bowl', 38.5, R, 30, 80, 75, 18, ['#3a6fb0', '#e8e8e4', '', '#2f6fb0']), free('tennis', 36, L, 14, 120, 30, 1), free('pool', 60, R, 45, 40, 18, 1),
     ],
     over: [26.4, 31.9],
@@ -204,12 +206,12 @@ export function placeLandmarks(slug: string, course: Course, far: Surroundings |
     const corners = () => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => new THREE.Vector2(x + (fz * s * w) / 2 + (fx * t * d) / 2, z - (fx * s * w) / 2 + (fz * t * d) / 2))
     // Things measured by eye step back until they are clear of the road and the pits.
     const clear = () => Array.from({ length: 49 }, (_, i) => {
-      const [s, t] = [(i % 7) / 6 - 0.5, Math.floor(i / 7) / 6 - 0.5]
-      return { s, t, p: new THREE.Vector2(x + fz * s * w + fx * t * d, z - fx * s * w + fz * t * d) }
-    }).filter(({ s, t }) => item.shape !== 'bowl' || Math.hypot(s, t) < 0.51).map(({ p }) => p).every((q) => {
+      const [s, t] = [((i % 7) / 6 - 0.5) * w, (Math.floor(i / 7) / 6 - 0.5) * d]
+      return new THREE.Vector2(x + fz * s + fx * t, z - fx * s + fz * t)
+    }).every((q) => {
       const s = course.survey(q.x, q.y)
       const e = course.edges(s.progress)
-      return s.away > Math.max(e.left, e.right) + 2.5 && !blocked(q.x, q.y)
+      return s.away > Math.max(e.left, e.right) + 2.5 && (item.around || !blocked(q.x, q.y))
     })
     if (shape) {
       for (let k = 0; k < 50 && !clear(); k++) {

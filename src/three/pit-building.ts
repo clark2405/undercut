@@ -63,6 +63,25 @@ export function postAt(layout: PitLayout, u: number, out: number): number {
 /** Where the post with the exit lights stands. */
 export const exitPost = (layout: PitLayout) => postAt(layout, layout.exit, layout.exit > layout.to + 9 ? 4.4 : layout.front - 0.4)
 
+/** The part between two lines across the lane that is not on the race track itself. */
+export function offRoad(layout: PitLayout, u: number, near: number, far: number): [number, number] {
+  const { course } = layout
+  const n = 24
+  const free = Array.from({ length: n + 1 }, (_, i) => {
+    const p = layout.at(u, near + ((far - near) * i) / n)
+    const s = course.survey(p.x, p.z)
+    const c = course.at(s.progress)
+    const { left, right } = course.edges(s.progress)
+    return s.away > ((p.x - c.x) * -c.dz + (p.z - c.z) * c.dx < 0 ? left : right)
+  })
+  let [from, to] = [0, -1]
+  for (let i = 0, start = 0; i <= n; i++) {
+    if (!free[i]) start = i + 1
+    else if (i - start > to - from) [from, to] = [start, i]
+  }
+  return to < from ? [near, near] : [near + ((far - near) * from) / n, near + ((far - near) * to) / n]
+}
+
 export function frameAt(layout: PitLayout, u: number, out: number, up = 0): THREE.Matrix4 {
   const p = layout.at(u, out)
   // Turned round when the garages are on the left, so that nothing comes out mirrored.
@@ -162,9 +181,9 @@ export class PitBuilding {
           const q = layout.at(u0 + (u1 - u0) * x, out)
           return [q.x, q.y - x * 0.02, q.z]
         }
-        const four: [Vec3, Vec3, Vec3, Vec3] = [
-          p(f, line(f, wall - 0.3, -3.6)), p(g, line(g, wall - 0.3, -3.6)), p(g, line(g, front, 3.6)), p(f, line(f, front, 3.6)),
-        ]
+        const [[f0, f1], [g0, g1]] = [f, g].map((x) => offRoad(layout, u0 + (u1 - u0) * x, line(x, wall - 0.3, -3.6), line(x, front, 3.6)))
+        if (f1 - f0 + g1 - g0 < 0.2) continue
+        const four: [Vec3, Vec3, Vec3, Vec3] = [p(f, f0), p(g, g0), p(g, g1), p(f, f1)]
         const up = (u1 > u0) === (layout.side < 0)
         kit.patch(up ? four : (four.reverse() as typeof four), TAR)
       }
@@ -179,7 +198,11 @@ export class PitBuilding {
     line(a, b, wall + 1.7, 0.12, LINE)
     line(a, b, front - 0.7, 0.1, LINE)
     // Where the speed limit starts and ends.
-    for (const u of [entry, exit]) {
+    for (const gate of [entry, exit]) {
+      // On this side of the road, where the lane still has its full width.
+      let u = gate
+      const clear = () => { const [n, f] = offRoad(layout, u, -3.2, 3.2); return f - n > 6.3 }
+      for (let k = 0; k < 40 && !(u > a && u < b) && !clear(); k++) u += u < a ? 2 : -2
       const inRow = u > a && u < b
       const [n, f] = inRow ? [wall + 1.7, front - 0.7] : [-3.2, 3.2]
       slab(paint, layout, u - 0.25, u + 0.25, n, f, up, LINE)

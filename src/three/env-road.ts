@@ -97,11 +97,12 @@ export function joined(course: Course, lane: THREE.Vector2[]): THREE.Vector2[] {
   if (lane.length < 2) return lane
   const end = (from: THREE.Vector2, before: THREE.Vector2) => {
     const s = course.survey(from.x, from.y)
+    if (s.away < 9) return []
     const c = course.at(s.progress)
     const side = (from.x - c.x) * -c.dz + (from.y - c.z) * c.dx
     const way = (from.x - before.x) * c.dx + (from.y - before.y) * c.dz > 0 ? 1 : -1
     const e = course.edges(s.progress)
-    const target = Math.sign(side) * ((side < 0 ? e.left : e.right) - 2)
+    const target = Math.sign(side) * ((side < 0 ? e.left : e.right) - 3.7)
     const long = Math.min(140, Math.max(30, Math.abs(side - target) * 7))
     return Array.from({ length: 12 }, (_, i) => {
       const f = (i + 1) / 12
@@ -195,6 +196,18 @@ export class Strip {
     return [0, s, (1 + s) / 2, 1]
   }
 
+  /** Height of the ground at a place, on the strip or beyond it. */
+  top(x: number, z: number): number {
+    const s = this.course.survey(x, z)
+    const n = this.all.length
+    const i = Math.floor((((s.progress % 1) + 1) % 1) * n)
+    const { pose } = this.all[i]
+    const off = (x - pose.x) * -pose.dz + (z - pose.z) * pose.dx
+    const side = off < 0 ? -1 : 1
+    const d = Math.abs(off) - Math.abs(this.edge(i, side))
+    return d < 0 || d > this.room(i, side) ? s.y : Math.max(s.y, this.ground(i, side, d)[1])
+  }
+
   /** `d` is metres beyond the edge of the road. */
   ground(i: number, side: -1 | 1, d: number): Point {
     const s = this.all[i]
@@ -272,7 +285,7 @@ export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]
     }
   }
   startLine(course, road)
-  pitRoad(course, gpsLane, road)
+  pitRoad(course, strip, gpsLane, road)
 
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(verge.position, 3))
@@ -312,14 +325,15 @@ function startLine(course: Course, road: Surface) {
   })
 }
 
-function pitRoad(course: Course, lane: THREE.Vector2[], road: Surface) {
+function pitRoad(course: Course, strip: Strip, lane: THREE.Vector2[], road: Surface) {
   const tar = new THREE.Color('#585b5f')
   const line = new THREE.Color('#dfe2e0')
   const rows = lane.map((p, i) => {
     const [a, b] = [lane[Math.max(i - 1, 0)], lane[Math.min(i + 1, lane.length - 1)]]
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
     const [dx, dz] = [(b.x - a.x) / len, (b.y - a.y) / len]
-    const y = course.survey(p.x, p.y).y + 0.07
+    // Above the grass all the way across, which slopes there and may belong to two roads.
+    const y = Math.max(...[-3.6, 0, 3.6].map((off) => strip.top(p.x - dz * off, p.y + dx * off))) + 0.07
     return (off: number, up = 0): Point => [p.x - dz * off, y + up, p.y + dx * off]
   })
   // The ends run into the road itself, where the lane has no lines of its own.
@@ -330,13 +344,20 @@ function pitRoad(course: Course, lane: THREE.Vector2[], road: Surface) {
     const c = course.at(s.progress)
     const e = course.edges(s.progress)
     const side = (p.x - c.x) * -c.dz + (p.y - c.z) * c.dx
-    const short = (side < 0 ? e.left : e.right) - 0.05 - Math.abs(side)
+    const beside = strip.all[Math.floor((((s.progress % 1) + 1) % 1) * strip.all.length)]
+    const kerb = 1.45 * (side < 0 ? beside.kerbLeft : beside.kerbRight)
+    const short = (side < 0 ? e.left : e.right) + kerb - 0.05 - Math.abs(side)
     if (short <= -3.6) return [-3.6, 3.6]
     const edge = Math.min(3.6, short)
     const [q, r] = [rows[i](0), rows[i](1)]
     const outward = ((r[0] - q[0]) * -c.dz + (r[2] - q[2]) * c.dx) * (side < 0 ? -1 : 1) > 0
     return outward ? [edge, 3.6] : [-3.6, -edge]
   })
+  // Where it runs along the road for its last metres only a ragged strip would be left. It narrows to a point before that.
+  for (const order of [across, [...across].reverse()]) {
+    const wide = order.findIndex(([n, f]) => f - n > 2.6)
+    order.slice(0, Math.max(wide, 0)).forEach((a) => (Math.abs(a[0]) < 3.6 ? (a[0] = a[1]) : (a[1] = a[0])))
+  }
   for (let i = 0; i + 1 < rows.length; i++) {
     const near = Math.min(away[i], away[i + 1])
     const [a, b] = [rows[i], rows[i + 1]]

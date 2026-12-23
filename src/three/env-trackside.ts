@@ -65,6 +65,12 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
       }
     }
   }
+  // Every few metres, since the timing only has a point here and there.
+  const way = lane.flatMap((p, i) => {
+    const q = lane[Math.min(i + 1, lane.length - 1)]
+    const n = Math.max(1, Math.ceil(p.distanceTo(q) / 3))
+    return Array.from({ length: n }, (_, k) => new THREE.Vector2().lerpVectors(p, q, k / n))
+  })
   const near = new THREE.Box2().setFromPoints(lane.length ? lane : [new THREE.Vector2(1e9, 1e9)]).expandByScalar(20)
   strip.all.forEach((s, i) => {
     for (const side of [-1, 1]) {
@@ -72,7 +78,7 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
       if (Number.isNaN(out[k])) continue
       const [x, , z] = beside(s, strip.edge(i, side) + out[k] * side)
       if (!near.containsPoint(at.set(x, z))) continue
-      if (lane.some((q) => Math.hypot(q.x - x, q.y - z) < 7)) out[k] = NaN
+      if (way.some((q) => Math.hypot(q.x - x, q.y - z) < 7)) out[k] = NaN
     }
   })
   return out

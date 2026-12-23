@@ -12,7 +12,7 @@ import { Cameras, type Shot, type View } from './cameras'
 import { StartCameras } from './start-cameras'
 import { type CarState, CarFleet } from './cars'
 import { Light } from './light'
-import { clearForPits, pitArea, PitLane } from './pits'
+import { clearForPits, pitArea, pitLine, PitLane } from './pits'
 import { labelTexture } from './textures'
 import { themeOf } from './theme'
 import { Rain } from './weather'
@@ -110,7 +110,7 @@ export class Stage {
     const theme = themeOf(circuitSlug(replay.meta.circuit))
     // The pits bring their own building, so the one on the map makes way for it.
     const surroundings = clearForPits(this.course, replay, circuit)
-    this.world = new World(this.course, surroundings, theme, pitArea(this.course, replay, circuit))
+    this.world = new World(this.course, surroundings, theme, pitArea(this.course, replay, circuit), pitLine(this.course, replay, circuit))
     this.cameras = new Cameras(this.course, this.world)
     this.built = Math.round(performance.now() - from)
     this.fleet = new CarFleet(replay.meta)

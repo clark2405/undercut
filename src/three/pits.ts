@@ -49,9 +49,17 @@ export function pitArea(course: Course, replay: Replay, circuit: Circuit | null)
   return (x, z, margin = 0) => {
     if (paddock?.covers(x, z, margin)) return true
     const { u, out } = layout.locate(x, z)
+    // The lane itself, all the way from the road and back to it.
+    if (Math.abs(out) < 4 + margin && u > 0 && u < layout.lane.length) return true
     const inRow = u > layout.from - margin && u < layout.to + margin
     return u > layout.from - 9 - margin && u < layout.to + 9 + margin && out > layout.wall - 0.3 - margin && out < (inRow ? layout.back : layout.front) + margin
   }
+}
+
+/** The way the cars drive through the pits, every few metres. Null when the race has no usable lane. */
+export function pitLine(course: Course, replay: Replay, circuit: Circuit | null): THREE.Vector2[] | null {
+  const layout = motionFor(course, replay, circuit)?.layout
+  return layout ? layout.line().map(([x, z]) => new THREE.Vector2(x, z)) : null
 }
 
 /** The pit lane: garages, pit wall, and the crews at work. Everything follows from the time alone. */

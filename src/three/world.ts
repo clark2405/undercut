@@ -63,8 +63,8 @@ export class World {
   /** The landmarks, where they ended up. */
   readonly sights: Placed[]
 
-  /** `pits` tells whether a spot belongs to the pit complex, which brings its own ground and walls. */
-  constructor(private course: Course, circuit: Circuit | null, private theme: Theme, private pits: ((x: number, z: number, margin?: number) => boolean) | null = null) {
+  /** `pits` tells whether a spot belongs to the pit complex, which brings its own ground and walls. `line` is the way through it. */
+  constructor(private course: Course, circuit: Circuit | null, private theme: Theme, private pits: ((x: number, z: number, margin?: number) => boolean) | null = null, line: THREE.Vector2[] | null = null) {
     const scenery = circuit?.scenery ?? NONE
     const b = course.bounds()
     const area: Area = { x0: b.x0 - MARGIN, z0: b.z0 - MARGIN, w: b.x1 - b.x0 + MARGIN * 2, d: b.z1 - b.z0 + MARGIN * 2 }
@@ -73,7 +73,8 @@ export class World {
     this.tunnels = new Tunnels(course, slug)
     const far = circuit?.far
     this.water = lakes(far?.water ?? scenery.water, course, this.place.quay)
-    const lane = joined(course, course.replay.meta.pitLane.map(([x, y]) => new THREE.Vector2(x / 10, -y / 10)))
+    // The timing's own lane often lacks its ends.
+    const lane = joined(course, line ?? course.replay.meta.pitLane.map(([x, y]) => new THREE.Vector2(x / 10, -y / 10)))
     this.strip = new Strip(course, sections(course))
 
     // Solid things first, since barriers, tents and trees keep clear of them.

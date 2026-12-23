@@ -143,7 +143,7 @@ export class Light {
     if (lamps) scene.add(lamps)
     // Clouds, stands and tarmac send back white light, so shade is not as blue as the bare sky would make it.
     const veil = theme.sky === 'day'
-      ? new THREE.Mesh(new THREE.SphereGeometry(5000, 24, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(pale, pale, pale), side: THREE.BackSide, transparent: true, opacity: 0.42, toneMapped: false }))
+      ? new THREE.Mesh(new THREE.SphereGeometry(5000, 24, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(pale, pale, pale), side: THREE.BackSide, transparent: true, opacity: 0.6, toneMapped: false }))
       : null
     if (veil) scene.add(veil)
     const reflected = this.maker.fromScene(scene, 0, 1, 20000)

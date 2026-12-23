@@ -45,6 +45,8 @@ export interface Plot {
 const EASE = 15
 /** Metres at either end of the lane over which it runs into the road. */
 const EDGE = 45
+/** A lane that ends further than this from the road is joined to it in a straight line. In metres. */
+const FAR_OFF = 22
 
 const smooth = (f: number) => {
   const x = Math.max(0, Math.min(1, f))
@@ -82,6 +84,11 @@ export class PitLayout {
   /** The same for the ends of the lane as drawn, as fractions of a lap. */
   readonly start: number
   readonly end: number
+  /** Extra metres before and after the lane in which cars leave and join the road, where the timing only knows a lane that is far from it. */
+  readonly leadIn: number
+  readonly leadOut: number
+  private readonly farIn: boolean
+  private readonly farOut: boolean
   /** Speed limit in km/h, read off what the cars did. Null when that is not clear. */
   readonly limit: number | null
   private readonly heights: Float64Array
@@ -136,6 +143,10 @@ export class PitLayout {
 
     this.start = this.lapAt(0)
     this.end = this.lapAt(lane.length)
+    this.leadIn = this.lead(0, this.start)
+    this.leadOut = this.lead(lane.length, this.end)
+    this.farIn = this.gap(0, this.start) > FAR_OFF
+    this.farOut = this.gap(lane.length, this.end) > FAR_OFF
     const stops = pits.stops.flat().filter((s) => s.enter > 0 && s.exit !== null && !s.red)
     const ins = stops.map((s) => this.gate(s.car, s.enter, 'in'))
     const outs = stops.map((s) => this.gate(s.car, s.exit!, 'out'))
@@ -145,15 +156,81 @@ export class PitLayout {
     this.heights = this.level()
   }
 
+  private gap(u: number, lap: number): number {
+    const [p, q] = [this.lane.at(u), this.course.at(lap)]
+    return Math.hypot(p.x - q.x, p.z - q.z)
+  }
+
+  private lead(u: number, lap: number): number {
+    const gap = this.gap(u, lap)
+    return gap < 9 ? 0 : gap > FAR_OFF ? Math.min(140, gap * 2.4) : Math.min(140, Math.max(30, (gap - 4) * 7))
+  }
+
+  /** How much of the lane there is in the way of a car, from 0 on the road to 1. */
+  share(u: number): number {
+    const { leadIn, leadOut, lane: { length } } = this
+    const into = !leadIn || this.farIn ? smooth((u + leadIn) / (EDGE + leadIn)) : smooth((u + leadIn) / leadIn)
+    const out = !leadOut || this.farOut ? smooth((u - length + EDGE) / (EDGE + leadOut)) : smooth((u - length) / leadOut)
+    return into * (1 - out)
+  }
+
+  /** Where the lane would go on to, `u` metres along it, before its start or after its end. `p` is that end of it. */
+  beyond(u: number, p: { x: number; z: number; dx: number; dz: number }): Pose {
+    const { course, lane } = this
+    const [gate, past] = u < 0 ? [this.start, u] : [this.end, u - lane.length]
+    const level = course.at(gate + past / course.length)
+    const c = course.at(gate)
+    const side = (p.z - c.z) * c.dx - (p.x - c.x) * c.dz
+    // Far from the road it runs straight on, since the bends of the road would swing it about.
+    if (Math.hypot(p.x - c.x, p.z - c.z) > FAR_OFF) return { ...level, x: p.x + p.dx * past, y: level.y + 0.07, z: p.z + p.dz * past, dx: p.dx, dz: p.dz }
+    const [q, end] = [course.at(gate + past / course.length, side), course.at(gate, side)]
+    // The end need not be exactly beside the road's nearest point.
+    return { ...q, x: q.x + p.x - end.x, y: level.y + 0.07, z: q.z + p.z - end.z }
+  }
+
+  /** The way through the pits every few metres, with the pieces that join it to the road. */
+  line(): [x: number, z: number][] {
+    const { course, lane, leadIn, leadOut } = this
+    const from = -leadIn
+    const n = Math.ceil((lane.length + leadIn + leadOut) / 6)
+    const along = (i: number) => from + ((lane.length + leadIn + leadOut) * i) / n
+    let pts = Array.from({ length: n + 1 }, (_, i): [number, number] => {
+      const u = along(i)
+      const inside = Math.max(0, Math.min(lane.length, u))
+      const p = lane.at(inside)
+      if (!(u < 0 && leadIn) && !(u > lane.length && leadOut)) return [p.x, p.z]
+      const q = this.beyond(u, p)
+      const lap = u < 0 ? this.start + u / course.length : this.end + (u - lane.length) / course.length
+      const c = course.at(lap)
+      const e = course.edges(lap)
+      const right = (q.z - c.z) * c.dx - (q.x - c.x) * c.dz > 0
+      const on = course.at(lap, right ? e.right - 3.7 : 3.7 - e.left)
+      const w = this.share(u)
+      return [mix(on.x, q.x, w), mix(on.z, q.z, w)]
+    })
+    // Without the kinks where the pieces meet. Along the garages it stays as it is.
+    for (let k = 0; k < 6; k++) {
+      pts = pts.map((p, i) => {
+        if (!i || i === n || (along(i) > this.from - 20 && along(i) < this.to + 20)) return p
+        const [a, b] = [pts[i - 1], pts[i + 1]]
+        return [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4]
+      })
+    }
+    return pts
+  }
+
   /** The lap fraction of the road beside one end of the lane. */
   private lapAt(u: number): number {
     const { course } = this
     const p = this.lane.at(u)
+    // The way the lane runs over some distance, since its very end may turn off.
+    const [a, b] = [this.lane.at(Math.max(0, Math.min(u, this.lane.length - 50))), this.lane.at(Math.min(this.lane.length, Math.max(u, 50)))]
+    const run = Math.hypot(b.x - a.x, b.z - a.z) || 1
     let best = { d: Infinity, s: 0 }
     const n = Math.round(course.length / 4)
     for (let i = 0; i < n; i++) {
       const q = course.at(i / n)
-      if (q.dx * p.dx + q.dz * p.dz < 0.5) continue
+      if ((q.dx * (b.x - a.x) + q.dz * (b.z - a.z)) / run < 0.5) continue
       const d = Math.hypot(q.x - p.x, q.z - p.z)
       if (d < best.d) best = { d, s: i / n }
     }
@@ -545,9 +622,11 @@ export class PitMotion {
         if (u > lane.length - EDGE) on = course.at(layout.end - (lane.length - u) / course.length)
         else if (u < EDGE) on = course.at(layout.start + u / course.length)
       }
-      const w = smooth(u / EDGE) * (1 - smooth((u - lane.length + EDGE) / EDGE))
+      const w = layout.share(u)
       if (w <= 0) return { pose: on, plan }
-      const p = this.pose(plan, u)
+      const inside = Math.max(0, Math.min(lane.length, u))
+      const p = this.pose(plan, inside)
+      if (u !== inside) Object.assign(p, layout.beyond(u, p))
       if (w >= 1) return { pose: p, plan }
       const [hx, hz] = [mix(on.dx, p.dx, w), mix(on.dz, p.dz, w)]
       const len = Math.hypot(hx, hz) || 1
