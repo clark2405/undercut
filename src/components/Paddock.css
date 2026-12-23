@@ -101,4 +101,6 @@
   .again { left: auto; right: 10px; width: 176px; }
   .again button { width: 44px; height: 44px; right: 0; top: 0; }
 }
+/* Phones held sideways have no room for it above the driver's card at full size. */
+@media (max-width: 860px) and (max-height: 500px) { .again { top: 8px; width: 144px; } .again span { left: 6px; top: 6px; padding: 1px 7px 2px; font-size: 12px; } }
 @media (prefers-reduced-motion: reduce) { .again, .lights.gone { animation-duration: .01s; } }
