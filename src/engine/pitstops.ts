@@ -5,6 +5,8 @@ import type { Lap, Tyre } from './types'
 const STILL = 4
 /** Metres between the points that make up the lane. */
 const STEP = 4
+/** The smallest radius a car turns on in the pit lane, in metres. */
+const TIGHTEST = 14
 /** How far a car may stand from its team's box and still be in it, in metres. */
 const IN_BOX = 7
 /** Pit visits longer than this are red flags, repairs or retirements, not normal stops. */
@@ -90,19 +92,21 @@ export class LanePath {
     const f = Math.max(0, Math.min(u / STEP, last))
     const i = Math.min(Math.floor(f), last - 1)
     const w = f - i
-    const tangent = (k: number) => {
-      const [a, b] = [pts[Math.max(k - 1, 0)], pts[Math.min(k + 1, last)]]
-      return [b[0] - a[0], b[1] - a[1]]
+    // A smooth curve through the four points round it, so that cars do not turn in jerks.
+    const [p, q, r, z] = [pts[Math.max(i - 1, 0)], pts[i], pts[i + 1], pts[Math.min(i + 2, last)]]
+    const curve = (k: 0 | 1) => {
+      const [m, n] = [(r[k] - p[k]) / 2, (z[k] - q[k]) / 2]
+      const [c2, c3] = [3 * (r[k] - q[k]) - 2 * m - n, 2 * (q[k] - r[k]) + m + n]
+      return [q[k] + w * (m + w * (c2 + w * c3)), m + w * (2 * c2 + w * 3 * c3)]
     }
-    const [s, e] = [tangent(i), tangent(i + 1)]
-    const [tx, tz] = [s[0] + (e[0] - s[0]) * w, s[1] + (e[1] - s[1]) * w]
+    const [[x, tx], [y, tz]] = [curve(0), curve(1)]
     const len = Math.hypot(tx, tz) || 1
     const [dx, dz] = [tx / len, tz / len]
     // Carry on straight past either end.
     const over = u < 0 ? u : u > this.length ? u - this.length : 0
     return {
-      x: pts[i][0] + (pts[i + 1][0] - pts[i][0]) * w - dz * v + dx * over,
-      z: pts[i][1] + (pts[i + 1][1] - pts[i][1]) * w + dx * v + dz * over,
+      x: x - dz * v + dx * over,
+      z: y + dx * v + dz * over,
       dx, dz,
     }
   }
@@ -129,6 +133,30 @@ export class LanePath {
     }
     return out
   }
+}
+
+/**
+ * Rounds off corners tighter than a car can take. Cars are up to 30 m apart in the samples, so
+ * the way in and out of the pits comes out as a few straight lines with corners between them.
+ */
+function eased(line: [number, number][]): [number, number][] {
+  let now = line
+  const sharp = (i: number) => {
+    const [a, b, c] = [now[i - 1], now[i], now[i + 1]]
+    if (!a || !c) return false
+    const [ux, uz, vx, vz] = [b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]]
+    return Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)) > STEP / TIGHTEST
+  }
+  for (let pass = 0; pass < 200; pass++) {
+    const tight = now.map((_, i) => sharp(i))
+    if (!tight.includes(true)) break
+    now = now.map((p, i) => {
+      if (!i || i === now.length - 1 || !(tight[i - 1] || tight[i] || tight[i + 1])) return p
+      const [a, c] = [now[i - 1], now[i + 1]]
+      return [(a[0] + 2 * p[0] + c[0]) / 4, (a[1] + 2 * p[1] + c[1]) / 4]
+    })
+  }
+  return now
 }
 
 const quantile = (v: number[], f: number) => {
@@ -280,7 +308,7 @@ export class PitStops {
         return [p.x, p.z]
       }), 2))
     }
-    return new LanePath(line)
+    return new LanePath(even(eased(line)))
   }
 
   /** Where along the lane a car stood. */
@@ -504,4 +532,12 @@ function KNOWN(circuit: string): LanePath | null {
   const pts: [number, number][] = []
   for (let i = 0; i + 1 < known.line.length; i += 2) pts.push([known.line[i], known.line[i + 1]])
   return new LanePath(even(soft(even(pts), 3)))
+}
+
+const made = new WeakMap<Replay, PitStops>()
+
+/** The pit stops of a race, worked out once and shared by the panels and the 3D view. */
+export function pitStopsOf(replay: Replay): PitStops {
+  if (!made.has(replay)) made.set(replay, new PitStops(replay))
+  return made.get(replay)!
 }

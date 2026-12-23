@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Driver } from '../engine/types'
 import { type Livery, liveryFor } from './liveries'
 import { Kit, type Vec3, worn } from './pit-kit'
-import type { PitLayout, Plot } from './pit-layout'
+import { doorsIn, type PitLayout, type Plot } from './pit-layout'
 
 /** Height of a garage doorway, and of the ground floor above it. */
 const DOOR = 3.55
@@ -55,6 +55,7 @@ export function frameAt(layout: PitLayout, u: number, out: number, up = 0): THRE
 function sweep(kit: Kit, layout: PitLayout, from: number, to: number, strips: [a: [number, number], b: [number, number], color: string][], step = 6) {
   const n = Math.max(1, Math.ceil((to - from) / step))
   const flip = layout.side < 0
+  kit.in(new THREE.Matrix4())
   for (let i = 0; i < n; i++) {
     const [u, w] = [from + ((to - from) * i) / n, from + ((to - from) * (i + 1)) / n]
     for (const [a, b, color] of strips) {
@@ -88,11 +89,12 @@ export class PitBuilding {
     const shell = new Kit()
     const inner = new Kit()
     const glass = new Kit()
+    const rail = new Kit()
     const lamps = new Kit()
     const small = new Kit()
     const screens = new Kit()
     for (const plot of layout.plots) this.garage(plot, { shell, inner, lamps, small, screens })
-    this.floors(shell, glass)
+    this.floors(shell, glass, rail)
     if (layout.reversed) this.guardrail(shell)
     else this.pitWall(shell, small, screens, glass)
     this.gate(shell, small)
@@ -100,9 +102,10 @@ export class PitBuilding {
     this.mesh(shell, worn({ rough: 0.62, wear: 0.12, grit: 0.05 }), true)
     // The lamps are real, but their light is painted in. By day it has to stand up to the sun.
     this.mesh(inner, worn({ rough: 0.5, wear: 0.06, grit: 0.02, glow: night ? 0.55 : 0.95 }), false)
-    this.mesh(glass, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.75 }), false)
+    this.mesh(glass, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0.45, ...(night && { emissive: '#4a3a24', emissiveIntensity: 0.5 }) }), false)
+    this.mesh(rail, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }), false)
     this.mesh(lamps, new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color().setScalar(night ? 1.6 : 2.6) }), false)
-    this.mesh(small, worn({ rough: 0.55, wear: 0.1, grit: 0.05, glow: 0.08 }), true, this.detail)
+    this.mesh(small, worn({ rough: 0.55, wear: 0.1, grit: 0.05, glow: 0.08 }), false, this.detail)
     this.mesh(screens, new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color().setScalar(night ? 0.8 : 1.3) }), false, this.detail)
     this.numbers(drivers)
     this.object.add(this.detail)
@@ -122,7 +125,7 @@ export class PitBuilding {
     const { wall, front, fast, fastEdge, from, to, box, entry, exit } = layout
     const kit = new Kit()
     const [a, b] = [from - 9, to + 9]
-    slab(kit, layout, a, b, fastEdge, front + 0.02, 0, TAR)
+    slab(kit, layout, a, b, fastEdge, front + 0.5, 0, TAR)
     slab(kit, layout, a, b, wall - 0.3, fastEdge, 0, TAR_FAST)
     // Rubber down the middle of the fast lane, and along the edges a skirt into the ground.
     sweep(kit, layout, a, b, [[[wall - 0.3, 0], [wall - 0.3, -1.6], CONCRETE]])
@@ -201,7 +204,7 @@ export class PitBuilding {
     for (const kit of [shell, inner, lamps, small, screens]) kit.in(frame)
     const wide = plot.width
     const half = wide / 2
-    const doors = Math.max(2, Math.round((wide - 0.6) / 6))
+    const doors = doorsIn(wide)
     const bay = wide / doors
     const pale = '#c9cccd'
 
@@ -264,8 +267,8 @@ export class PitBuilding {
       for (let row = 0; row < 3; row++) {
         const z = 1.5 + row * 0.95
         for (let k = 0; k < 4; k++) {
-          small.drum([x, 0.28 + k * 0.42, z], 0.385, 0.38, k % 2 ? '#17181b' : '#1f2125', 14)
-          small.drum([x, 0.28 + k * 0.42, z], 0.39, 0.07, look.color, 14)
+          small.drum([x, 0.28 + k * 0.42, z], 0.385, 0.38, k % 2 ? '#17181b' : '#1f2125', 12)
+          small.drum([x, 0.28 + k * 0.42, z], 0.39, 0.07, look.color, 12)
         }
       }
     }
@@ -276,7 +279,7 @@ export class PitBuilding {
       shell.box([axle, 3.2, -reach / 2 - 0.4], [0.14, 0.2, reach + 0.9], FRAME)
       shell.box([axle, 3.32, -reach / 2 - 0.4], [0.16, 0.04, reach + 0.9], look.color)
       for (const side of [-1, 1]) {
-        small.bar([axle, 3.1, -reach + side * 1.25], [axle, 2.25, -reach + side * 1.55], 0.018, '#111', 5)
+        small.bar([axle, 3.1, -reach + side * 1.25], [axle, 2.7, -reach + side * 1.25], 0.018, '#111', 5)
         small.drum([axle, 3.05, -reach + side * 1.25], 0.13, 0.16, '#c23b2e', 10)
       }
     }
@@ -290,8 +293,8 @@ export class PitBuilding {
     // A stack of warm tyres and a trolley of tools just outside the doors.
     for (const [x, z] of [[-half + 1.1, -0.55], [half - 1.1, -0.55]]) {
       for (let k = 0; k < 3; k++) {
-        small.drum([x, 0.24 + k * 0.42, z], 0.385, 0.39, '#1b1d20', 16)
-        small.drum([x, 0.24 + k * 0.42, z], 0.39, 0.06, look.color, 16)
+        shell.drum([x, 0.24 + k * 0.42, z], 0.385, 0.39, '#1b1d20', 14)
+        shell.drum([x, 0.24 + k * 0.42, z], 0.39, 0.06, look.color, 14)
       }
     }
     small.box([half * 0.45, 0.45, 0.9], [0.9, 0.8, 0.5], look.color)
@@ -308,7 +311,7 @@ export class PitBuilding {
   }
 
   /** The floors above the garages: glazed lounges behind a terrace, under a deep roof. */
-  private floors(shell: Kit, glass: Kit) {
+  private floors(shell: Kit, glass: Kit, rail: Kit) {
     const { layout } = this
     const { front, from, to, tall } = layout
     const back = layout.back
@@ -326,9 +329,9 @@ export class PitBuilding {
         [[front - 1.5, y + 0.34], [front - 1.5, y - 0.02], white],
         [[set, y + 0.34], [front - 1.5, y + 0.34], '#a7aaab'],
       ], step)
-      sweep(glass, layout, from, to, [[[set, y + STOREY], [set, y + 0.34], '#5b6a76']], step)
+      sweep(glass, layout, from, to, [[[set, y + STOREY], [set, y + 0.34], '#2b363f']], step)
       // A rail round the terrace.
-      sweep(glass, layout, from, to, [[[front - 1.44, y + 1.3], [front - 1.44, y + 0.36], '#7f8d96']], step)
+      sweep(rail, layout, from, to, [[[front - 1.44, y + 1.3], [front - 1.44, y + 0.36], '#b9c6cc']], step)
       sweep(shell, layout, from, to, [[[front - 1.5, y + 1.36], [front - 1.5, y + 1.3], '#dfe2e3']], step)
       for (let u = from + 1.5; u < to; u += 3) {
         shell.in(frameAt(layout, u, set, y)).box([0, STOREY / 2 + 0.17, -0.02], [0.08, STOREY - 0.34, 0.1], '#3a3f44')
@@ -356,7 +359,7 @@ export class PitBuilding {
     // Windows at the back, so the building is not blank from the paddock.
     for (let level = 0; level < levels; level++) {
       const y = FLOOR + level * STOREY + 1.1
-      sweep(glass, layout, from + 1, to - 1, [[[back + 0.03, y], [back + 0.03, y + 1.6], '#4a5762']], step)
+      sweep(glass, layout, from + 1, to - 1, [[[back + 0.03, y], [back + 0.03, y + 1.6], '#1d252c']], step)
     }
     // Plant on the roof.
     for (let u = from + 9; u < to - 6; u += 23) {

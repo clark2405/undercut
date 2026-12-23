@@ -8,11 +8,15 @@ export class Builder {
   private color: number[] = []
   private uv: number[] = []
   private index: number[] = []
+  private kinds: number[] = []
+  /** Which surface the next faces show, for materials that hold several. Left out while it is null. */
+  kind: number | null = null
 
   private vertex(p: V3, c: THREE.Color, u: number, v: number) {
     this.position.push(...p)
     this.color.push(c.r, c.g, c.b)
     this.uv.push(u, v)
+    if (this.kind !== null) this.kinds.push(this.kind)
     return this.position.length / 3 - 1
   }
 
@@ -46,6 +50,10 @@ export class Builder {
     this.quad(d, c, b, a, color)
   }
 
+  get triangles() {
+    return this.index.length / 3
+  }
+
   get empty() {
     return this.index.length === 0
   }
@@ -55,28 +63,11 @@ export class Builder {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3))
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3))
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
+    if (this.kinds.length) g.setAttribute('kind', new THREE.Float32BufferAttribute(this.kinds, 1))
     g.setIndex(this.index)
     g.computeVertexNormals()
     return g
   }
-}
-
-/** Multiplies a material by a repeating texture laid flat over the world. */
-export function withGrain<T extends THREE.Material>(material: T, texture: THREE.Texture, metres: number, strength: number): T {
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.grain = { value: texture }
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xz;')
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;\nuniform sampler2D grain;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float speck = texture2D(grain, vGround / ${metres.toFixed(1)}).r + texture2D(grain, vGround / ${(metres * 7.3).toFixed(1)}).r;
-        diffuseColor.rgb *= 1.0 + (speck - 0.43) * ${strength.toFixed(2)};`)
-  }
-  // Without this, materials with different numbers would share one compiled shader.
-  material.customProgramCacheKey = () => `grain ${metres} ${strength}`
-  return material
 }
 
 /** Rings arrive in decimetres with north up. Returns metres with z pointing south, wound one way. */

@@ -1,9 +1,12 @@
 import './TrackMap.css'
 import { useEffect, useRef, useState } from 'react'
 import type { Clock } from '../clock'
-import { type Circuit, loadCircuit } from '../engine/circuit'
+import { type Circuit, circuitSlug, loadCircuit } from '../engine/circuit'
 import type { Replay } from '../engine/replay'
 import { type Box, type CornerLabel, heightColor, paintLand, placeCorners, type Point, SECTOR_COLORS, sectorOf } from './map-paint'
+import { type Ground, paintGround, texture } from './map-texture'
+import { placeOf } from '../three/env-places'
+import { themeOf } from '../three/theme'
 
 interface Props {
   replay: Replay
@@ -19,8 +22,8 @@ interface Props {
 type RGB = [number, number, number]
 
 const PALETTES = {
-  light: { dry: [252, 252, 250], wet: [205, 218, 226], road: '#26282c', edge: '#ffffff' },
-  dark: { dry: [18, 21, 20], wet: [24, 38, 48], road: '#0c0d0f', edge: '#aab3ad' },
+  light: { dry: { grass: [203, 216, 168], sand: [234, 220, 190], city: [226, 226, 221] }, wet: [176, 194, 196], road: '#26282c', edge: '#ffffff' },
+  dark: { dry: { grass: [30, 42, 28], sand: [52, 45, 33], city: [29, 32, 33] }, wet: [24, 38, 44], road: '#0c0d0f', edge: '#aab3ad' },
 } as const
 
 const FONT = '700 12px "Archivo Variable", sans-serif'
@@ -35,12 +38,20 @@ export function inkOn(color: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? '#111' : '#fff'
 }
 
+/** What open ground is made of, the same as in the 3D view. */
+function landOf(replay: Replay): Ground {
+  const slug = circuitSlug(replay.meta.circuit)
+  return placeOf(slug, themeOf(slug)).land
+}
+
 /** Everything about the circuit that changes during a race. The map repaints it only when this does. */
 export function circuitLook(replay: Replay, t: number, dark: boolean) {
   const pal = PALETTES[dark ? 'dark' : 'light']
   const neutral = replay.neutral(t)
+  const land = landOf(replay)
   return {
-    ground: `rgb(${mix(pal.dry, pal.wet, replay.wetness(t))})`,
+    land,
+    ground: `rgb(${mix(pal.dry[land], pal.wet, replay.wetness(t))})`,
     road: pal.road,
     edge: neutral === 'red' ? '#e5484d' : neutral ? '#ffb020' : pal.edge,
     wide: neutral !== null,
@@ -195,8 +206,7 @@ export function TrackMap({ replay, clock, selected, onSelect, mini = false, tigh
       sheet.height = el.height
       paper.setTransform(ctx.getTransform())
       if (!mini) {
-        paper.fillStyle = look.ground
-        paper.fillRect(0, 0, w + 1, h + 1) // past the edge, so a part-covered last row is solid
+        paintGround(paper, w, h, look.land, look.ground, middle, scale * 10, look.dark)
         if (circuit) paintLand(paper, circuit, to, scale, look.dark)
       }
       paper.lineJoin = paper.lineCap = 'round'
@@ -206,13 +216,19 @@ export function TrackMap({ replay, clock, selected, onSelect, mini = false, tigh
         paper.stroke(path)
       }
       if (meta.pitLane.length) stroke(lane, mini ? 2.5 : 6, look.road)
-      const wide = mini ? (look.wide ? 8 : 6.5) : look.wide ? 17 : 12
+      if (!mini) stroke(road, 19, 'rgb(0 0 0 / .16)')
+      const wide = mini ? (look.wide ? 8 : 6.5) : look.wide ? 19 : 14
       stroke(road, wide, look.edge)
-      stroke(road, mini ? 4.5 : 9, look.road)
+      stroke(road, mini ? 4.5 : 12, look.road)
+      if (!mini) {
+        paper.lineWidth = 12
+        paper.strokeStyle = texture(paper, 'grain')
+        paper.stroke(road)
+      }
       if (!mini && circuit) {
         // Butt ends leave hairlines between pieces, and round ends hide them.
         const top = Math.max(...circuit.z) || 1
-        paper.lineWidth = 6
+        paper.lineWidth = 5.5
         middle.forEach((p, i) => {
           const next = middle[(i + 1) % middle.length]
           paper.strokeStyle = show.sectors && sectors ? SECTOR_COLORS[sectorOf(sectors, i)] : heightColor(circuit.z[i] / top)

@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Vec3 } from './pit-kit'
 
 /** Lengths in metres for a person of 1.78 m. */
-const BODY = { hip: 0.93, thigh: 0.45, shin: 0.45, ankle: 0.08, torso: 0.5, shoulder: 0.2, upper: 0.29, fore: 0.27, hipWide: 0.1 }
+const BODY = { hip: 0.98, thigh: 0.445, shin: 0.445, ankle: 0.08, torso: 0.5, shoulder: 0.2, upper: 0.29, fore: 0.27, hipWide: 0.1 }
 
 /** What a person is doing, in their own frame: +z ahead, +x to their left, feet on y = 0. */
 export interface Stance {
@@ -23,77 +23,115 @@ const PARTS = ['helmet', 'torso', 'upper', 'fore', 'thigh', 'shin', 'glove', 'bo
 type Part = (typeof PARTS)[number]
 const EACH: Record<Part, number> = { helmet: 1, torso: 1, upper: 2, fore: 2, thigh: 2, shin: 2, glove: 2, boot: 2 }
 
-/** Which colour a surface takes: the suit, the team colour, or one of its own. */
-const MASK = { suit: 0, team: 1, black: 2, visor: 3, trim: 4 }
-
-function painted(geometry: THREE.BufferGeometry, mask: (x: number, y: number, z: number) => number): THREE.BufferGeometry {
+/** Remembers where each point sits on its own body part, so that the shader can paint it sharply. */
+function marked(geometry: THREE.BufferGeometry, part: Part): THREE.BufferGeometry {
   const g = geometry.index ? geometry.toNonIndexed() : geometry
-  const p = g.getAttribute('position')
-  const values = new Float32Array(p.count)
-  for (let i = 0; i < p.count; i += 3) {
-    const mid = (get: (k: number) => number) => (get(i) + get(i + 1) + get(i + 2)) / 3
-    values.fill(mask(mid((k) => p.getX(k)), mid((k) => p.getY(k)), mid((k) => p.getZ(k))), i, i + 3)
-  }
-  g.setAttribute('mask', new THREE.BufferAttribute(values, 1))
+  g.setAttribute('place', g.getAttribute('position').clone())
+  g.setAttribute('part', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(PARTS.indexOf(part)), 1))
   g.deleteAttribute('uv')
   return g
 }
 
 /** A limb from its joint down to the next: thicker at the top, along -y. */
 function limb(length: number, top: number, bottom: number, sides: number): THREE.BufferGeometry {
+  const round = sides > 8 ? 3 : 1
   const steps: THREE.Vector2[] = []
-  for (let i = 0; i <= 3; i++) steps.push(new THREE.Vector2(Math.sin((i / 3) * Math.PI * 0.5) * bottom, -length - Math.cos((i / 3) * Math.PI * 0.5) * bottom * 0.9))
+  for (let i = 0; i <= round; i++) steps.push(new THREE.Vector2(Math.sin((i / round) * Math.PI * 0.5) * bottom, -length - Math.cos((i / round) * Math.PI * 0.5) * bottom * 0.9))
   steps.push(new THREE.Vector2((top * 1.06 + bottom) / 2, -length * 0.5))
-  for (let i = 0; i <= 3; i++) steps.push(new THREE.Vector2(Math.max(Math.cos((i / 3) * Math.PI * 0.5) * top, 0.0001), Math.sin((i / 3) * Math.PI * 0.5) * top * 0.9))
+  for (let i = 0; i <= round; i++) steps.push(new THREE.Vector2(Math.max(Math.cos((i / round) * Math.PI * 0.5) * top, 0.0001), Math.sin((i / round) * Math.PI * 0.5) * top * 0.9))
   return new THREE.LatheGeometry(steps, sides)
 }
 
 /** The shapes a person is made of. `fine` people are for close by. */
 function shapes(fine: boolean): Record<Part, THREE.BufferGeometry> {
-  const sides = fine ? 12 : 7
+  const sides = fine ? 10 : 6
   // Hips at the origin, shoulders at the top: a flattened barrel.
-  const profile = [[0.001, -0.13], [0.09, -0.12], [0.145, -0.04], [0.142, 0.06], [0.135, 0.16], [0.155, 0.3], [0.168, 0.42], [0.15, 0.49], [0.075, 0.535], [0.058, 0.56], [0.055, 0.6]]
+  const profile = [[0.001, -0.14], [0.1, -0.13], [0.158, -0.05], [0.156, 0.05], [0.148, 0.14], [0.16, 0.27], [0.178, 0.39], [0.172, 0.45], [0.135, 0.505], [0.08, 0.54], [0.062, 0.56], [0.058, 0.62]]
   const torso = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), fine ? 16 : 8)
-  torso.scale(1.12, 1, 0.76)
+  torso.scale(1.14, 1, 0.76)
   torso.computeVertexNormals()
-  const skull = new THREE.SphereGeometry(0.142, fine ? 20 : 9, fine ? 14 : 7)
+  const skull = new THREE.SphereGeometry(0.142, fine ? 18 : 8, fine ? 12 : 6)
   skull.scale(0.92, 1, 1.12)
   skull.translate(0, 0.1, 0.01)
-  const chin = new THREE.SphereGeometry(0.1, fine ? 14 : 7, fine ? 8 : 5)
+  const chin = new THREE.SphereGeometry(0.1, fine ? 12 : 6, fine ? 7 : 4)
   chin.scale(1.02, 0.7, 1.05)
   chin.translate(0, 0.01, 0.055)
   const head = mergeGeometries([skull.toNonIndexed(), chin.toNonIndexed()])
-  const glove = new THREE.SphereGeometry(0.052, fine ? 10 : 6, fine ? 8 : 4)
+  head.scale(0.92, 0.92, 0.92)
+  const glove = new THREE.SphereGeometry(0.052, fine ? 8 : 4, fine ? 6 : 3)
   glove.scale(0.8, 1.35, 1)
   glove.translate(0, -0.05, 0)
   const boot = new THREE.BoxGeometry(0.095, 0.09, 0.27, 1, 1, 2)
   const at = boot.getAttribute('position')
-  for (let i = 0; i < at.count; i++) if (at.getZ(i) > 0.1 && at.getY(i) > 0) at.setY(i, 0.005)
+  for (let i = 0; i < at.count; i++) if (at.getZ(i) > 0.1 && at.getY(i) > 0) at.setY(i, 0.024)
   boot.translate(0, -0.035, 0.055)
   boot.computeVertexNormals()
-  return {
-    helmet: painted(head, (x, y, z) => (z > 0.07 && y > 0.055 && y < 0.145 && Math.abs(x) < 0.115 ? MASK.visor : y > 0.215 && Math.abs(x) < 0.05 ? MASK.trim : MASK.team)),
-    torso: painted(torso, (x, y) => (y > 0.55 ? MASK.black : y > -0.02 && y < 0.02 ? MASK.black : y > 0.4 || (y > 0.05 && Math.abs(x) > 0.13) ? MASK.team : MASK.suit)),
-    upper: painted(limb(BODY.upper, 0.062, 0.045, sides), (_, y) => (y > -0.08 ? MASK.team : MASK.suit)),
-    fore: painted(limb(BODY.fore, 0.046, 0.034, sides), () => MASK.suit),
-    thigh: painted(limb(BODY.thigh, 0.088, 0.062, sides), () => MASK.suit),
-    shin: painted(limb(BODY.shin, 0.062, 0.044, sides), (_, y) => (y > -0.12 ? MASK.black : MASK.suit)),
-    glove: painted(glove, () => MASK.black),
-    boot: painted(boot, () => MASK.black),
+  const parts = {
+    helmet: head,
+    torso,
+    upper: limb(BODY.upper, 0.069, 0.053, sides),
+    fore: limb(BODY.fore, 0.054, 0.04, sides),
+    thigh: limb(BODY.thigh, 0.1, 0.074, sides),
+    shin: limb(BODY.shin, 0.074, 0.055, sides),
+    glove,
+    boot,
   }
+  for (const part of PARTS) parts[part] = marked(parts[part], part) as never
+  return parts
 }
 
-/** Cloth and helmets: the suit colour, the team colour over it, and black gear. */
+/** Overalls with the team's colour on the shoulders, black gloves and boots, and a helmet with a visor. */
 function cloth(): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.85 })
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.9 })
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float mask; attribute vec3 suit; attribute vec3 team; flat varying float vMask; flat varying vec3 vSuit; flat varying vec3 vTeam;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask; vSuit = suit; vTeam = team;')
+      .replace('#include <common>', `#include <common>
+        attribute vec3 place; attribute float part; attribute vec3 suit; attribute vec3 team;
+        varying vec3 vPlace; flat varying float vPart; flat varying vec3 vSuit; flat varying vec3 vTeam;`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = place; vPart = part; vSuit = suit; vTeam = team;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nflat varying float vMask; flat varying vec3 vSuit; flat varying vec3 vTeam;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = vMask < 0.5 ? vSuit : vMask < 1.5 ? vTeam : vMask < 2.5 ? vec3(0.012) : vMask < 3.5 ? vec3(0.008) : vec3(0.75);')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMask > 2.5 && vMask < 3.5 ? 0.08 : roughness;')
+      .replace('#include <common>', `#include <common>
+        varying vec3 vPlace; flat varying float vPart; flat varying vec3 vSuit; flat varying vec3 vTeam;
+        float cHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+        float cNoise(vec3 p) {
+          vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(cHash(i), cHash(i + vec3(1, 0, 0)), f.x), mix(cHash(i + vec3(0, 1, 0)), cHash(i + vec3(1, 1, 0)), f.x), f.y),
+            mix(mix(cHash(i + vec3(0, 0, 1)), cHash(i + vec3(1, 0, 1)), f.x), mix(cHash(i + vec3(0, 1, 1)), cHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }`)
+      .replace('#include <color_fragment>', `
+        vec3 q = vPlace; int part = int(vPart + 0.5);
+        const vec3 BLACK = vec3(0.014);
+        // Dark panels down the sides, which only show on bright overalls.
+        vec3 panel = mix(vSuit, vec3(0.02), 0.88);
+        vec3 paint = vSuit; float shine = 0.9, folds = 1.0, soft = max(length(fwidth(q)), 0.0005);
+        if (part == 0) {
+          float eye = max(abs(q.y - 0.092) - 0.04 + q.z * 0.04, max(abs(q.x) - 0.112, 0.05 - q.z));
+          float rim = 1.0 - smoothstep(0.008 - soft, 0.008 + soft, eye), glass = 1.0 - smoothstep(-soft, soft, eye);
+          float stripe = (1.0 - smoothstep(0.018 - soft, 0.018 + soft, abs(q.x))) * step(0.13, q.y);
+          paint = mix(vTeam, vec3(0.7), stripe);
+          paint = mix(paint, BLACK, max(rim, step(q.y, -0.028)));
+          shine = mix(0.32, 0.06, glass); folds = 0.0;
+        } else if (part == 1) {
+          paint = mix(paint, panel, smoothstep(0.132 - soft, 0.132 + soft, abs(q.x)));
+          // A yoke over the shoulders, a zip, and a waistband.
+          paint = mix(paint, vTeam, smoothstep(0.375 - soft, 0.375 + soft, q.y + abs(q.x) * 0.28));
+          paint = mix(paint, BLACK, max(step(0.525, q.y), (1.0 - smoothstep(0.004, 0.004 + soft, abs(q.x))) * step(0.0, q.z) * 0.6));
+          paint *= 1.0 - 0.45 * (1.0 - smoothstep(0.014, 0.014 + soft, abs(q.y - 0.03)));
+        } else if (part == 2) {
+          paint = mix(paint, vTeam, smoothstep(-0.05 - soft, -0.05 + soft, q.y));
+          paint = mix(paint, vTeam, 1.0 - smoothstep(0.012, 0.012 + soft, abs(q.y + 0.085)));
+        } else if (part == 3) {
+          paint = mix(paint, panel, smoothstep(0.034 - soft, 0.034 + soft, abs(q.x)));
+        } else if (part == 4) {
+          paint = mix(paint, panel, smoothstep(0.066 - soft, 0.066 + soft, abs(q.x)));
+        } else if (part == 5) {
+          // Pads on the knees.
+          paint = mix(paint, panel, smoothstep(0.046 - soft, 0.046 + soft, abs(q.x)));
+          paint = mix(paint, BLACK, step(-0.1, q.y) * step(0.012, q.z));
+        } else if (part > 5) { paint = BLACK; shine = 0.85; folds = 0.0; }
+        float crease = cNoise(q * vec3(26.0, 11.0, 26.0)) * 0.65 + cNoise(q * vec3(61.0, 30.0, 61.0)) * 0.35;
+        diffuseColor.rgb = paint * mix(1.0, 0.72 + 0.5 * crease, folds);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = shine;')
   }
   material.customProgramCacheKey = () => 'pit-cloth'
   return material
@@ -143,7 +181,7 @@ class Skeleton {
     for (const i of [0, 1] as const) {
       const side = i ? -1 : 1
       const shoulder = new THREE.Vector3(side * BODY.shoulder, BODY.torso - 0.045, 0).applyMatrix4(this.trunk)
-      const elbow = new THREE.Vector3(side * 0.75, -0.6, -0.45)
+      const elbow = new THREE.Vector3(side * 0.4, -0.5, -0.75)
       const hand = this.limb(shoulder, new THREE.Vector3(...s.hands[i]), BODY.upper, BODY.fore, elbow, (k, m) => put(k ? 'fore' : 'upper', i, m))
       put('glove', i, this.m.compose(hand, this.q, this.one))
 

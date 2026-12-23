@@ -1,4 +1,5 @@
 import type { Circuit, Ring } from '../engine/circuit'
+import { texture } from './map-texture'
 
 export type Point = [number, number]
 export type Box = { x: number; y: number; w: number; h: number }
@@ -32,7 +33,7 @@ export function paintLand(paper: CanvasRenderingContext2D, circuit: Circuit, to:
   const c = land.getContext('2d')!
   c.setTransform(paper.getTransform())
 
-  const fill = (rings: Ring[], color: string) => {
+  const fill = (rings: Ring[], color: string | CanvasPattern) => {
     c.fillStyle = color
     // One at a time: as a single path, overlapping outlines could cancel each other out.
     for (const ring of rings) {
@@ -41,12 +42,35 @@ export function paintLand(paper: CanvasRenderingContext2D, circuit: Circuit, to:
       c.fill()
     }
   }
+  /** A soft shadow to the lower right, for things that stand up from the ground. */
+  const raised = (rings: Ring[], color: string, high: number) => {
+    c.shadowColor = 'rgb(0 0 0 / .4)'
+    c.shadowBlur = high
+    c.shadowOffsetX = high * 0.6
+    c.shadowOffsetY = high * 0.8
+    fill(rings, color)
+    c.shadowColor = 'transparent'
+  }
   fill(scenery.water, colors.water)
-  fill(scenery.woods, colors.woods)
+  fill(scenery.water, texture(c, 'water'))
   fill(scenery.sand, colors.sand)
+  fill(scenery.sand, texture(c, 'gravel'))
   fill(scenery.paved, colors.paved)
-  fill(scenery.buildings.map((b) => b.p), colors.buildings)
-  fill(scenery.stands.map((b) => b.p), colors.stands)
+  fill(scenery.paved, texture(c, 'grain'))
+  raised(scenery.woods, colors.woods, 5)
+  const trees = texture(c, dark ? 'woodsDark' : 'woods')
+  fill(scenery.woods, trees)
+  // Neighbouring woods share an edge, which would show as a hairline.
+  c.strokeStyle = trees
+  c.lineWidth = 1.2
+  for (const ring of scenery.woods) {
+    c.beginPath()
+    for (let i = 0; i < ring.length; i += 2) c.lineTo(...to([ring[i], ring[i + 1]]))
+    c.closePath()
+    c.stroke()
+  }
+  raised(scenery.buildings.map((b) => b.p), colors.buildings, 3)
+  raised(scenery.stands.map((b) => b.p), colors.stands, 3)
   c.fillStyle = colors.trees
   const r = Math.max(0.7, 30 * k)
   for (let i = 0; i < scenery.trees.length; i += 2) {

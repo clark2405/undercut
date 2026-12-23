@@ -125,7 +125,7 @@ export function groundTextures() {
 
 /** What each layer of the building texture is. The order matches PAINT below. */
 export const LAYERS = [
-  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks',
+  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door',
 ] as const
 export type Layer = (typeof LAYERS)[number]
 export const layerOf = (l: Layer) => LAYERS.indexOf(l)
@@ -304,8 +304,8 @@ const PAINT: Record<Layer, (ctx: CanvasRenderingContext2D, pane: Pane, next: () 
   },
   // Scaffolding and sheeting on the back of a stand.
   truss: (ctx) => {
-    fill(ctx, '#4a5054')
-    ctx.strokeStyle = '#c4cacd'
+    fill(ctx, '#8d959a')
+    ctx.strokeStyle = '#e3e7e9'
     ctx.lineWidth = 5
     for (const x of [0, 128]) {
       for (const y of [0, 128]) {
@@ -329,6 +329,30 @@ const PAINT: Record<Layer, (ctx: CanvasRenderingContext2D, pane: Pane, next: () 
     ctx.lineTo(236, 248)
     ctx.lineTo(40, 248)
     ctx.fill()
+  },
+  // A small hut: rendered blocks, a door, a shutter and one high window.
+  hut: (ctx, pane) => {
+    fill(ctx, '#ffffff')
+    for (let y = 0; y < 256; y += 26) box(ctx, 'rgba(0,0,0,.1)', 0, y, 256, 2)
+    grime(ctx, 14)
+    box(ctx, '#5d6a72', 22, 78, 38, 178)
+    box(ctx, 'rgba(0,0,0,.3)', 20, 76, 42, 3)
+    box(ctx, '#c9ccc9', 54, 164, 4, 9)
+    pane(92, 66, 52, 44)
+    box(ctx, '#dddcd6', 116, 66, 4, 44)
+    box(ctx, '#9aa1a3', 166, 70, 76, 186)
+    for (let y = 72; y < 256; y += 9) box(ctx, 'rgba(0,0,0,.24)', 166, y, 76, 2)
+    box(ctx, 'rgba(60,50,35,.3)', 0, 236, 256, 20)
+  },
+  // A hall: ribbed metal with a wide door that lifts, a small one beside it, and a strip of light at the top.
+  door: (ctx, pane) => {
+    PAINT.shed(ctx, pane, () => 0.5)
+    pane(0, 18, 256, 26, '#8fa3ad')
+    for (let x = 0; x < 256; x += 32) box(ctx, '#dfe2e2', x, 18, 4, 26)
+    box(ctx, '#7d868b', 40, 104, 104, 152)
+    for (let y = 106; y < 256; y += 13) box(ctx, 'rgba(0,0,0,.28)', 40, y, 104, 3)
+    box(ctx, '#4f5a61', 176, 168, 30, 88)
+    box(ctx, 'rgba(0,0,0,.25)', 174, 165, 34, 3)
   },
   // Steps of a stand: concrete with a dark edge under each seat row.
   planks: (ctx) => {
@@ -494,7 +518,7 @@ export const signTexture = (corners: number[]) =>
       ctx.fillStyle = back
       ctx.fillRect(x, y, 128, 128)
       ctx.fillStyle = ink
-      ctx.font = `700 ${size}px B612, sans-serif`
+      ctx.font = `700 ${size}px "Archivo Variable", sans-serif`
       ctx.fillText(text, x + 64, y + 70)
     }
     corners.slice(0, 32).forEach((n, i) => cell(i, String(n), '#1d2226', '#ffffff', 84))

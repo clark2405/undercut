@@ -1,85 +1,163 @@
 import * as THREE from 'three'
-import type { Circuit, Scenery } from '../engine/circuit'
+import { type Circuit, circuitSlug, type Scenery } from '../engine/circuit'
 import type { Course } from '../engine/course'
-import { Builder, inside, outline, withGrain } from './mesh'
-import { buildRoad, type Point } from './road'
-import { boardTexture, canvasTexture, crowd, grain, litWindows, random, windows } from './textures'
-import { type Theme } from './theme'
+import { addBuilding, addLatticeTower, addSkyline, type Block, builtMaterial, fit, sphereMesh } from './env-buildings'
+import { type Area, groundLook, type GroundLook, horizon, type Lake, landMaterial, nightFade, planTexture, sunAt, terrain, waterMesh } from './env-ground'
+import { type Place, placeOf } from './env-places'
+import { buildRoad, joined, roadMaterial, sections, Strip } from './env-road'
+import { addBankCrowd, addStand, BANK, crowdMaterial, rise, roofed, slices, type StandPlan, standSeed } from './env-stands'
+import { signTexture } from './env-textures'
+import { addBarriers, addBoards, addFurniture, addGantry, type Barriers, fenceMesh, placeBarriers } from './env-trackside'
+import { Forest, type Tree, TREE, treeSheet, Tufts } from './env-trees'
+import { Builder, inside, outline } from './mesh'
+import { random } from './textures'
+import type { Theme } from './theme'
 
 /** Land drawn beyond the outermost bits of track, in metres. */
 const MARGIN = 550
-const CELLS = 190
-const MAX_TREES = 3600
+const MOST_TREES = 15000
+/** Rows of trees along the edge of a wood: metres in from it, and metres between trees. */
+const EDGE = [[0, 4.5], [4, 5.5], [10, 6.5], [18, 8]]
 const NONE: Scenery = { stands: [], buildings: [], water: [], woods: [], sand: [], paved: [], trees: [] }
 
-interface Lake {
-  pts: THREE.Vector2[]
-  level: number
+/** Told where the camera is just before each frame is drawn, as three.js does for levels of detail. */
+class Eye extends THREE.LOD {
+  constructor(private seen: (camera: THREE.Vector3) => void) {
+    super()
+  }
+
+  update(camera: THREE.Camera) {
+    this.seen(camera.position)
+  }
 }
 
-interface Block {
-  pts: THREE.Vector2[]
-  h: number
-  /** Height of the land under it, and the distance from the track to each corner. */
-  base: number
-  away: number[]
-  box: THREE.Box2
-}
-
-/** Everything that stays still: land, road, buildings, trees, sky and light. */
+/** Everything that stays still: land, road, buildings, trees and crowds. */
 export class World {
   readonly object = new THREE.Group()
   private blocks: Block[] = []
   /** Trees by 8 m square, to look up the ones near a point. */
   private planted = new Map<string, { x: number; y: number; z: number }[]>()
-  private roadMaterial: THREE.MeshStandardMaterial
-  private wet = -1
+  private look: GroundLook
+  private place: Place
+  private strip: Strip
+  private barriers: Barriers
+  private water: Lake[]
+  private clock = { value: 0 }
+  /** Sections with a spectator bank behind the barrier. Negative on the left of the road. */
+  private banks = new Set<number>()
+  /** Spots taken by tents and lorries, where no tree may stand. */
+  private taken: THREE.Vector2[] = []
 
-  constructor(private course: Course, circuit: Circuit | null, private theme: Theme) {
+  /** `pits` tells whether a spot belongs to the pit complex, which brings its own ground and walls. */
+  constructor(private course: Course, circuit: Circuit | null, private theme: Theme, private pits: ((x: number, z: number, margin?: number) => boolean) | null = null) {
     const scenery = circuit?.scenery ?? NONE
     const b = course.bounds()
-    const area = { x0: b.x0 - MARGIN, z0: b.z0 - MARGIN, w: b.x1 - b.x0 + MARGIN * 2, d: b.z1 - b.z0 + MARGIN * 2 }
-    const speckle = grain()
-    const water = lakes(scenery, course)
+    const area: Area = { x0: b.x0 - MARGIN, z0: b.z0 - MARGIN, w: b.x1 - b.x0 + MARGIN * 2, d: b.z1 - b.z0 + MARGIN * 2 }
+    const slug = circuitSlug(course.replay.meta.circuit)
+    this.place = placeOf(slug, theme)
+    this.water = lakes(scenery, course)
+    const lane = joined(course, course.replay.meta.pitLane.map(([x, y]) => new THREE.Vector2(x / 10, -y / 10)))
+    this.strip = new Strip(course, sections(course))
 
-    this.water(water)
-    this.solids(scenery)
-    this.stands(scenery)
-    const shade = this.trees(scenery, water)
-    const painted = this.paint(area, scenery, water, shade)
-    const land = withGrain(
-      new THREE.MeshStandardMaterial({ map: painted, vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
-      speckle, 9, 0.5,
-    )
-    const lane = course.replay.meta.pitLane.map(([x, y]) => new THREE.Vector2(x / 10, -y / 10))
-    const { road, verge, walls } = buildRoad(course, theme, lane)
-    const uv = verge.getAttribute('uv') as THREE.BufferAttribute
-    const at = verge.getAttribute('position')
-    for (let i = 0; i < at.count; i++) {
-      uv.setXY(i, (at.getX(i) - area.x0) / area.w, 1 - (at.getZ(i) - area.z0) / area.d)
+    // Solid things first, since barriers, tents and trees keep clear of them.
+    const houses = scenery.buildings.map((s) => this.block(s, 2.5)).filter((x) => x !== null)
+    const stands = this.stands(scenery)
+    this.barriers = placeBarriers(course, this.strip, scenery, this.blocks, lane, theme)
+    if (pits) {
+      this.barriers.forEach((off, k) => {
+        const [i, side] = [k >> 1, k % 2 ? 1 : -1] as const
+        const [x, , z] = this.strip.ground(i, side, Number.isNaN(off) ? 0 : off)
+        if (pits(x, z, 1)) this.barriers[k] = NaN
+      })
     }
-    this.place(new THREE.Mesh(this.terrain(area, water), land), false)
-    this.place(new THREE.Mesh(verge, land), false)
 
-    this.roadMaterial = withGrain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), speckle, 3.1, 0.55)
-    this.place(new THREE.Mesh(road, this.roadMaterial), false)
-    this.place(new THREE.Mesh(walls, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide })))
+    const grass = this.bankSides()
 
-    this.boards()
-    this.gantry()
+    const near = new Builder()
+    const town = new Builder()
+    const wire = new Builder()
+    const seats = new Builder()
+    const lamps = new Builder()
+    const signs = new Builder()
+    near.kind = town.kind = 0
+    const start = course.startLine()
+    addBarriers(near, wire, this.strip, this.barriers, stands.map((s) => s.block), start, theme)
+    const rolls = standSeed()
+    for (const { plan } of stands) addStand(near, seats, plan, rolls)
+    const site = { course, strip: this.strip, barriers: this.barriers, theme, blocked: this.blocked }
+    addBoards(site, signs, near)
+    const bank = this.addBanks(grass, seats)
+    addFurniture(site, near, lamps, stands, this.free, this.paddock(lane))
+    addGantry(course, near, lamps)
 
-    this.setWet(0)
+    const next = random(9)
+    let landmark: THREE.Mesh | null = null
+    for (const house of houses) {
+      if (slug === 'las-vegas' && house.h === 112 && fit(house.pts).long > 150) landmark = sphereMesh(house, this.clock)
+      else if (slug === 'las-vegas' && house.h === 165) addLatticeTower(town, house)
+      else addBuilding(town, house, this.place, theme, next)
+    }
+
+    const beyond = horizon(course, area, this.water, this.place)
+    const trees = this.trees(scenery)
+    const sun = sunAt(theme)
+    const solid = [...houses, ...stands.map((s) => ({ pts: s.block.pts, h: s.plan.tall }))]
+    const plan = planTexture(area, scenery, theme, this.place, solid, trees.map((t) => ({ x: t.x, z: t.z, r: (TREE[t.species].wide / 2) * t.size, h: TREE[t.species].tall * t.size })))
+    this.look = groundLook(plan, area, theme)
+
+    const land = landMaterial(this.look, this.place)
+    const { road, verge } = buildRoad(course, this.strip, lane)
+    const ground = this.add(terrain(course, area, this.water, this.level), land, false)!
+    this.add(verge, land, false)
+    if (bank) this.add(bank, land, false)
+    this.add(beyond.geometry, land, false)
+    this.add(road, roadMaterial(this.look, this.place, theme), false)
+    const sea = waterMesh(this.water, beyond.sea, area, this.look, theme, this.clock)
+    if (sea) this.put(sea, false)
+
+    addSkyline(town, this.place, theme, area.x0 + area.w / 2, area.z0 + area.d / 2, (x, z) => course.survey(x, z).y)
+    const built = builtMaterial(theme, this.look.wet)
+    this.add(near, built.material)
+    this.add(town, built.material)
+    this.add(seats, crowdMaterial(theme))
+    if (landmark) this.put(landmark, false)
+    this.add(lamps, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), false)
+    this.add(signs, new THREE.MeshStandardMaterial({ map: signTexture(course.replay.meta.corners.map((c) => c.n)), roughness: 0.6 }), false)
+    if (!wire.empty) this.put(fenceMesh(wire, theme), false)
+
+    const map = treeSheet(sun)
+    const forest = new Forest([...trees, ...this.farWoods(beyond.spot)], theme, map)
+    const tufts = this.place.land === 'grass' ? new Tufts(this.strip, this.place.verge, map, this.bare(scenery, lane)) : null
+    // Lights drop their shadows on slow devices, which is the sign to draw less here too.
+    let key: THREE.DirectionalLight | null = null
+    const eye = new Eye((camera) => {
+      if (!key) {
+        let top: THREE.Object3D = this.object
+        while (top.parent) top = top.parent
+        top.traverse((o) => void (o instanceof THREE.DirectionalLight && (key = o)))
+      }
+      const high = key?.castShadow ?? true
+      this.clock.value = (performance.now() / 1000) % 3600
+      forest.look(camera, high)
+      tufts?.look(camera, high)
+    })
+    eye.add(forest.object)
+    if (tufts) eye.add(tufts.mesh)
+    this.object.add(eye)
+
+    // The scene only knows about colour maps, so the other textures go when the land does.
+    ground.geometry.addEventListener('dispose', () => {
+      for (const t of [this.look.tone.value, this.look.bump.value, plan, built.texture, map]) t.dispose()
+    })
   }
 
   /** 0 is dry, 1 is soaked. */
   setWet(amount: number) {
-    if (Math.abs(amount - this.wet) < 0.01) return
-    this.wet = amount
-    this.roadMaterial.roughness = 0.95 - amount * 0.67
-    this.roadMaterial.color.setScalar(1 - amount * 0.4)
+    this.look.wet.value = amount
   }
 
   blocked = (x: number, z: number) =>
+    !!this.pits?.(x, z, 1.5) ||
     this.blocks.some((b) => x > b.box.min.x - 3 && x < b.box.max.x + 3 && z > b.box.min.y - 3 && z < b.box.max.y + 3)
 
   hides(from: THREE.Vector3, to: THREE.Vector3): boolean {
@@ -91,7 +169,7 @@ export class World {
       for (let x = cx - 1; x <= cx + 1; x++) {
         for (let z = cz - 1; z <= cz + 1; z++) {
           for (const t of this.planted.get(`${x},${z}`) ?? []) {
-            if (Math.hypot(t.x - p.x, t.z - p.z) < 4.5 && p.y < t.y + 14) return true
+            if (Math.hypot(t.x - p.x, t.z - p.z) < 5.5 && p.y < t.y + 17) return true
           }
         }
       }
@@ -104,137 +182,25 @@ export class World {
     return false
   }
 
-  private add(builder: Builder, material: THREE.Material) {
-    if (!builder.empty) this.place(new THREE.Mesh(builder.build(), material))
+  private add(what: Builder | THREE.BufferGeometry, material: THREE.Material, casts = true) {
+    if (what instanceof Builder && what.empty) return null
+    return this.put(new THREE.Mesh(what instanceof Builder ? what.build() : what, material), casts)
   }
 
   /** Everything catches shadows. The land and the road do not throw them. */
-  private place(mesh: THREE.Mesh, casts = true) {
+  private put(mesh: THREE.Mesh, casts = true) {
     mesh.receiveShadow = true
     mesh.castShadow = casts
+    mesh.matrixAutoUpdate = false
+    mesh.updateMatrix()
     this.object.add(mesh)
-  }
-
-  /** The land seen from above, painted once: grass, woods, tarmac, gravel and the strip by the road. */
-  private paint(area: { x0: number; z0: number; w: number; d: number }, scenery: Scenery, water: Lake[], trees: { x: number; z: number; r: number }[]) {
-    const { theme, course } = this
-    const size = 2048
-    const texture = canvasTexture(size, size, (ctx) => {
-      ctx.fillStyle = theme.ground
-      ctx.fillRect(0, 0, size, size)
-      const next = random(21)
-      for (let i = 0; i < 500; i++) {
-        ctx.fillStyle = next() > 0.5 ? 'rgba(255,255,220,.05)' : 'rgba(0,20,0,.05)'
-        ctx.beginPath()
-        ctx.ellipse(next() * size, next() * size, 20 + next() * 90, 15 + next() * 50, next() * 3, 0, 7)
-        ctx.fill()
-      }
-      ctx.setTransform(size / area.w, 0, 0, size / area.d, (-area.x0 * size) / area.w, (-area.z0 * size) / area.d)
-      const fill = (rings: THREE.Vector2[][], color: string) => {
-        ctx.fillStyle = color
-        for (const pts of rings) {
-          ctx.beginPath()
-          pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
-          ctx.closePath()
-          ctx.fill()
-        }
-      }
-      fill(scenery.woods.map(outline), theme.trees)
-      const track = new Path2D()
-      for (let i = 0; i < 1000; i++) {
-        const p = course.at(i / 1000)
-        if (i) track.lineTo(p.x, p.z)
-        else track.moveTo(p.x, p.z)
-      }
-      track.closePath()
-      ctx.lineJoin = 'round'
-      ctx.strokeStyle = theme.verge
-      ctx.lineWidth = theme.walls ? 22 : 40
-      ctx.stroke(track)
-      fill(scenery.paved.map(outline), '#7d8185')
-      fill(scenery.sand.map(outline), '#d3bf94')
-      fill(water.map((w) => w.pts), '#7d8272')
-
-      // Shadows never move, so they are painted on as well.
-      ctx.fillStyle = theme.sky === 'night' ? 'rgba(0,0,0,.12)' : 'rgba(12,22,30,.16)'
-      const cast = (h: number) => [-0.5 * h, -0.35 * h]
-      for (const b of this.blocks) {
-        const [sx, sz] = cast(Math.min(b.h, 40))
-        for (const f of [0.25, 0.5, 0.75, 1]) {
-          ctx.globalAlpha = 0.45
-          ctx.beginPath()
-          b.pts.forEach((p, i) => (i ? ctx.lineTo(p.x + sx * f, p.y + sz * f) : ctx.moveTo(p.x + sx * f, p.y + sz * f)))
-          ctx.closePath()
-          ctx.fill()
-        }
-      }
-      ctx.globalAlpha = 1
-      ctx.beginPath()
-      for (const s of trees) {
-        ctx.moveTo(s.x - 1.8 * s.r + 2.6 * s.r, s.z - 1.2 * s.r)
-        ctx.ellipse(s.x - 1.8 * s.r, s.z - 1.2 * s.r, 2.6 * s.r, 2.2 * s.r, 0, 0, 7)
-      }
-      ctx.fill()
-
-      if (theme.sky !== 'night') return
-      // Floodlights reach the track and its surroundings. Everything further out is dark.
-      const dark = document.createElement('canvas')
-      dark.width = dark.height = size
-      const shade = dark.getContext('2d')!
-      shade.fillStyle = 'rgba(6,9,18,.8)'
-      shade.fillRect(0, 0, size, size)
-      shade.setTransform(ctx.getTransform())
-      shade.globalCompositeOperation = 'destination-out'
-      shade.lineJoin = 'round'
-      for (let w = 150; w >= 40; w -= 11) {
-        shade.strokeStyle = 'rgba(0,0,0,.2)'
-        shade.lineWidth = w
-        shade.stroke(track)
-      }
-      ctx.resetTransform()
-      ctx.drawImage(dark, 0, 0)
-    })
-    return texture
+    return mesh
   }
 
   /** The height of the land, or of the lower road where one passes over another. */
-  private level(x: number, z: number, y: number) {
+  private level = (x: number, z: number, y: number) => {
     const low = this.course.lowestNear(x, z, 22)
     return low < y - 3.5 ? low : y
-  }
-
-  private terrain(area: { x0: number; z0: number; w: number; d: number }, water: Lake[]) {
-    const { course } = this
-    const g = new THREE.PlaneGeometry(area.w, area.d, CELLS, CELLS)
-    g.rotateX(-Math.PI / 2)
-    g.translate(area.x0 + area.w / 2, 0, area.z0 + area.d / 2)
-    const p = g.getAttribute('position')
-    for (let i = 0; i < p.count; i++) {
-      const [x, z] = [p.getX(i), p.getZ(i)]
-      const s = course.survey(x, z)
-      let y = s.y
-      if (s.away < 60) {
-        // Sink the land under the road and its verge, which are drawn as their own surface,
-        // and follow the lower road where one passes over another.
-        y = this.level(x, z, y) - 2.4 * (1 - THREE.MathUtils.smoothstep(s.away, 13, 25))
-      }
-      const lake = s.away > 18 && water.find((w) => inside(w.pts, x, z))
-      if (lake) y = Math.min(y, lake.level - 1.5)
-      p.setY(i, y)
-    }
-    g.computeVertexNormals()
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.count * 3).fill(1), 3))
-    return g
-  }
-
-  private water(water: Lake[]) {
-    const b = new Builder()
-    const blue = new THREE.Color({ day: '#3f7d9c', dusk: '#476a86', night: '#1c3646' }[this.theme.sky])
-    for (const { pts, level } of water) {
-      const v = (i: number): Point => [pts[i].x, level, pts[i].y]
-      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(pts, [])) b.triangle(v(k), v(j), v(i), blue)
-    }
-    this.add(b, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0.1, side: THREE.DoubleSide }))
   }
 
   /** Reads an outline, nudges it clear of the road, and drops it if the road still runs through. */
@@ -277,185 +243,250 @@ export class World {
     return block
   }
 
-  private solids(scenery: Scenery) {
-    const walls = new Builder()
-    const roofs = new Builder()
-    const next = random(9)
-    const shades = ['#d9d4c8', '#c7c9c8', '#e4ddcd', '#b9b4aa', '#d3c3ac', '#a9b1b6'].map((c) => new THREE.Color(c))
-    const roof = ['#8d8f90', '#a09a90', '#777c80', '#a7755f'].map((c) => new THREE.Color(c))
-    for (const s of scenery.buildings) {
-      const b = this.block(s, 2.5)
-      if (!b) continue
-      const shade = shades[Math.floor(next() * shades.length)]
-      const top = b.base + b.h
-      const seed = Math.floor(next() * 8)
-      b.pts.forEach((p, i) => {
-        const q = b.pts[(i + 1) % b.pts.length]
-        const [u, v] = [p.distanceTo(q) / 8, b.h / 3.5]
-        walls.quad([q.x, b.base - 3, q.y], [p.x, b.base - 3, p.y], [p.x, top, p.y], [q.x, top, q.y], shade,
-          [seed + u, -3 / 3.5, seed, -3 / 3.5, seed, v, seed + u, v])
-      })
-      const tint = roof[Math.floor(next() * roof.length)]
-      const v = (i: number): Point => [b.pts[i].x, top, b.pts[i].y]
-      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(b.pts, [])) roofs.triangle(v(k), v(j), v(i), tint)
-    }
-    const lit = litWindows()
-    lit.repeat.set(1 / 4, 1 / 8)
-    this.add(walls, new THREE.MeshStandardMaterial({
-      vertexColors: true, map: windows(), side: THREE.DoubleSide, color: this.theme.sky === 'night' ? '#6d7382' : '#ffffff',
-      ...(this.theme.sky !== 'day' && { emissive: '#ffffff', emissiveMap: lit, emissiveIntensity: 1.6 }),
-    }))
-    this.add(roofs, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }))
-  }
-
-  /** Grandstands: seats that climb away from the track, over solid walls. */
-  private stands(scenery: Scenery) {
-    const seats = new Builder()
-    const walls = new Builder()
-    const white = new THREE.Color('#ffffff')
-    const side = new THREE.Color('#9aa1a7')
+  private stands(scenery: Scenery): { block: Block; plan: StandPlan }[] {
+    const { course } = this
+    const start = course.startLine()
+    const out: { block: Block; plan: StandPlan }[] = []
     for (const s of scenery.stands) {
-      const b = this.block(s, 5)
-      if (!b) continue
-      const [near, far] = [Math.min(...b.away), Math.max(...b.away)]
-      const middle = b.box.getCenter(new THREE.Vector2())
-      const { dx, dz } = this.course.at(this.course.survey(middle.x, middle.y).progress)
-      const deep = Math.max(far - near, 2)
-      const height = b.away.map((d) => b.base + 1.4 + ((d - near) / deep) * Math.max(b.h - 1.4, 3))
-      const v = (i: number): Point => [b.pts[i].x, height[i], b.pts[i].y]
-      const uv = (i: number) => [(b.pts[i].x * dx + b.pts[i].y * dz) / 12, (b.away[i] - near) / 5.1]
-      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(b.pts, [])) {
-        seats.triangle(v(k), v(j), v(i), white, [...uv(k), ...uv(j), ...uv(i)])
-      }
-      b.pts.forEach((p, i) => {
-        const j = (i + 1) % b.pts.length
-        const q = b.pts[j]
-        walls.quad([q.x, b.base - 3, q.y], [p.x, b.base - 3, p.y], [p.x, height[i], p.y], [q.x, height[j], q.y], side)
-      })
+      const block = this.block(s, 5)
+      if (!block) continue
+      const runs = slices(course, block.pts)
+      if (!runs.length) continue
+      const deep = Math.max(...runs.map((r) => r.reduce((m, q) => m + q.near.distanceTo(q.far), 0) / r.length))
+      const middle = block.box.getCenter(new THREE.Vector2())
+      const m = course.survey(middle.x, middle.y).progress * course.length - start
+      const toStart = Math.abs(((m + course.length * 1.5) % course.length) - course.length / 2)
+      const plan = { runs, base: block.base, tall: rise(block.h, deep), roofed: deep > 7 && roofed(block, toStart) }
+      block.h = plan.tall + (plan.roofed ? 6 : 1)
+      out.push({ block, plan })
     }
-    this.add(seats, new THREE.MeshStandardMaterial({ vertexColors: true, map: crowd(), side: THREE.DoubleSide }))
-    this.add(walls, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }))
+    return out
   }
 
-  /** Plants the trees, and returns where their shadows fall. */
-  private trees(scenery: Scenery, water: Lake[]) {
-    const { course, theme } = this
+  /** Whether a spot is open ground, `gap` metres clear of everything. Taking it keeps trees away. */
+  private free = (x: number, z: number, gap: number) => {
+    const at = new THREE.Vector2(x, z)
+    if (this.pits?.(x, z, gap) || this.blocks.some((b) => b.box.distanceToPoint(at) < gap) || this.taken.some((t) => t.distanceTo(at) < 5)) return false
+    if (this.water.some((w) => inside(w.pts, x, z))) return false
+    const s = this.course.survey(x, z)
+    if (s.away < this.fence(s.progress, x, z) + gap) return false
+    this.taken.push(at)
+    return true
+  }
+
+  /** Metres from the middle of the road to the barrier on the same side as a point. */
+  private fence(progress: number, x: number, z: number) {
+    const { all } = this.strip
+    const i = Math.floor(progress * all.length) % all.length
+    const { pose } = all[i]
+    const side = (x - pose.x) * -pose.dz + (z - pose.z) * pose.dx < 0 ? -1 : 1
+    const off = this.barriers[i * 2 + (side > 0 ? 1 : 0)]
+    return Math.abs(this.strip.edge(i, side)) + (Number.isNaN(off) ? (this.theme.walls ? 3 : 11) : off) + (this.banks.has(i * side) ? 23 : 0)
+  }
+
+  /** A line behind the pit building where lorries can park. */
+  private paddock(lane: THREE.Vector2[]): THREE.Vector2[] {
+    const { course } = this
+    const out: THREE.Vector2[] = []
+    const inner = lane.slice(Math.floor(lane.length * 0.3), Math.ceil(lane.length * 0.7))
+    if (inner.length < 2 || this.theme.walls) return out
+    for (const p of [inner[0], inner[inner.length - 1]]) {
+      const c = course.at(course.survey(p.x, p.y).progress)
+      const [ox, oz] = [p.x - c.x, p.y - c.z]
+      const d = Math.hypot(ox, oz)
+      if (d < 4) return []
+      let last = 40
+      for (let k = 10; k < 80; k += 2) if (this.blocked(p.x + (ox / d) * k, p.y + (oz / d) * k)) last = Math.max(last, k + 10)
+      out.push(new THREE.Vector2(p.x + (ox / d) * last, p.y + (oz / d) * last))
+    }
+    return out
+  }
+
+  /** Forest on the hills past the edge of the map. */
+  private farWoods(spot: ReturnType<typeof horizon>['spot']): Tree[] {
+    const { place, theme } = this
+    if (!place.wooded || theme.sky === 'night') return []
+    const next = random(44)
+    const out: Tree[] = []
+    const far = new THREE.Color(1, 1, 1)
+    for (let k = 0; k < 4200 * place.wooded; k++) {
+      const turn = next()
+      // Forest and fields change over with the bearing and the distance.
+      const away = 15 + next() ** 1.5 * 1500
+      const patch = 0.5 + 0.5 * Math.sin(turn * 40 + Math.sin(away / 160) * 2)
+      if (patch > place.wooded + 0.25) continue
+      const at = spot(turn, away)
+      if (!at) continue
+      let roll = next()
+      const species = place.trees.find(([, share]) => (roll -= share) <= 0)?.[0] ?? place.trees[0][0]
+      out.push({ ...at, y: at.y - 1, species, size: 1.1 + away / 900, turn: 0, tint: far.clone().multiplyScalar(0.7 + next() * 0.3) })
+    }
+    return out
+  }
+
+  /** Finds the spectator banks, keeping only sections with open ground behind the barrier. */
+  private bankSides(): { i: number; side: -1 | 1 }[] {
+    const { course, strip, place, barriers } = this
+    const { corners } = course.replay.meta
+    const n = strip.all.length
+    const at = (number: number) => {
+      const c = corners.find((k) => k.n === number)
+      return c ? Math.floor(course.survey(c.x / 10, -c.y / 10).progress * n) : null
+    }
+    const out: { i: number; side: -1 | 1 }[] = []
+    for (const [from, to, known] of place.banks ?? []) {
+      const [a, b] = [at(from), at(to)]
+      if (a === null || b === null) continue
+      const span = ((b - a + n) % n) + 1
+      const open = (i: number, side: -1 | 1) => {
+        const wall = barriers[i * 2 + (side > 0 ? 1 : 0)]
+        if (Number.isNaN(wall)) return false
+        const s = strip.all[i]
+        return [6, 14, 24].every((d) => {
+          const off = strip.edge(i, side) + (wall + d) * side
+          const [x, z] = [s.pose.x - s.pose.dz * off, s.pose.z + s.pose.dx * off]
+          return !this.blocked(x, z) && course.survey(x, z).away > Math.abs(off) - 3 && !this.water.some((w) => inside(w.pts, x, z))
+        })
+      }
+      const list = Array.from({ length: span }, (_, k) => (a + k) % n)
+      const bend = list.reduce((sum, i) => sum + strip.all[i].bend, 0)
+      // Where no source says which side, take the one with more open ground.
+      const count = (side: -1 | 1) => list.filter((i) => open(i, side)).length
+      const side = known ? (bend > 0 ? -1 : 1) : count(-1) > count(1) ? -1 : 1
+      for (const i of list) {
+        if (!open(i, side)) continue
+        out.push({ i, side })
+        this.banks.add(i * side)
+      }
+    }
+    return out
+  }
+
+  private addBanks(where: { i: number; side: -1 | 1 }[], people: Builder) {
+    const { strip, barriers } = this
+    const n = strip.all.length
+    const next = random(71)
+    const [position, away, index]: number[][] = [[], [], []]
+    for (const { i, side } of where) {
+      const j = (i + 1) % n
+      if (!this.banks.has(j * side)) continue
+      const point = (k: number) => {
+        const wall = barriers[k * 2 + (side > 0 ? 1 : 0)]
+        // A bank shrinks to nothing at its ends.
+        const f = [-1, 0, 1].filter((m) => this.banks.has((k + m + n) % n * side)).length < 3 ? 0.15 : 1
+        return (d: number, up: number): [number, number, number] => {
+          const [x, y, z] = strip.ground(k, side, wall + d)
+          return [x, y + up * (up > 0 ? f : 1), z]
+        }
+      }
+      const [a, b] = [point(i), point(j)]
+      const first = away.length
+      for (const p of [a, b]) for (const [d, up] of BANK.shape) {
+        position.push(...p(d, up))
+        away.push(25 + d)
+      }
+      const m = BANK.shape.length
+      for (let k = 0; k + 1 < m; k++) {
+        const quad = [first + k, first + k + 1, first + m + k + 1, first + m + k]
+        if (side < 0) quad.reverse()
+        index.push(quad[0], quad[1], quad[2], quad[0], quad[2], quad[3])
+      }
+      addBankCrowd(people, a, b, i * 0.25, next)
+    }
+    if (!index.length) return null
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    g.setAttribute('away', new THREE.Float32BufferAttribute(away, 1))
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.length).fill(1), 3))
+    g.setIndex(index)
+    g.computeVertexNormals()
+    return g
+  }
+
+  /** Tells where no grass grows, for the tufts. */
+  private bare(scenery: Scenery, lane: THREE.Vector2[]) {
+    const beds = [...scenery.sand, ...scenery.paved].map(outline).filter((p) => p.length > 2).map((pts) => ({ pts, box: new THREE.Box2().setFromPoints(pts) }))
+    const strip = new THREE.Box2().setFromPoints(lane.length ? lane : [new THREE.Vector2(1e9, 1e9)]).expandByScalar(18)
+    const at = new THREE.Vector2()
+    return (x: number, z: number) =>
+      !!this.pits?.(x, z, 0.5) ||
+      beds.some((b) => b.box.containsPoint(at.set(x, z)) && inside(b.pts, x, z)) ||
+      // The whole apron between the pit wall and the garages, not just the lane.
+      (strip.containsPoint(at.set(x, z)) && lane.some((p) => Math.hypot(p.x - x, p.y - z) < 17))
+  }
+
+  private trees(scenery: Scenery): Tree[] {
+    const { course, theme, place } = this
     const next = random(33)
-    const spots: { x: number; y: number; z: number }[] = []
-    const clear = theme.walls ? 6 : 13
-    const plant = (x: number, z: number, thin: boolean) => {
+    const out: Tree[] = []
+    const species = (x: number, z: number) => {
+      // Kinds of tree grow in groups, with a few strays.
+      const patch = 0.5 + 0.5 * Math.sin(x / 47 + 1.3 * Math.sin(z / 61)) * Math.sin(z / 53 + 1.7 * Math.sin(x / 71))
+      let roll = next() < 0.65 ? patch : next()
+      for (const [kind, share] of place.trees) if ((roll -= share) <= 0) return kind
+      return place.trees[0][0]
+    }
+    const plant = (x: number, z: number, size: number, thin: boolean, kind = species(x, z)): boolean => {
       const s = course.survey(x, z)
-      const e = course.edges(s.progress)
-      if (s.away < Math.max(e.left, e.right) + clear) return
+      const spread = (TREE[kind].wide / 2) * size
+      if (s.away < this.fence(s.progress, x, z) + (theme.walls ? 1.5 : 2) + spread * (theme.walls ? 0.4 : 0.75)) return false
       // Woods are drawn thickest where the cameras go.
-      if (thin && next() > Math.min(1, 160 / s.away)) return
-      if (this.blocked(x, z) || water.some((w) => inside(w.pts, x, z))) return
-      spots.push({ x, y: s.away < 60 ? this.level(x, z, s.y) : s.y, z })
+      if (thin && next() > Math.min(1, 260 / s.away)) return false
+      if (this.blocked(x, z) || this.water.some((w) => inside(w.pts, x, z)) || this.taken.some((t) => Math.hypot(t.x - x, t.y - z) < 7)) return false
+      const dark = nightFade(theme, s.away)
+      const shade = (0.82 + next() * 0.36) * dark
+      const tint = new THREE.Color(shade * (0.94 + next() * 0.16), shade, shade * (0.84 + next() * 0.18))
+      out.push({ x, y: s.away < 60 ? this.level(x, z, s.y) : s.y, z, species: kind, size, turn: next() * 6.28, tint })
+      return true
     }
     const single = Math.max(1, Math.ceil(scenery.trees.length / 2 / 1500))
-    for (let i = 0; i + 1 < scenery.trees.length; i += 2 * single) plant(scenery.trees[i] / 10, -scenery.trees[i + 1] / 10, false)
+    for (let i = 0; i + 1 < scenery.trees.length; i += 2 * single) plant(scenery.trees[i] / 10, -scenery.trees[i + 1] / 10, 0.5 + next() * 0.35, false)
 
-    const woods = scenery.woods.map(outline).filter((p) => p.length > 2)
-    const areas = woods.map((p) => Math.abs(THREE.ShapeUtils.area(p)))
-    const total = areas.reduce((a, b) => a + b, 0)
-    const spacing = Math.max(75, total / (MAX_TREES * 2))
-    woods.forEach((pts, i) => {
+    const woods = scenery.woods.map(outline).filter((p) => p.length > 2 && Math.abs(THREE.ShapeUtils.area(p)) > 60)
+    // The edge of a wood is what people see, so plant it closely, a few trees deep, with bushes in front.
+    const filled = new Set<string>()
+    const room = (x: number, z: number, cell: number) => {
+      const key = `${cell}:${Math.floor(x / cell)},${Math.floor(z / cell)}`
+      return !filled.has(key) && !!filled.add(key)
+    }
+    let bushes = 0
+    for (const pts of woods) {
+      pts.forEach((p, i) => {
+        const q = pts[(i + 1) % pts.length]
+        const long = p.distanceTo(q)
+        const [ux, uz] = [(q.x - p.x) / long, (q.y - p.y) / long]
+        if (course.survey((p.x + q.x) / 2, (p.y + q.y) / 2).away > 190 + long / 2) return
+        for (const [depth, gap] of EDGE) {
+          for (let m = next() * gap; m < long && out.length < MOST_TREES; m += gap * (0.75 + next() * 0.5)) {
+            const d = depth + (next() - 0.5) * 2.5
+            // Outlines run one way round, so the inside is always on the same side.
+            const [x, z] = [p.x + ux * m - uz * d, p.y + uz * m + ux * d]
+            if (depth === 0) {
+              if (bushes < 1800 && room(x, z, 3)) bushes += Number(plant(x, z, 0.2 + next() * 0.22, false, 'broadleaf'))
+            } else if (inside(pts, x, z) && room(x, z, 4)) plant(x, z, 0.75 + next() * 0.45, false)
+          }
+        }
+      })
+    }
+    const total = woods.reduce((sum, p) => sum + Math.abs(THREE.ShapeUtils.area(p)), 0)
+    const spacing = Math.max(45, total / 9000)
+    for (const pts of woods) {
       const box = new THREE.Box2().setFromPoints(pts)
-      const tries = Math.min(6000, ((box.max.x - box.min.x) * (box.max.y - box.min.y)) / spacing)
-      if (areas[i] < 60) return
-      for (let k = 0; k < tries && spots.length < MAX_TREES; k++) {
-        const [x, z] = [box.min.x + next() * (box.max.x - box.min.x), box.min.y + next() * (box.max.y - box.min.y)]
-        if (inside(pts, x, z)) plant(x, z, true)
+      const [w, d] = [box.max.x - box.min.x, box.max.y - box.min.y]
+      const tries = Math.min(9000, (w * d) / spacing)
+      for (let k = 0; k < tries && out.length < MOST_TREES; k++) {
+        const [x, z] = [box.min.x + next() * w, box.min.y + next() * d]
+        if (inside(pts, x, z) && room(x, z, 5)) plant(x, z, 0.95 + next() * 0.5, true)
       }
-    })
-    const shadows: { x: number; z: number; r: number }[] = []
-    if (!spots.length) return shadows
-
-    const crown: THREE.BufferGeometry = theme.palms ? palmCrown() : new THREE.IcosahedronGeometry(1, 1)
-    const q = crown.getAttribute('position')
-    const shape = random(2)
-    const dents = new Map<string, number>()
-    for (let i = 0; i < q.count && !theme.palms; i++) {
-      const key = [q.getX(i), q.getY(i), q.getZ(i)].map((v) => v.toFixed(2)).join()
-      if (!dents.has(key)) dents.set(key, 0.8 + shape() * 0.35)
-      const d = dents.get(key)!
-      q.setXYZ(i, q.getX(i) * d * 2.7, 4.9 + q.getY(i) * d * 3.4, q.getZ(i) * d * 2.7)
     }
-    crown.computeVertexNormals()
-    const tall = theme.palms ? 7.4 : 3
-    const trunk = new THREE.CylinderGeometry(0.16, 0.27, tall, 5, 1, true)
-    trunk.translate(0, tall / 2 - 0.6, 0)
-    const leaves = new THREE.InstancedMesh(crown, new THREE.MeshStandardMaterial({ flatShading: true, side: theme.palms ? THREE.DoubleSide : THREE.FrontSide }), spots.length)
-    const trunks = new THREE.InstancedMesh(trunk, new THREE.MeshStandardMaterial({ color: '#5a4a3a' }), spots.length)
-    const m = new THREE.Matrix4()
-    const base = new THREE.Color(theme.trees)
-    spots.forEach((s, i) => {
-      const size = 0.8 + next() * 0.9
-      shadows.push({ x: s.x, z: s.z, r: size })
-      const square = `${Math.floor(s.x / 8)},${Math.floor(s.z / 8)}`
-      this.planted.set(square, [...(this.planted.get(square) ?? []), s])
-      m.makeRotationY(next() * 6.28).scale(new THREE.Vector3(size, size * (0.9 + next() * 0.35), size)).setPosition(s.x, s.y, s.z)
-      leaves.setMatrixAt(i, m)
-      trunks.setMatrixAt(i, m)
-      leaves.setColorAt(i, base.clone().offsetHSL((next() - 0.5) * 0.04, 0, (next() - 0.5) * 0.09))
-    })
-    this.place(leaves)
-    this.place(trunks)
-    return shadows
-  }
-
-  /** A numbered board before each corner, facing the cars. */
-  private boards() {
-    const { course } = this
-    const { corners } = course.replay.meta
-    const faces = new Builder()
-    const posts = new Builder()
-    const white = new THREE.Color('#ffffff')
-    const grey = new THREE.Color('#70767b')
-    corners.slice(0, 32).forEach((c, i) => {
-      const corner = course.survey(c.x / 10, -c.y / 10).progress
-      const p = corner - 25 / course.length
-      const outside = course.bend(corner) > 0 ? -1 : 1
-      const e = course.edges(p)
-      const off = outside * ((outside < 0 ? e.left : e.right) + (this.theme.walls ? 2.6 : 6))
-      const o = course.at(p, off)
-      const s = course.survey(o.x, o.z)
-      if (s.away < Math.abs(off) - 1 || this.blocked(o.x, o.z) || course.isBridge(p)) return
-      const v = (side: number, h: number): Point => [o.x - o.dz * side * 0.8, s.y + h, o.z + o.dx * side * 0.8]
-      const [u, w] = [(i % 8) / 8, 1 - Math.floor(i / 8) / 4]
-      faces.quad(v(-1, 1.9), v(1, 1.9), v(1, 3.5), v(-1, 3.5), white, [u, w - 0.25, u + 0.125, w - 0.25, u + 0.125, w, u, w])
-      posts.box(o.x + o.dx * 0.05, s.y + 1.9, o.z + o.dz * 0.05, 1.6, 1.6, 0.06, o.dx, o.dz, grey)
-      posts.box(o.x + o.dx * 0.06, s.y - 1, o.z + o.dz * 0.06, 0.14, 4.2, 0.08, o.dx, o.dz, grey)
-    })
-    this.add(faces, new THREE.MeshBasicMaterial({ map: boardTexture(corners.map((c) => c.n)) }))
-    this.add(posts, new THREE.MeshStandardMaterial({ vertexColors: true }))
-  }
-
-  /** The start lights, on a beam just past the start line. */
-  private gantry() {
-    const { course } = this
-    const b = new Builder()
-    const lamps = new Builder()
-    const line = (course.startLine() + 12) / course.length
-    const p = course.at(line)
-    const { left, right } = course.edges(line)
-    const dark = new THREE.Color('#2b2f34')
-    const red = new THREE.Color('#5c1414')
-    const at = (off: number) => [p.x - p.dz * off, p.z + p.dx * off]
-    for (const off of [-left - 1.2, right + 1.2]) {
-      const [x, z] = at(off)
-      b.box(x, p.y - 2, z, 0.5, 9.4, 0.5, p.dx, p.dz, dark)
+    for (const t of out) {
+      if (t.size < 0.45) continue
+      const key = `${Math.floor(t.x / 8)},${Math.floor(t.z / 8)}`
+      const list = this.planted.get(key)
+      if (list) list.push(t)
+      else this.planted.set(key, [t])
     }
-    const [mx, mz] = at((right - left) / 2)
-    b.box(mx, p.y + 6.4, mz, left + right + 2.9, 1, 0.6, p.dx, p.dz, dark)
-    for (let i = -2; i <= 2; i++) {
-      const [x, z] = at((right - left) / 2 + i * 1.3)
-      b.box(x, p.y + 5.2, z, 0.8, 1.5, 0.4, p.dx, p.dz, dark)
-      lamps.box(x - p.dx * 0.22, p.y + 5.4, z - p.dz * 0.22, 0.5, 0.45, 0.1, p.dx, p.dz, red)
-      lamps.box(x - p.dx * 0.22, p.y + 6, z - p.dz * 0.22, 0.5, 0.45, 0.1, p.dx, p.dz, red)
-    }
-    this.add(b, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }))
-    this.add(lamps, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }))
+    return out
   }
 }
 
@@ -485,16 +516,3 @@ function lakes(scenery: Scenery, course: Course): Lake[] {
   }))
 }
 
-/** Leaves of a palm: seven that arch up and hang down. */
-function palmCrown() {
-  const b = new Builder()
-  const white = new THREE.Color('#ffffff')
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2
-    const [c, s] = [Math.cos(a), Math.sin(a)]
-    const v = (r: number, h: number, w: number): Point => [c * r - s * w, 6.6 + h, s * r + c * w]
-    b.quad(v(0, 0, -0.15), v(0, 0, 0.15), v(1.5, 0.7, 0.5), v(1.5, 0.7, -0.5), white)
-    b.quad(v(1.5, 0.7, -0.5), v(1.5, 0.7, 0.5), v(3, -0.9, 0.12), v(3, -0.9, -0.12), white)
-  }
-  return b.build()
-}

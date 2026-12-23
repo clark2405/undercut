@@ -1,6 +1,7 @@
 import { type Clock, useTime } from '../clock'
+import { pitStopsOf } from '../engine/pitstops'
 import type { Replay } from '../engine/replay'
-import { surname } from '../format'
+import { pitText, surname } from '../format'
 
 /** The followed car over the 3D view, with buttons to move up and down the running order. */
 export function RaceHud({ replay, clock, car, onStep }: {
@@ -12,7 +13,8 @@ export function RaceHud({ replay, clock, car, onStep }: {
   const t = useTime(clock)
   const row = replay.standings(t).find((s) => s.car === car)!
   const { speed, gear, throttle, brake } = replay.telemetry(car, t)
-  const stopped = row.status === 'retired' ? 'Out of the race' : row.status === 'finished' ? 'Finished' : null
+  const pits = row.status === 'pit' ? pitStopsOf(replay).status(car, t) : null
+  const stopped = row.status === 'retired' ? 'Out of the race' : row.status === 'finished' ? 'Finished' : pits ? pitText(pits) : null
 
   return (
     <section className="hud" aria-label="Followed car">

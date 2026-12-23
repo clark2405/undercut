@@ -10,6 +10,7 @@ import type { Replay } from '../engine/replay'
 import { Cameras, type View } from './cameras'
 import { type CarState, CarFleet } from './cars'
 import { Light } from './light'
+import { clearForPits, pitArea, PitLane } from './pits'
 import { labelTexture } from './textures'
 import { themeOf } from './theme'
 import { Rain } from './weather'
@@ -17,17 +18,6 @@ import { World } from './world'
 
 /** Tallest a driver label gets on screen, in pixels. */
 const LABEL = 24
-
-/** The pit lane and its crews: moves the cars being served, then draws the crews round them. */
-interface Pits {
-  readonly object: THREE.Group
-  adjust(states: CarState[], t: number): void
-  update(t: number, camera: THREE.Vector3): void
-  dispose(): void
-}
-type PitsModule = { PitLane: new (course: Course, replay: Replay, circuit: Circuit | null) => Pits }
-// Found by name, so the 3D view works with or without that file.
-const pitsModule = Object.values(import.meta.glob<PitsModule>('./pits.ts', { eager: true }))[0]
 
 /**
  * 'high' has shadows, and at night a glow round the lights. A device that was too slow for it
@@ -45,7 +35,7 @@ export class Stage {
   private course: Course
   private world: World
   private light: Light
-  private pits: Pits | null
+  private pits: PitLane
   /** Only used at night. By day the picture goes straight to the screen, which is quicker. */
   private composer: EffectComposer | null = null
   private fleet: CarFleet
@@ -73,7 +63,9 @@ export class Stage {
     this.renderer.info.autoReset = false
     this.course = new Course(replay, circuit)
     const theme = themeOf(circuitSlug(replay.meta.circuit))
-    this.world = new World(this.course, circuit, theme)
+    // The pits bring their own building, so the one on the map makes way for it.
+    const surroundings = clearForPits(this.course, replay, circuit)
+    this.world = new World(this.course, surroundings, theme, pitArea(this.course, replay, circuit))
     this.cameras = new Cameras(this.course, this.world)
     this.built = Math.round(performance.now() - from)
     this.fleet = new CarFleet(replay.meta)
@@ -81,12 +73,11 @@ export class Stage {
       if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial) || o.material.transparent) return
       o.castShadow = o.receiveShadow = true
     })
-    this.pits = pitsModule ? new pitsModule.PitLane(this.course, replay, circuit) : null
+    this.pits = new PitLane(this.course, replay, circuit)
     this.light = new Light(this.renderer, this.scene, theme)
     this.light.shadows = quality === 'high'
     this.renderer.toneMappingExposure = this.light.exposure
-    this.scene.add(this.world.object, this.fleet.object, this.rain.object, this.light.object)
-    if (this.pits) this.scene.add(this.pits.object)
+    this.scene.add(this.world.object, this.fleet.object, this.rain.object, this.light.object, this.pits.object)
     if (theme.sky === 'night') this.composer = this.glow()
     this.labels = replay.meta.drivers.map((d) => {
       const [plain, marked] = [labelTexture(d.code, d.color), labelTexture(d.code, d.color, '#ffd400')]
@@ -129,16 +120,18 @@ export class Stage {
       const { speed, brake } = replay.telemetry(car, t)
       return { ...p, visible: !course.isGone(car, t), brake, speed, tyre: replay.currentTyre(car, t).tyre }
     })
-    this.pits?.adjust(states, t)
+    this.pits.adjust(states, t)
     this.fleet.update(states)
 
     const until = Math.min(t, course.lastSeen(this.car))
-    cameras.place(this.view, poses[this.car], course.progress(this.car, until), this.orbit)
+    // The pits may have moved the car, so follow it where it is drawn.
+    const followed = states[this.car]
+    cameras.place(this.view, followed, course.progress(this.car, until), this.orbit, this.view === 'tv' ? this.pits.viewpoint(this.car, t, followed) : null)
     const wet = replay.wetness(t)
     this.world.setWet(wet)
     this.light.setWet(wet)
-    this.light.follow(camera.position, ...this.shaded(poses[this.car]))
-    this.pits?.update(t, camera.position)
+    this.light.follow(camera.position, ...this.shaded(followed))
+    this.pits.update(t, camera.position)
     this.rain.update(t, replay.isRaining(t) ? Math.max(wet, 0.15) : 0, camera.position)
     this.label(states)
     this.script = performance.now() - from
@@ -229,7 +222,7 @@ export class Stage {
   dispose() {
     this.fleet.dispose()
     this.rain.dispose()
-    this.pits?.dispose()
+    this.pits.dispose()
     this.light.dispose()
     this.composer?.passes.forEach((p) => p.dispose())
     this.composer?.dispose()

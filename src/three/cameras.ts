@@ -91,16 +91,16 @@ export class Cameras {
     }
   }
 
-  place(view: View, car: Pose, progress: number, orbit: Orbit) {
+  /** `spot` films the car from somewhere else than the usual trackside cameras, as in the pits. */
+  place(view: View, car: Pick<Pose, 'x' | 'y' | 'z' | 'dx' | 'dz' | 'slope'>, progress: number, orbit: Orbit, spot: THREE.Vector3 | null = null) {
     const { camera, course } = this
     const eye = camera.position
     let fov = 60
     let near = 0.5
     const lap = progress - Math.floor(progress)
     if (view === 'tv') {
-      const spot = this.spots[Math.min(Math.floor(lap * this.spots.length), this.spots.length - 1)]
-      eye.copy(spot)
-      const far = Math.hypot(spot.x - car.x, spot.z - car.z, spot.y - car.y)
+      eye.copy(spot ?? this.spots[Math.min(Math.floor(lap * this.spots.length), this.spots.length - 1)])
+      const far = Math.hypot(eye.x - car.x, eye.z - car.z, eye.y - car.y)
       // A longer lens when the car is far away, as a camera operator would.
       fov = Math.min(50, Math.max(6, THREE.MathUtils.radToDeg(2 * Math.atan(9 / far))))
       near = 1

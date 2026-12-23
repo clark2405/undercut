@@ -1,9 +1,10 @@
 import { type CSSProperties, useMemo } from 'react'
 import { type Clock, useTime } from '../clock'
 import { comparableLaps } from '../engine/compare'
+import { pitStopsOf } from '../engine/pitstops'
 import type { Replay } from '../engine/replay'
 import type { Lap } from '../engine/types'
-import { lapTime, TYRE_NAME } from '../format'
+import { lapTime, pitText, TYRE_NAME } from '../format'
 import { Dial } from './Dial'
 
 function stints(laps: Lap[]) {
@@ -36,6 +37,9 @@ export function DriverPanel({ replay, clock, car, following, rival, onCompare, o
   const last = done[done.length - 1]
   const timed = done.filter((l) => l.time !== null).map((l) => l.time!)
   const total = replay.meta.totalLaps
+  const pits = pitStopsOf(replay)
+  const inPits = pits.status(car, t)
+  const visits = pits.stops[car].filter((s) => s.kind === 'stop' && !s.red && s.enter > 0)
   const comparable = useMemo(
     () => new Set(replay.meta.drivers.flatMap((_, i) => (comparableLaps(replay, i).length ? [i] : []))),
     [replay],
@@ -47,7 +51,7 @@ export function DriverPanel({ replay, clock, car, following, rival, onCompare, o
         <b className="number">{d.number}</b>
         <div>
           <h2>{d.name}</h2>
-          <p>{following ? d.team : `Race leader, ${d.team}`}</p>
+          <p>{status === 'pit' && inPits ? pitText(inPits) : following ? d.team : `Race leader, ${d.team}`}</p>
         </div>
         {following && (
           <button id="unfollow" className="icon" onClick={onClose} aria-label="Stop following" title="Stop following">
@@ -78,6 +82,21 @@ export function DriverPanel({ replay, clock, car, following, rival, onCompare, o
         ))}
         <b style={{ left: `${Math.min(Math.max(replay.progress(car, t) / total, 0), 1) * 100}%` }} />
       </div>
+      {visits.length > 0 && (
+        <div className="visits" role="group" aria-label="Pit stops">
+          <span>Pit stops</span>
+          {visits.map((s) => {
+            const lap = d.laps.findIndex((l) => l.end > s.enter) + 1 || total
+            const stood = s.box ? `${(s.box.to - s.box.from).toFixed(1)} s` : null
+            return (
+              <button key={s.enter} id={`stop-${lap}`} title="Watch this stop" aria-label={`Watch the stop on lap ${lap}${stood ? `, ${stood}` : ''}`}
+                onClick={() => clock.seek((s.box?.from ?? s.enter + 4) - 4)}>
+                <small>L{lap}</small>{stood}
+              </button>
+            )
+          })}
+        </div>
+      )}
       {comparable.has(car) && (
         <label className="versus">
           <span>Compare laps with</span>

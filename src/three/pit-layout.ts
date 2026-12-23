@@ -1,7 +1,7 @@
 import type { Circuit } from '../engine/circuit'
 import { circuitSlug } from '../engine/circuit'
 import type { Course, Pose } from '../engine/course'
-import { type LanePath, type PitStop, PitStops } from '../engine/pitstops'
+import { type LanePath, type PitStop, type PitStops, pitStopsOf } from '../engine/pitstops'
 import type { Replay } from '../engine/replay'
 import { inside, outline } from './mesh'
 
@@ -16,8 +16,8 @@ export const FAST = 3.5
 const WALL = 0.3
 const WALKWAY = 1.7
 /** Metres a car takes to swing from the fast lane into its box, and back out. */
-const SWING_IN = 19
-const SWING_OUT = 16
+const SWING_IN = 21
+const SWING_OUT = 17
 /** How much a car waiting behind its team-mate leaves between the two, middle to middle. */
 const QUEUE = 7.2
 /** Seconds a retired car stands in its box, and how long the crew takes to push it in. */
@@ -40,6 +40,11 @@ export interface Plot {
   at: number
   width: number
 }
+
+/** Seconds outside the pits over which a car goes back to where the timing puts it. */
+const EASE = 15
+/** Metres at either end of the lane over which it runs into the road. */
+const EDGE = 45
 
 const smooth = (f: number) => {
   const x = Math.max(0, Math.min(1, f))
@@ -341,6 +346,9 @@ interface Plan {
   push: number | null
 }
 
+/** Doorways in a stretch of garage, all of the same width. */
+export const doorsIn = (width: number) => Math.max(2, Math.round((width - 0.6) / 6))
+
 /** How each car moves through the pits. Holds no clock: the same time always gives the same place. */
 export class PitMotion {
   readonly plans: Plan[][]
@@ -469,7 +477,7 @@ export class PitMotion {
     const lane = fast * smooth((u - from + 45) / 40) * (1 - smooth((u - to - 5) / 45))
     if (plan.box === null) return lane
     const d = u - plan.box
-    const swing = d < 0 ? smooth((d + SWING_IN) / (SWING_IN - 1.5)) : 1 - smooth((d - 0.8) / SWING_OUT)
+    const swing = d < 0 ? smooth((d + SWING_IN) / (SWING_IN - 3)) : 1 - smooth((d - 1.8) / SWING_OUT)
     return lane + (box - lane) * swing
   }
 
@@ -482,17 +490,22 @@ export class PitMotion {
     return { x: p.x, y: p.y, z: p.z, dx: (b.x - a.x) / len, dz: (b.z - a.z) / len, slope: (b.y - a.y) / len }
   }
 
-  /** Reverses a retired car round a quarter turn into the garage, nose out. */
+  /** Reverses a retired car round a quarter turn and through a doorway into the garage, nose out. */
   private pushed(plan: Plan, f: number): Pose {
     const { layout } = this
     const home = plan.box!
-    const turn = 5.4
+    const { width } = layout.plots.find((p) => p.team === layout.replay.meta.drivers[plan.stop.car].team)!
+    const doors = doorsIn(width)
+    // The middle of the doorway that is nearest to one comfortable turn behind the box.
+    const ways = Array.from({ length: doors }, (_, i) => ((i + 0.5) * width) / doors - width / 2).filter((d) => d > 4)
+    const back = ways[0] ?? 5.4
+    const turn = Math.min(5.4, back)
     const arc = (turn * Math.PI) / 2
-    const deep = layout.front + 3.6 - layout.box - turn
-    const go = smooth(f) * (arc + deep)
-    const angle = Math.min(go / turn, Math.PI / 2)
-    const straight = Math.max(0, go - arc)
-    const p = layout.at(home - Math.sin(angle) * turn, layout.box + (1 - Math.cos(angle)) * turn + straight)
+    const go = smooth(f) * (back - turn + arc + layout.front + 3.6 - layout.box - turn)
+    const first = Math.min(go, back - turn)
+    const angle = Math.min((go - first) / turn, Math.PI / 2)
+    const last = Math.max(0, go - first - arc)
+    const p = layout.at(home - first - Math.sin(angle) * turn, layout.box + (1 - Math.cos(angle)) * turn + last)
     const [c, s] = [Math.cos(angle), -Math.sin(angle) * layout.side]
     return { x: p.x, y: p.y, z: p.z, dx: p.dx * c - p.dz * s, dz: p.dz * c + p.dx * s, slope: 0 }
   }
@@ -504,47 +517,78 @@ export class PitMotion {
   place(car: number, t: number, road: Pose): { pose: Pose; plan: Plan } | null {
     const { layout } = this
     const { course, lane } = layout
+    const { finish } = layout.replay.meta.drivers[car]
     for (const plan of this.plans[car]) {
       const { enter, exit } = plan.stop
-      if (t < enter - 15) continue
-      // Where the timing is only estimated, it can be well past the exit when the car gets
-      // there. The car then makes up the difference on the road.
-      const over = exit === null ? 0 : layout.past(course.progress(car, exit))
-      const settle = 15 + (over * course.length) / 25
-      if (exit !== null && t > exit + settle) continue
-      const { finish } = layout.replay.meta.drivers[car]
-      if (finish !== null && t > finish && (exit === null || t > exit)) continue
+      if (t < enter - EASE || (exit !== null && t > exit + EASE)) continue
+      // Cars that come in after the flag are on their way to the paddock, not to a stop.
+      if (finish !== null && (enter > finish - 1 || (t > finish && (exit === null || t > exit)))) continue
+      if (plan.push !== null && t > plan.push) return { pose: this.pushed(plan, (t - plan.push) / PUSH), plan }
+
       let u: number
-      const { marks } = plan
-      // Outside the pits the timing says how far round the lap a car is. Share that distance
-      // out along the lane, so the two meet at both ends and nothing jumps.
-      if (t < enter) {
-        const [now, then] = [course.progress(car, t), course.progress(car, enter)]
-        u = marks[0].u * (1 - ((then - now) * course.length) / layout.way(layout.start, then))
-      } else if (exit !== null && t > exit) {
-        const [now, then] = [course.progress(car, t), course.progress(car, exit)]
-        const u0 = marks[marks.length - 1].u
-        u = u0 + (lane.length - u0) * (((now - then) * course.length) / layout.way(then, layout.end))
-        if (over > 0) return { pose: course.at(now - over * (1 - smooth((t - exit) / settle))), plan }
+      let on = road
+      if (t < enter || (exit !== null && t > exit)) {
+        const lap = this.approach(plan, t)
+        const now = course.progress(car, t)
+        const level = course.at(now)
+        const across = (road.z - level.z) * level.dx - (road.x - level.x) * level.dz
+        on = course.at(lap, across)
+        // Metres past the start of the lane, or short of its end.
+        const near = (d: number) => (d - Math.round(d)) * course.length
+        u = t < enter ? near(lap - layout.start) : lane.length + near(lap - layout.end)
       } else {
-        if (plan.push !== null && t > plan.push) return { pose: this.pushed(plan, (t - plan.push) / PUSH), plan }
         u = this.along(plan, t)
-        if (over > 0 && u > lane.length - 45) {
-          road = course.at(layout.end - (lane.length - u) / course.length)
-        }
+        if (u > lane.length - EDGE) on = course.at(layout.end - (lane.length - u) / course.length)
+        else if (u < EDGE) on = course.at(layout.start + u / course.length)
       }
-      const w = smooth(u / 45) * (1 - smooth((u - lane.length + 45) / 45))
-      if (w <= 0) continue
+      const w = smooth(u / EDGE) * (1 - smooth((u - lane.length + EDGE) / EDGE))
+      if (w <= 0) return { pose: on, plan }
       const p = this.pose(plan, u)
       if (w >= 1) return { pose: p, plan }
-      const [hx, hz] = [mix(road.dx, p.dx, w), mix(road.dz, p.dz, w)]
+      const [hx, hz] = [mix(on.dx, p.dx, w), mix(on.dz, p.dz, w)]
       const len = Math.hypot(hx, hz) || 1
       return {
         plan,
-        pose: { x: mix(road.x, p.x, w), y: mix(road.y, p.y, w), z: mix(road.z, p.z, w), dx: hx / len, dz: hz / len, slope: mix(road.slope, p.slope, w) },
+        pose: { x: mix(on.x, p.x, w), y: mix(on.y, p.y, w), z: mix(on.z, p.z, w), dx: hx / len, dz: hz / len, slope: mix(on.slope, p.slope, w) },
       }
     }
     return null
+  }
+
+  /**
+   * How far round the lap a car is just before the entry or after the exit. The timing jumps
+   * about there, as it knows nothing of the pits. So close to the lane the car goes by its
+   * speed from where the lane puts it, and by the timing again a few seconds away.
+   */
+  private approach(plan: Plan, t: number): number {
+    const { layout } = this
+    const { course, lane } = layout
+    const { car, enter, exit } = plan.stop
+    const before = t < enter
+    const gate = before ? enter : exit!
+    const timed = course.progress(car, gate)
+    const u = before ? plan.marks[0].u : plan.marks[plan.marks.length - 1].u
+    const line = before ? layout.start + u / course.length : layout.end - (lane.length - u) / course.length
+    const led = timed + (line - timed - Math.round(line - timed))
+    const now = course.progress(car, t)
+    const moved = layout.limit === null ? now - timed : this.driven(car, gate, t) / course.length
+    return mix(led + moved, now, smooth(Math.abs(t - gate) / EASE))
+  }
+
+  /** Metres a car drove from one time to another by its speed. Negative when that is earlier. */
+  private driven(car: number, from: number, to: number): number {
+    const { dt } = this.layout.replay.meta
+    const { speed } = this.layout.replay.cars[car]
+    const at = (t: number) => {
+      const f = Math.max(0, Math.min(t / dt, speed.length - 1.0001))
+      const i = Math.floor(f)
+      return (speed[i] + (speed[i + 1] - speed[i]) * (f - i)) / 3.6
+    }
+    const n = Math.max(1, Math.ceil(Math.abs(to - from) / dt))
+    const step = (to - from) / n
+    let sum = 0
+    for (let i = 0; i < n; i++) sum += ((at(from + i * step) + at(from + (i + 1) * step)) / 2) * step
+    return sum
   }
 }
 
@@ -558,7 +602,7 @@ function ramp(f: number, up: number, down: number): number {
 
 /** Reads the pits of a race, or null when there is nothing to say where the lane runs. */
 export function layPits(course: Course, replay: Replay, circuit: Circuit | null): PitMotion | null {
-  const pits = new PitStops(replay)
+  const pits = pitStopsOf(replay)
   if (!pits.lane || !pits.boxes.length) return null
   return new PitMotion(new PitLayout(course, replay, pits, pits.lane, circuit))
 }

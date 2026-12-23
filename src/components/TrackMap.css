@@ -1,7 +1,7 @@
 .map-key { position: absolute; left: calc(var(--left) + 4px); right: calc(var(--right) + 4px); bottom: calc(var(--bottom) - 44px); min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; pointer-events: none; }
-.map-key p, .map-key a { text-shadow: 0 0 4px var(--page), 0 0 4px var(--page), 0 0 8px var(--page); }
-.map-key p { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; font-weight: 550; }
-.map-key a { margin-right: auto; font-size: 12px; pointer-events: auto; padding: 8px 0; white-space: nowrap; }
+.map-key p, .map-key a { background: var(--panel); border-radius: 999px; }
+.map-key p { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding: 6px 14px; font-weight: 550; }
+.map-key a { flex: none; margin-right: auto; font-size: 12px; pointer-events: auto; padding: 7px 12px; white-space: nowrap; }
 .map-key span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .map-key em { font-style: normal; white-space: pre; }
 .map-key span em { margin: 0 -6px; }
@@ -13,13 +13,13 @@
 .map-key button:hover { background: color-mix(in srgb, var(--raised) 90%, var(--ink)); }
 .map-key button[aria-pressed='true'] { background: var(--ink); color: var(--page); }
 @media (max-width: 1080px) {
-  .map-key { gap: 8px; }
-  .map-key p { gap: 8px; flex-wrap: nowrap; white-space: nowrap; }
+  .map-key { gap: 6px; }
+  .map-key p { gap: 6px; padding: 6px 10px; flex-wrap: nowrap; white-space: nowrap; }
   .map-key span { gap: 4px; }
   .map-key em { display: none; }
-  .map-key .ramp { width: 40px; }
-  .map-key a { font-size: 11px; }
-  .map-key button { padding: 0 12px; }
+  .map-key .ramp { width: 26px; }
+  .map-key a { font-size: 11px; padding: 8px 9px; }
+  .map-key button { padding: 0 10px; font-size: 13px; }
 }
 @media (max-width: 860px) {
   .map-key { left: 12px; right: 12px; bottom: 4px; }
