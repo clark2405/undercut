@@ -4,6 +4,8 @@ Replay a real Formula 1 race in the browser. Every car moves on the track map fr
 
 It covers 70 of the 71 Grands Prix from 2024 to 2026.
 
+**[Open the live site](https://clark2405.github.io/undercut/)**
+
 ![Undercut showing lap 19 at Silverstone, with Hamilton taking the lead in the rain](docs/screenshot.png)
 
 ## What it does
