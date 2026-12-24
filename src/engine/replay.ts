@@ -1,3 +1,4 @@
+import { startKind } from '../start'
 import type { Lanes } from './traffic'
 import type { CarSamples, Driver, Lap, Neutral, RaceMeta } from './types'
 
@@ -24,6 +25,9 @@ export interface Telemetry {
   brake: boolean
 }
 
+/** No car gains more speed than this off the line, in km/h per second. */
+const LAUNCH = 45
+
 /** Answers "what did the race look like at time t?". Holds no clock and no UI state. */
 export class Replay {
   /** Where the cars are across the road, for the 3D view. It may arrive after the race itself. */
@@ -31,12 +35,14 @@ export class Replay {
   /** Settles once `lanes` is there, or is known to be missing. */
   lanesLoaded?: Promise<void>
   readonly duration: number
+  private readonly standing: boolean
 
   constructor(
     readonly meta: RaceMeta,
     readonly cars: CarSamples[],
   ) {
     this.duration = (meta.samples - 1) * meta.dt
+    this.standing = startKind(meta) === 'lights'
   }
 
   private locate(t: number) {
@@ -64,8 +70,10 @@ export class Replay {
     const c = this.cars[car]
     const { i, f } = this.locate(t)
     const flags = c.flags[f < 0.5 ? i : i + 1]
+    const speed = c.speed[i] + (c.speed[i + 1] - c.speed[i]) * f
     return {
-      speed: c.speed[i] + (c.speed[i + 1] - c.speed[i]) * f,
+      // In some races the feed is up to a second ahead at the start, and has cars moving under red lights.
+      speed: this.standing && t < 10 ? Math.min(speed, LAUNCH * Math.max(0, t)) : speed,
       throttle: c.throttle[i] + (c.throttle[i + 1] - c.throttle[i]) * f,
       gear: flags & 15,
       brake: (flags & 16) !== 0,

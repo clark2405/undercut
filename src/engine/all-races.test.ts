@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { startKind } from '../start'
 import type { Replay } from './replay'
 import { loadFromDisk, raceIndex } from './testing'
 
@@ -38,6 +39,9 @@ describe.each(raceIndex())('$season $race', ({ id }) => {
       expect(c.x.every(Number.isFinite) && c.y.every(Number.isFinite)).toBe(true)
     }
     expect(meta.drivers.every((d) => (d.finish === null) !== (d.retired === null))).toBe(true)
+
+    // Nobody moves while the lights are on.
+    if (startKind(meta) === 'lights') expect(cars.map((_, car) => race.telemetry(car, 0).speed).every((v) => v === 0)).toBe(true)
 
     // Every set of tyres gets one lap older each lap.
     for (const { code, laps } of meta.drivers) {
