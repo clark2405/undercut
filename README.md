@@ -62,7 +62,7 @@ about 145 MB                                 about 0.9 MB
 
 **3D view.** The road, land and buildings are built from the same circuit files with three.js, and close-up textures are drawn by code when a race opens. For 3 km around the circuit, heights come from the Copernicus elevation model and ground colours from Sentinel-2 satellite pictures (`fetch_land.py` and `build_surroundings.py`). Landmarks stand on their place in the map data where it names them, and are built from simple shapes. The 3D code loads only when a 3D view is picked. Cars follow the rules of their season, with each team's colours and the special liveries of single races.
 
-**Side by side.** GPS is off by a few metres, too much to tell which side of the road a car was on. In 3D, cars therefore follow a racing line worked out from the shape of the road, and make room for each other when they run close. `scripts/build_traffic.mjs` works this out once per race, and the result is a small file next to the race.
+**Side by side.** GPS is off by a few metres, too much to tell which side of the road a car was on. In 3D, cars therefore follow a racing line worked out from the shape of the road, and make room for each other when they run close. The timing can jump by a few metres from one mark to the next, so from moment to moment they move at the speed their own sensor gives. `scripts/build_traffic.mjs` works this out once per race, and the result is a small file next to the race.
 
 **Sound.** Every sound is made by code in the browser with Web Audio, and none is a recording. Revs come from speed and gear, using ratios measured from the telemetry, so 2026 cars sound different from earlier ones.
 

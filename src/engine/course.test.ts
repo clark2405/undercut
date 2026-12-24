@@ -45,8 +45,8 @@ describe('course', () => {
         if (replay.status(car, t) !== 'running' || replay.status(car, t - step) !== 'running') return
         const speed = (Math.hypot(p.x - before[car].x, p.z - before[car].z) / step) * 3.6
         expect(speed).toBeLessThan(420)
-        const centre = course.at(course.progress(car, t))
-        expect(Math.hypot(p.x - centre.x, p.z - centre.z)).toBeLessThan(ROAD - 1)
+        // To the road where the car is. On its own line it can be a little further on than the timing says.
+        expect(course.survey(p.x, p.z).away).toBeLessThan(ROAD - 1)
       })
       before = now
     }

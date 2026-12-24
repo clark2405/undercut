@@ -80,6 +80,33 @@ describe.each(['2025-monaco', '2026-chinese', '2025-canadian', '2026-united-stat
     expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(35)
     expect(off[off.length - 1]).toBeLessThan(220)
   })
+
+  it('never has them surge and brake again for no reason', () => {
+    // How far a car's speed is from halfway between a moment before and after, in metres per second.
+    const [step, apart] = [0.1, 4]
+    let [seen, jerks] = [0, 0]
+    for (const from of [0, 1200]) {
+      const speeds = course.replay.cars.map(() => [] as number[])
+      let before = course.poses(from)
+      for (let t = from + step; t < from + 60; t += step) {
+        const now = course.poses(t)
+        now.forEach((p, car) => {
+          const d = before[car]
+          speeds[car].push(racing(car, t) ? ((p.x - d.x) * p.dx + (p.z - d.z) * p.dz) / step : NaN)
+        })
+        before = now
+      }
+      for (const v of speeds) {
+        for (let i = apart; i < v.length - apart; i++) {
+          const off = Math.abs(v[i] - (v[i - apart] + v[i + apart]) / 2)
+          if (Number.isNaN(off)) continue
+          seen++
+          if (off > 3) jerks++
+        }
+      }
+    }
+    expect(jerks / seen).toBeLessThan(0.02)
+  })
 })
 
 describe('the files with where cars are', () => {

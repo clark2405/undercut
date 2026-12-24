@@ -670,9 +670,8 @@ export class PitMotion {
       // Metres across the road where the car is.
       let across = 0
       if (t < enter || (exit !== null && t > exit)) {
-        const lap = this.approach(plan, t)
-        const level = course.at(course.progress(car, t))
-        across = (road.z - level.z) * level.dx - (road.x - level.x) * level.dz
+        const lap = this.approach(plan, t, road.lap)
+        across = road.across ?? 0
         // Metres past the start of the lane, or short of its end.
         const near = (d: number) => (d - Math.round(d)) * course.length
         u = t < enter ? near(lap - layout.start) : lane.length + near(lap - layout.end)
@@ -691,6 +690,8 @@ export class PitMotion {
         const over = smooth(1 + (into ? v + layout.leadIn : layout.leadOut - past) / ASIDE)
         const side = mix(free, layout.brink(lap, into ? layout.sideIn : layout.sideOut), over)
         const on = course.at(lap, side)
+        const [ex, ez] = course.drift(lap, side)
+        Object.assign(on, { x: on.x + ex * (1 - over), z: on.z + ez * (1 - over) })
         if (w <= 0) return on
         if (v >= 0 && v <= lane.length) {
           const p = layout.at(v, this.across(plan, v))
@@ -713,7 +714,7 @@ export class PitMotion {
    * about there, as it knows nothing of the pits. So close to the lane the car goes by its
    * speed from where the lane puts it, and by the timing again a few seconds away.
    */
-  private approach(plan: Plan, t: number): number {
+  private approach(plan: Plan, t: number, now = this.layout.course.progress(plan.stop.car, t)): number {
     const { layout } = this
     const { course, lane } = layout
     const { car, enter, exit } = plan.stop
@@ -723,8 +724,7 @@ export class PitMotion {
     const u = before ? plan.marks[0].u : plan.marks[plan.marks.length - 1].u
     const line = before ? layout.start + u / course.length : layout.end - (lane.length - u) / course.length
     const led = timed + (line - timed - Math.round(line - timed))
-    const now = course.progress(car, t)
-    const moved = layout.limit === null ? now - timed : this.driven(car, gate, t) / course.length
+    const moved = layout.limit === null ? course.progress(car, t) - timed : this.driven(car, gate, t) / course.length
     return mix(led + moved, now, smooth(Math.abs(t - gate) / EASE))
   }
 

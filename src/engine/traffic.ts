@@ -92,14 +92,14 @@ export interface Lanes {
  * The feed knows only how far round the lap a car is. Cars follow the racing line, and move apart
  * shortly before they draw level. It is all worked out once, so any moment can be shown at any time.
  *
+ * `progress` is how many laps each car has done at each sample.
  * `base` is where a car would be if it were alone. `busy` is true while a car is on the track.
  */
-export function lanes(replay: Replay, road: Road, base: (car: number, k: number) => number, busy: (car: number, t: number) => boolean): Lanes {
+export function lanes(replay: Replay, road: Road, progress: Float64Array[], base: (car: number, k: number) => number, busy: (car: number, t: number) => boolean): Lanes {
   const { samples: n, dt } = replay.meta
   const count = replay.cars.length
   const aside = replay.cars.map(() => new Float32Array(n))
   const on = replay.cars.map((_, c) => Uint8Array.from({ length: n }, (_, k) => Number(busy(c, k * dt))))
-  const progress = replay.cars.map((c) => c.progress)
   const reach = Math.round(EARLY / dt)
   const soon = Array.from({ length: reach + 1 }, (_, j) => 1 - ease((j * dt - FULL) / (EARLY + dt - FULL)))
 
@@ -204,7 +204,9 @@ export function lanes(replay: Replay, road: Road, base: (car: number, k: number)
         ahead[c][k] = x[c]
       }
     }
-    for (const track of [...aside, ...ahead]) soften(track, second ? [2, 1] : [3, 2, 1])
+    // Along the road a quick move shows as a car that surges and brakes, so those are spread out more.
+    for (const track of aside) soften(track, second ? [2, 1] : [3, 2, 1])
+    for (const track of ahead) soften(track, [5, 4, 3, 2, 1])
   }
   return { aside, ahead }
 }
@@ -228,14 +230,14 @@ const [SHIFT, QUEUE] = [12, 45]
  * over the seconds before and after, until all have room and all move smoothly. Each later `pass`
  * takes in more of what goes on around a scene. Returns how many scenes there were to put right.
  */
-export function untangle(replay: Replay, road: Road, base: (car: number, progress: number) => number, busy: (car: number, t: number) => boolean, { aside, ahead }: Lanes, pass = 0): number {
+export function untangle(replay: Replay, road: Road, progress: Float64Array[], base: (car: number, progress: number) => number, busy: (car: number, t: number) => boolean, { aside, ahead }: Lanes, pass = 0): number {
   const { samples: n, dt } = replay.meta
   const { length } = road
   const count = replay.cars.length
   const wrap = (gap: number) => gap - Math.round(gap / length) * length
-  const where = (c: number, at: number) => spline(replay.cars[c].progress, at) * length
+  const where = (c: number, at: number) => spline(progress[c], at) * length
 
-  const around = 9 + pass * 4
+  const around = 16 + pass * 4
 
   // Find the scenes: moments when two cars are in the same place, and some time either side.
   const scenes: [number, number][] = []
@@ -375,6 +377,8 @@ export function untangle(replay: Replay, road: Road, base: (car: number, progres
       }
       if (worst < 0.03) break
       const calm = 0.24 * (1 - done) ** 1.5 + 0.012
+      // The same along the road, where a car must never seem to surge or brake for no reason.
+      const even = 0.24 * (1 - done) ** 1.5 + 0.2
       cars.forEach((_, m) => {
         for (const [move, wish, sideways] of [[px[m], ox[m], false], [py[m], oy[m], true]] as const) {
           gx.fill(0)
@@ -398,7 +402,7 @@ export function untangle(replay: Replay, road: Road, base: (car: number, progres
           for (let k = 0; k < span; k++) {
             const [p, q] = [gy[Math.max(k - 1, 0)], gy[Math.min(k + 1, span - 1)]]
             const most = sideways ? 9 : slow[m][k] ? QUEUE : SHIFT
-            move[k] = Math.max(-most, Math.min(most, gy[k] + calm * (p + q - 2 * gy[k])))
+            move[k] = Math.max(-most, Math.min(most, gy[k] + (sideways ? calm : even) * (p + q - 2 * gy[k])))
           }
           if (from > 0) move[0] = move[1] = 0
           if (to < n - 1) move[span - 1] = move[span - 2] = 0
