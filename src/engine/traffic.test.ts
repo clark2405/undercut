@@ -112,10 +112,11 @@ describe.each(['2025-monaco', '2026-chinese', '2025-canadian', '2026-united-stat
 })
 
 describe('making room', () => {
-  it('has a standing car wait instead of rolling back', () => {
+  it('has a car stop sooner and wait instead of rolling back', () => {
     // It drives 5 m, stands, and goes on, while it should give way by 6 m.
     const way = Float64Array.from([0, 5, 5, 5, 10, 20].map((m) => m / 1000))
-    const { ahead } = onward({ aside: [], ahead: [Float32Array.from([0, 0, -3, -6, -6, -2])] }, [way], 1000)
+    const ahead = [Float32Array.from([0, 0, -3, -6, -6, -2])]
+    onward({ ahead }, [way], 1000)
     const at = [...ahead[0]].map((m, k) => m + way[k] * 1000)
     at.forEach((m, k) => k && expect(m).toBeGreaterThanOrEqual(at[k - 1] - 1e-4))
     expect(at[5]).toBeCloseTo(18)
