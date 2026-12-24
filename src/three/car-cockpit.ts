@@ -246,7 +246,9 @@ function material(ink: THREE.Texture, face: THREE.Texture, screen: THREE.Texture
         // Fibres that stand up catch light along the edge.
         float edge = pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0) * feel.w;
         reflectedLight.indirectDiffuse *= open * (1.0 + edge * 0.8); reflectedLight.indirectSpecular *= shine; clearcoatSpecularIndirect *= shine;
-        reflectedLight.directDiffuse *= mix(0.4, 1.0, open); reflectedLight.directSpecular *= shine;`)
+        reflectedLight.directDiffuse *= mix(0.4, 1.0, open); reflectedLight.directSpecular *= shine;
+        // A floodlight mirrored in the lacquer is many times brighter than white, and at night it would glow like a lamp.
+        clearcoatSpecularDirect = min(clearcoatSpecularDirect, vec3(1.6)); reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.6));`)
   }
   made.customProgramCacheKey = () => `cockpit-${front}`
   return { made, uniforms }

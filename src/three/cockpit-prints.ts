@@ -132,7 +132,8 @@ export interface Readout {
   speed: number
   lap: number
   laps: number
-  /** Seconds behind the car in front, or null for the leader. */
+  leads: boolean
+  /** Seconds behind the car in front, or null when that cannot be told, as right after the start. */
   gap: number | null
   brake: boolean
   throttle: number
@@ -158,7 +159,7 @@ export class Screen {
     const heat = 84 + Math.min(14, r.tyreAge * 0.9) + (r.brake ? 4 : 0)
     const tyres = [0, 3, -4, -2].map((d) => Math.round(heat + d))
     const charge = Math.round(12 * (0.35 + 0.5 * (1 - Math.min(1, r.speed / 330)) + (r.brake ? 0.15 : 0)))
-    const key = [r.gear, speed, r.lap, r.gap?.toFixed(1), tyres, charge, r.throttle > 95].join()
+    const key = [r.gear, speed, r.lap, r.leads, r.gap?.toFixed(1), tyres, charge, r.throttle > 95].join()
     const gear = `${r.gear},`
     if (!this.made || key === this.shown || (this.shown.startsWith(gear) && Math.abs(now - this.at) < 110)) return
     ;[this.shown, this.at] = [key, now]
@@ -181,7 +182,7 @@ export class Screen {
       ctx.fillText(label, x + bw / 2, y + 14)
     }
     box(4, 4, 166, 92, `${speed}`, '#ffffff', 60, 'KM/H')
-    box(342, 4, 166, 92, r.gap === null ? 'LEAD' : `+${r.gap.toFixed(1)}`, r.gap !== null && r.gap < 1 ? '#39e07a' : '#ffd23c', 50, 'GAP')
+    box(342, 4, 166, 92, r.leads ? 'LEAD' : r.gap === null ? '–' : `+${r.gap.toFixed(1)}`, r.gap !== null && r.gap < 1 ? '#39e07a' : '#ffd23c', 50, 'GAP')
     box(4, 98, 166, 66, r.laps ? `L${r.lap}/${r.laps}` : `L${r.lap}`, '#e8edf1', 40)
     box(342, 98, 166, 66, r.brake ? 'BRAKE' : r.throttle > 95 ? 'FULL' : 'PART', r.brake ? '#ff4b45' : r.throttle > 95 ? '#39e07a' : '#59c4ff', 36)
     box(172, 4, 168, 160, r.gear ? `${r.gear}` : 'N', '#ffffff', 172)

@@ -101,7 +101,7 @@ export class Stage {
   /** Null for people who asked for less motion. */
   private blur = matchMedia('(prefers-reduced-motion: reduce)').matches ? null : new SpeedBlur()
   /** The lap of the followed car and its gap to the next, for the screen in its steering wheel. */
-  private ahead: { car: number; at: number; gap: number | null; lap: number } = { car: -1, at: 0, gap: null, lap: 1 }
+  private ahead = { car: -1, at: 0, t: 0, leads: false, gap: null as number | null, lap: 1 }
   private small = { on: false, calls: 0, triangles: 0, script: 0 }
   /** How long a frame usually takes. */
   private usual = 17
@@ -254,13 +254,13 @@ export class Stage {
     const { replay, car } = this
     const { speed, gear, brake, throttle } = replay.telemetry(car, t)
     const now = performance.now()
-    // The order takes some working out, and nobody can read a gap that changes with every frame.
-    if (this.ahead.car !== car || Math.abs(now - this.ahead.at) > 500) {
-      const { interval, progress } = replay.standings(t).find((s) => s.car === car)!
-      this.ahead = { car, at: now, gap: interval, lap: Math.min(replay.meta.totalLaps, Math.max(1, Math.floor(progress) + 1)) }
+    // The order takes some working out, and nobody can read a gap that changes with every frame. A jump in the race shows at once.
+    if (this.ahead.car !== car || Math.abs(now - this.ahead.at) > 500 || Math.abs(t - this.ahead.t) > 5) {
+      const { position, interval, progress } = replay.standings(t).find((s) => s.car === car)!
+      this.ahead = { car, at: now, t, leads: position === 1, gap: interval, lap: Math.min(replay.meta.totalLaps, Math.max(1, Math.floor(progress) + 1)) }
     }
-    const { lap, gap } = this.ahead
-    return { speed, gear, brake, throttle, lap, laps: replay.meta.totalLaps, gap, tyreAge: replay.currentTyre(car, t).age }
+    const { lap, leads, gap } = this.ahead
+    return { speed, gear, brake, throttle, lap, laps: replay.meta.totalLaps, leads, gap, tyreAge: replay.currentTyre(car, t).age }
   }
 
   /** Aims the camera and returns what it looks at, which is where the shadows have to be. */

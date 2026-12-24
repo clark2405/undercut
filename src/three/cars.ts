@@ -1413,7 +1413,9 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
         // A mirror shows the bright sky behind, not the shade it sits in.
         if (abs(vZones.x - ${f(zoneId('mirror'))}) < 0.5) open = 2.0;
         reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= shine; clearcoatSpecularIndirect *= shine;
-        reflectedLight.directDiffuse *= mix(0.4, 1.0, shine); reflectedLight.directSpecular *= mix(0.3, 1.0, seat);`)
+        reflectedLight.directDiffuse *= mix(0.4, 1.0, shine); reflectedLight.directSpecular *= mix(0.3, 1.0, seat);
+        // A floodlight mirrored in the lacquer is many times brighter than white, and at night it would glow like a lamp.
+        clearcoatSpecularDirect = min(clearcoatSpecularDirect, vec3(1.6)); reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.6));`)
   }
   // Sizes are written into the shader, so the two generations cannot share one.
   material.customProgramCacheKey = () => `paint-${generation}`
