@@ -3,6 +3,7 @@ import { Clock, useTime } from './clock'
 import { About } from './components/About'
 import { PlayButton, RaceTime, Speed } from './components/Controls'
 import { DriverPanel } from './components/DriverPanel'
+import { Loading } from './components/Loading'
 import { LapComparison } from './components/LapComparison'
 import { Leaderboard } from './components/Leaderboard'
 import { Paddock } from './components/Paddock'
@@ -111,6 +112,11 @@ function Races({ races }: { races: RaceSummary[] }) {
             setPhase('lights')
           }}
         />
+      )}
+      {race.status === 'loading' && in3D && (
+        <div className="app waiting">
+          <main className="stage"><Loading circuit={current.circuit} done={0} /></main>
+        </div>
       )}
       {race.status === 'ready' && (
         <Viewer key={id} replay={race.value} view={view} onView={setView} phase={phase} onPhase={setPhase} flat={flat} onReady={onReady} />
@@ -280,7 +286,7 @@ function Viewer({ replay, view, onView, phase, onPhase, flat, onReady }: ViewerP
       <main className="stage">
         {in3D ? (
           <>
-            <Suspense fallback={<p className="race3d">Loading the 3D view…</p>}>
+            <Suspense fallback={<Loading circuit={replay.meta.circuit} done={1} />}>
               <Race3D
                 replay={replay} clock={clock} view={view === 'map' ? 'tv' : view} car={followed} onSelect={select} onMap={() => onView('map')}
                 waiting={phase === 'race' ? null : opening ? 'paddock' : startKind(replay.meta) === 'pit-lane' ? null : 'grid'} rerun={rerun} countdown={countdown} onReady={onReady}

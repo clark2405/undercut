@@ -143,8 +143,9 @@ export class Stage {
   /**
    * Gets every shader, shape and picture onto the graphics chip before the race is shown.
    * Otherwise each one goes there the first time it comes into view, and the picture sticks.
+   * Calls `compiled` when only the last part is left.
    */
-  async prepare() {
+  async prepare(compiled?: () => void) {
     const { renderer, scene } = this
     const { camera } = this.cameras
     this.render(0, false)
@@ -162,6 +163,9 @@ export class Stage {
     const back = () => put.splice(0).forEach((f) => f())
     try {
       await renderer.compileAsync(scene, camera)
+      if (this.gone) return
+      compiled?.()
+      await new Promise((next) => setTimeout(next, 32))
       if (this.gone) return
       // Drawn very small: it is only about getting everything there.
       renderer.setPixelRatio(1)

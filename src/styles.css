@@ -2,7 +2,7 @@
 :root[data-theme='light'] { color-scheme: light; }
 :root[data-theme='dark'] { color-scheme: dark; }
 /* In 3D the whole app goes dark, like a game or a broadcast. */
-.shell.in3d { color-scheme: dark; }
+.shell.in3d, :root:has(.shell.in3d) { color-scheme: dark; }
 
 /* Set again on .shell: the build turns light-dark() into values fixed where they are declared. */
 :root, .shell {
