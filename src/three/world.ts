@@ -14,6 +14,8 @@ import { addQuays, addYachts } from './env-harbour'
 import { Tunnels } from './env-tunnel'
 import { addFootbridges, addLandmarks, type Deck, mooringsOf, type Placed, placeLandmarks, unwanted } from './landmarks'
 import { Builder, inside, outline } from './mesh'
+import { raceStands } from './race-stands'
+import { addRoadside, inWall, lower } from './roadside'
 import { random } from './textures'
 import type { Theme } from './theme'
 
@@ -99,7 +101,7 @@ export class World {
       this.blocks.splice(this.blocks.indexOf(x), 1)
       return false
     })
-    const seating = this.stands(scenery)
+    const seating = this.stands(scenery, slug)
     const sights = placeLandmarks(slug, course, far, all, (x, z) => !!pits?.(x, z, 1), seating.map((s) => s.block.pts))
     const stands = seating.filter(({ block }) => {
       const middle = block.box.getCenter(new THREE.Vector2())
@@ -107,13 +109,23 @@ export class World {
       if (gone) this.blocks.splice(this.blocks.indexOf(block), 1)
       return !gone
     })
+    const marks = (far?.landmarks ?? []).flatMap((l) => (l.p ? [{ kind: l.kind, pts: outline(l.p) }] : []))
+    const solids = [...all, ...stands.map((s) => s.block)]
+    const drop = new THREE.Vector2()
+    stands.push(...raceStands(slug, course, (x, z, at) => {
+      drop.set(x, z)
+      return !!pits?.(x, z, 3) || this.tunnels.cover(at, 12) > 0 || this.water.some((w) => inside(w.pts, x, z)) || sights.some((s) => inside(s.pts, x, z)) ||
+        lane.some((p) => Math.hypot(p.x - x, p.y - z) < 7) || solids.some((b) => b.box.distanceToPoint(drop) < 1 && inside(b.pts, x, z))
+    }))
+    for (const { block } of stands) if (!this.blocks.includes(block)) this.blocks.push(block)
+    lower(slug, all, marks.find((m) => m.kind === 'shell')?.pts)
     // A landmark takes the place of the plain buildings the map has there.
     const under = (x: number, z: number) => sights.some((s) => inside(s.pts, x, z))
     this.sights = sights
     const holes = sights.filter((s) => s.stand.h > 2).map((s) => s.pts)
     const houses = untangled(all, stands.map((s) => s.block), (x, z) => !!pits?.(x, z, 0)).filter((b) => {
       const middle = b.box.getCenter(new THREE.Vector2())
-      return b.from !== undefined || !under(middle.x, middle.y)
+      return b.from !== undefined || (!under(middle.x, middle.y) && !inWall(slug, course, b.pts))
     }).flatMap((b) => {
       const parts = b.from === undefined ? carved(b.pts, holes) : [b.pts]
       if (parts[0] === b.pts) return [b]
@@ -150,7 +162,7 @@ export class World {
     const start = course.startLine()
     addBarriers(near, wire, this.strip, this.barriers, stands.map((s) => s.block), start, theme)
     const rolls = standSeed()
-    for (const { plan } of stands) addStand(near, seats, plan, rolls)
+    for (const { plan } of stands) addStand(near, seats, plan, rolls, this.place.ground)
     const site = { course, strip: this.strip, barriers: this.barriers, theme, blocked: this.blocked }
     addBoards(site, signs, near)
     const bank = this.addBanks(grass, seats)
@@ -173,6 +185,7 @@ export class World {
     const bright = { day: 0.66, dusk: 0.62, night: 0.5 }[theme.sky]
     this.tunnels.build(near, lamps, this.strip, night)
     addLandmarks(town, lamps, sights, bright, night)
+    addRoadside(town, lamps, slug, course, marks, bright, theme.sky, houses)
     const crossed = (p: number) => (far?.bridges ?? []).some(([, ...line]) => {
       const c = course.at(p)
       return line.some((_, i) => i % 2 === 0 && Math.hypot(line[i] / 10 - c.x, -line[i + 1] / 10 - c.z) < 45)
@@ -408,7 +421,7 @@ export class World {
     })
   }
 
-  private stands(scenery: Scenery): { block: Block; plan: StandPlan }[] {
+  private stands(scenery: Scenery, slug: string): { block: Block; plan: StandPlan }[] {
     const { course } = this
     const start = course.startLine()
     const out: { block: Block; plan: StandPlan }[] = []
@@ -421,7 +434,7 @@ export class World {
       const middle = block.box.getCenter(new THREE.Vector2())
       const m = course.survey(middle.x, middle.y).progress * course.length - start
       const toStart = Math.abs(((m + course.length * 1.5) % course.length) - course.length / 2)
-      const plan = { runs, base: block.base, tall: rise(block.h, deep), roofed: deep > 7 && roofed(block, toStart) }
+      const plan = { runs, base: block.base, tall: rise(block.h, deep), roofed: deep > 7 && (slug === 'sepang' || roofed(block, toStart)) }
       block.h = plan.tall + (plan.roofed ? 6 : 1)
       out.push({ block, plan })
     }

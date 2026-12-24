@@ -94,7 +94,7 @@ export class Director {
     const trackside = m.view === 'tv'
     if (trackside) {
       const far = m.ears && m.ears[car * 2] >= 0 ? m.ears[car * 2] : 60
-      if (!jumped && dt > 0) this.moving = pace(this.moving, this.far, far, dt)
+      if (!jumped) this.moving = pace(this.moving, this.far, far, dt)
       this.far = far
       this.heard(e, far, m.ears ? m.ears[car * 2 + 1] : 0, this.moving, m.speed)
     }
@@ -207,6 +207,8 @@ export class Director {
 
 /** Metres a second that something moves away, smoothed. A cut to another camera does not count. */
 function pace(before: number, from: number, to: number, dt: number): number {
+  // A clock that stood still says nothing about how fast anything goes.
+  if (dt <= 0) return before
   const v = (to - from) / dt
   return Math.abs(v) > 130 ? 0 : before + (v - before) * Math.min(1, dt / 0.12)
 }

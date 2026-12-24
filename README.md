@@ -13,7 +13,7 @@ It covers all 71 Grands Prix from 2024 to 2026.
 - Opens at the motorhomes of the circuit you pick. The start is filmed as on television: from behind the grid, head-on through a long lens as the five lights count down with sound, then from high up at turn one. A small screen shows it again from other angles once the race is under way
 - Plays any race at 1× to 60× speed, with a scrubber that shows who led, when it rained and when the safety car was out
 - Shows the race in 3D from TV, chase, onboard and helicopter cameras
-- Has sound: engines that follow each car's revs and gears, the crowd, rain and wheel guns. It is off until you turn it on
+- Has sound: engines that follow each car's revs and gears, the crowd, rain and wheel guns. It comes on when you press Start race, and one press or M turns it off
 - Plays every pit stop with the crew changing the tyres, and jumps straight to any of them
 - Jumps to key moments: lead changes, rain, safety cars, red flags, retirements and the finish
 - Shows the running order with the gap to the leader or to the car ahead

@@ -9,7 +9,7 @@ const WORDS = {
 /** The five red lights over the grid. Calls `onGo` in the same moment they go out, then fades. */
 export function StartLights({ countdown, onGo }: { countdown: Countdown; onGo: () => void }) {
   const lit = useSyncExternalStore(countdown.onStep, countdown.getLit)
-  const [gone, setGone] = useState(false)
+  const [gone, setGone] = useState<Countdown | null>(null)
   const go = useRef(onGo)
   go.current = onGo
   const { kind } = countdown
@@ -29,11 +29,11 @@ export function StartLights({ countdown, onGo }: { countdown: Countdown; onGo: (
 
   useEffect(() => {
     if (lit >= 0) return
-    const timer = setTimeout(() => setGone(true), 1250)
+    const timer = setTimeout(() => setGone(countdown), 1250)
     return () => clearTimeout(timer)
-  }, [lit])
+  }, [lit, countdown])
 
-  if (gone || countdown.skipped) return null
+  if (gone === countdown || countdown.skipped) return null
   const out = lit < 0
   return (
     <div className={out ? 'lights gone' : 'lights'} role="group" aria-label="Race start">

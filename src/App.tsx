@@ -153,7 +153,10 @@ function Moments({ replay, clock, onStart }: { replay: Replay; clock: Clock; onS
   const finish = Math.min(...meta.drivers.map((d) => d.finish ?? Infinity))
   const color = (e: RaceEvent) => meta.drivers.find((d) => d.code === e.code)?.color
   return (
-    <nav className="moments" aria-label="Key moments">
+    <nav className="moments" aria-label="Key moments" onClick={(e) => {
+      // After a click, the space bar should pause the race and not press the button again.
+      if (e.detail > 0 && e.target instanceof HTMLElement) e.target.closest('button')?.blur()
+    }}>
       <button id="m-start" onClick={onStart}><small>L1</small>Start</button>
       {meta.events.map((e, i) => (
         <button key={i} id={`m-${i}`} onClick={() => jump(e.t - (e.kind === 'lead' ? 15 : 5))}>
@@ -238,12 +241,28 @@ function Viewer({ replay, view, onView, phase, onPhase, flat, onReady }: ViewerP
     }
     const lights = new Countdown(startKind(replay.meta))
     setCountdown(lights)
+    // The second half of a double tap on the button would land on whatever has taken its place.
+    // Counted from when the new screen is there to see, which takes a slow phone a while.
+    let until = Infinity
+    let shown = requestAnimationFrame(() => (shown = requestAnimationFrame(() => (until = performance.now() + 600))))
+    const taps = ['pointerdown', 'mousedown', 'click'] as const
+    const shield = (e: MouseEvent) => {
+      if (e.timeStamp > until || (e.type === 'click' && e.detail === 0)) return
+      e.stopPropagation()
+      e.preventDefault()
+    }
+    for (const kind of taps) document.addEventListener(kind, shield, true)
     // Someone who presses play or picks another moment does not want to wait for them.
-    return clock.subscribe(() => {
+    const unsubscribe = clock.subscribe(() => {
       if (!clock.playing && clock.time === 0) return
       lights.skip()
       onPhase('race')
     })
+    return () => {
+      cancelAnimationFrame(shown)
+      for (const kind of taps) document.removeEventListener(kind, shield, true)
+      unsubscribe()
+    }
   }, [phase, opening, clock, replay, onPhase])
 
   const go = () => {

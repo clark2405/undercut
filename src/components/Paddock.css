@@ -57,12 +57,14 @@
   .home { height: 44px; margin-left: -8px; padding: 0 8px; }
   .opening .top .brand { padding-left: 4px; }
   .opening .top .about { grid-column: auto; }
-  .waiting .stage { --left: 0px; --right: 0px; --top: 0px; --bottom: 0px; height: min(38dvh, 340px); }
+  .waiting .stage { --left: 0px; --right: 0px; --top: 0px; --bottom: 0px; height: min(33dvh, 320px); }
   .opening { display: flex; flex-direction: column; min-height: 100dvh; }
   .opening .paddock { order: 1; }
   .paddock { position: static; display: block; width: auto; }
   .paddock > * { background: none; border-radius: 0; }
-  .paddock-text { padding: 18px 16px 0; overflow: visible; }
+  .paddock-text { padding: 14px 16px 0; overflow: visible; }
+  .paddock .race-name { margin-top: 12px; }
+  .paddock dl { margin: 14px 0; gap: 10px 20px; }
   .paddock h1 { font-size: 30px; }
   .paddock header .outline { width: 72px; height: 72px; }
   .paddock footer { padding: 12px 16px 96px; }
@@ -101,6 +103,21 @@
   .again { left: auto; right: 10px; width: 176px; }
   .again button { width: 44px; height: 44px; right: 0; top: 0; }
 }
-/* Phones held sideways have no room for it above the driver's card at full size. */
+/* Phones held sideways: the picture on the left and the panel on the right */
+@media (max-width: 860px) and (max-height: 500px) and (orientation: landscape) {
+  .opening { display: grid; grid-template: auto minmax(0, 1fr) / 42% minmax(0, 1fr); }
+  .opening .top { grid-area: 1 / 1 / 2 / -1; }
+  .opening .waiting { grid-area: 2 / 1; position: sticky; top: 0; align-self: start; }
+  .opening .paddock { grid-area: 2 / 2; }
+  .waiting .stage { height: calc(100dvh - 60px); }
+  .paddock-text { padding-top: 8px; }
+  .paddock h1 { font-size: 25px; }
+  .paddock header .outline { width: 56px; height: 56px; }
+  .paddock .race-name { margin-top: 10px; }
+  .paddock dl { grid-template-columns: repeat(4, auto); margin: 14px 0; gap: 10px 14px; }
+  .paddock dd { font-size: 14px; }
+  .start { left: calc(42% + 16px); height: 52px; }
+}
+/* They have no room for the replay above the driver's card at full size. */
 @media (max-width: 860px) and (max-height: 500px) { .again { top: 8px; width: 144px; } .again span { left: 6px; top: 6px; padding: 1px 7px 2px; font-size: 12px; } }
 @media (prefers-reduced-motion: reduce) { .again, .lights.gone { animation-duration: .01s; } }

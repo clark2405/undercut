@@ -86,12 +86,15 @@ export interface StandPlan {
   roofed: boolean
 }
 
-export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: () => number) {
+export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: () => number, ground: string) {
   const { base, tall } = plan
   const step = new THREE.Color('#8b9094')
   const side = new THREE.Color('#a4abaf')
   const front = new THREE.Color(['#22406f', '#e3e4e2', '#a82a2a', '#2c3136'][Math.floor(next() * 4)]).multiplyScalar(0.8)
   const steel = new THREE.Color('#d9dbdc')
+  // Only light off the ground gets under a roof, in the colour of the ground. The lining is grey there, not green or pink.
+  const under = new THREE.Color(ground)
+  under.setRGB(0.36 / Math.max(under.r, 0.03), 0.4 / Math.max(under.g, 0.03), 0.34 / Math.max(under.b, 0.03))
   const white = new THREE.Color('#ffffff')
   const low = 1.5
   for (const run of plan.runs) {
@@ -128,7 +131,7 @@ export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: ()
         const lift = (f: number) => tall + 4.2 + (1 - f) * 1.8
         out.kind = layerOf('plain')
         out.quad(at(a, 0.08, lift(0.08)), at(b, 0.08, lift(0.08)), at(b, 1.04, lift(1.04)), at(a, 1.04, lift(1.04)), white)
-        out.quad(at(a, 0.08, lift(0.08) - 0.5), at(b, 0.08, lift(0.08) - 0.5), at(b, 1.04, lift(1.04) - 0.3), at(a, 1.04, lift(1.04) - 0.3), steel)
+        out.quad(at(a, 0.08, lift(0.08) - 0.5), at(b, 0.08, lift(0.08) - 0.5), at(b, 1.04, lift(1.04) - 0.3), at(a, 1.04, lift(1.04) - 0.3), under)
         out.quad(at(a, 0.08, lift(0.08) - 0.5), at(b, 0.08, lift(0.08) - 0.5), at(b, 0.08, lift(0.08)), at(a, 0.08, lift(0.08)), white)
         if (i % 2 === 0) {
           const len = Math.hypot(b.near.x - a.near.x, b.near.y - a.near.y) || 1

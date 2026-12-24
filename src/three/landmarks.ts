@@ -27,6 +27,8 @@ interface Item {
   look?: number
   /** The paddock stands inside it, so it may take the same ground. */
   around?: boolean
+  /** Its long side is the front, whichever way the road is. */
+  broad?: boolean
   /** Turned from facing the track, in degrees. */
   turn?: number
 }
@@ -109,23 +111,27 @@ const SIGHTS: Record<string, Sights> = {
     over: [26.4, 31.9],
   },
   montreal: { items: [on('drum', 'casino2'), on('geodesic', 'geodesic', { h: 62 }), on('habitat', 'habitat'), on('cantilever', 'cantilever')] },
-  monza: { items: [free('banking', 61.7, R, 34, 260, 12, 9), by('mushroom', 10, L, 35, 11, 11, 28, ['#e6e8e8', '#4b5b66'], 25)] },
+  monza: { items: [free('banking', 61.7, R, 34, 260, 24, 9.5), by('mushroom', 10, L, 35, 11, 11, 28, ['#e6e8e8', '#4b5b66'], 25)] },
   sakhir: { items: [on('discs', 'sakhir', { h: 55 })] },
   sepang: { items: [by('banded', 5, R, 25, 16, 16, 35, ['#cfd1cf', '#e9e9e6'], 30), by('discs', 95.5, L, 30, 40, 40, 38, ['#e6e4da', '#57666f', '#f4f4f1'], 0)] },
   shanghai: { items: [by('drumTower', 99.6, R, 30, 20, 20, 40, undefined, 0), by('drumTower', 5.8, R, 30, 20, 20, 40, undefined, 0)] },
   silverstone: { items: [], over: [2.2] },
   singapore: {
     items: [
-      on('skypark', 'skypark'), on('wheel', 'wheel', { h: 165, w: 150, d: 30, paint: ['#eef1f3', '#e4e8ea', '#d5e6ee', '#7fa8ff'] }), on('durian', 'durian'), on('durian', 'durian#1'), on('lotus', 'lotus', { h: 50 }), on('merlion', 'merlion'),
+      on('skypark', 'skypark', { broad: true }), on('wheel', 'wheel', { h: 165, w: 150, d: 30, paint: ['#eef1f3', '#e4e8ea', '#d5e6ee', '#7fa8ff'] }), on('durian', 'durian'), on('durian', 'durian#1'), on('lotus', 'lotus', { h: 50 }), on('merlion', 'merlion'),
       on('columns', 'dome', { paint: ['#d3cfc2', '#6f9a86'] }), place('chapel', [-1245, -148], 28, 60, 34, ['#f3f3ee', '#8d9094', '#f3f3ee'], 40), by('columns', 61, R, 30, 100, 60, 37, ['#c9c2b0']), by('campanile', 55, R, 34, 12, 12, 54, ['#efe6cf', '#f6f1e2', '#8f8a7c'], 0),
     ],
     over: [72],
   },
   spielberg: { items: [on('bull', 'bull', { h: 18, snap: 0 }), by('chapel', 45, L, 185, 14, 26, 30, ['#f3f1ea', '#5c4a3c', '#39363a'], 0)] },
   'spa-francorchamps': { items: [by('chalet', 14.6, R, 30, 18, 10, 11, undefined, 40)] },
-  suzuka: { items: [free('wheel', 98.5, L, 180, 45, 10, 50, ['#f4f4f2', '#d1383a', '#e8a63c']), by('discs', 6, R, 40, 30, 25, 20, ['#f2f3f1', '#3d4a54'], 0)] },
+  suzuka: {
+    items: [free('wheel', 98.5, L, 180, 45, 10, 50, ['#f4f4f2', '#d1383a', '#e8a63c']), by('discs', 6, R, 40, 30, 25, 20, ['#f2f3f1', '#3d4a54'], 0)],
+    // The map has the main grandstand as halls. The real one is in race-stands.ts.
+    without: [[256, 112], [347, 213], [233, 111], [241, 135], [208, 82], [397, 273], [435, 334]],
+  },
   'yas-marina-circuit': {
-    items: [on('shell', 'shell', { h: 47 }), on('redroof', 'redroof'), by('mushroom', 7.5, R, 56, 18, 18, 60, undefined, 40)],
+    items: [on('redroof', 'redroof'), by('mushroom', 7.5, R, 56, 18, 18, 60, undefined, 40)],
     over: [54.4, 90],
     boats: [{ from: 0.78, to: 0.95, away: 220, long: [16, 38] }],
   },
@@ -194,7 +200,7 @@ export function placeLandmarks(slug: string, course: Course, far: Surroundings |
       ;[x, z] = [f.x, f.z]
       const to = nearest(x, z)
       const ways = [[f.ux, f.uz, f.wide, f.long], [-f.ux, -f.uz, f.wide, f.long], [-f.uz, f.ux, f.long, f.wide], [f.uz, -f.ux, f.long, f.wide]]
-      const best = ways.reduce((a, b) => (b[0] * to[0] + b[1] * to[1] > a[0] * to[0] + a[1] * to[1] ? b : a))
+      const best = ways.filter((v) => !item.broad || v[2] >= v[3]).reduce((a, b) => (b[0] * to[0] + b[1] * to[1] > a[0] * to[0] + a[1] * to[1] ? b : a))
       front = [best[0], best[1]]
       ;[w, d] = [best[2], best[3]]
     }

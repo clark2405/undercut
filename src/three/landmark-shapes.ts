@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { type Kit, oval, type P3, pill, rect, spread } from './landmark-kit'
 
 /** A way to build one kind of landmark. Its size comes from the map, and its look from photographs. */
@@ -532,24 +533,6 @@ const drum: Shape = (k, [white = '#e6e6e2', glass = '#8f9ea6', gold = '#c9a24a']
   }
 }
 
-/** A flowing shell of diamond panels over a long block, lit from inside after dark. */
-const shell: Shape = (k, [glass = '#33434e', grid = '#cfdde2']) => {
-  const { w, d, h } = k.s
-  k.prism(pill(0, 0, w * 0.96, d * 0.7), 0, h * 0.74, glass, 'glass')
-  const [n, m] = [Math.max(16, Math.round(w / 6)), 9]
-  const p = (i: number, j: number): P3 => {
-    const [f, a] = [i / n, -0.12 + (j / m) * (Math.PI + 0.24)]
-    const swell = 0.72 + 0.28 * Math.sin(f * Math.PI) + 0.1 * Math.sin(f * 9)
-    return [(f - 0.5) * w * 1.04, Math.max(1, Math.sin(a) * h * swell), Math.cos(a) * d * 0.56 * swell]
-  }
-  const paint = k.night ? (i: number, j: number) => ['#8a5cff', '#4f7bff', '#c45cff', '#5fc3ff'][(i + j) % 4] : () => grid
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
-    const s = j % 2
-    k.beam(p(i + s / 2, j), p(i + (1 - s) / 2, j + 1), 0.42, paint(i, j), k.night ? 'light' : 'plain')
-    k.beam(p(i + (1 - s) / 2, j + 1), p(i + 1 + (s ? 0.5 : 0) - 0, j), 0.42, paint(i + 1, j), k.night ? 'light' : 'plain')
-  }
-}
-
 /** A huge low roof with three long arms. */
 const redroof: Shape = (k, [red = '#c0161f']) => {
   const r = Math.max(k.s.w, 330) / 2
@@ -734,18 +717,26 @@ const pool: Shape = (k) => {
 }
 
 /** Steep old concrete, 300 m of it, leaning towards the front. */
-const banking: Shape = (k, [concrete = '#8d877b']) => {
+const banking: Shape = (k, [concrete = '#7b776d']) => {
   const { w, h } = k.s
-  const n = Math.round(w / 6)
-  const at = (i: number): [number, number] => [(i / n - 0.5) * w, -((i / n - 0.5) ** 2) * w * 0.16]
+  const n = Math.round(w / 5)
+  const at = (i: number): [number, number] => [(i / n - 0.5) * w, -((i / n - 0.5) ** 2) * w * 0.3]
+  // Old slabs, no two alike, with weeds in the joints and earth heaped against the back.
+  const old = (i: number, j: number) => '#' + new THREE.Color(concrete).multiplyScalar(0.8 + 0.3 * (((i * 37 + j * 61) % 17) / 17)).getHexString()
   for (let i = 0; i < n; i++) {
     const [[a, p], [b, q]] = [at(i), at(i + 1)]
-    const row = (x: number, z: number): P3[] => [[x, 0.2, z], [x, h * 0.18, z - 4.5], [x, h * 0.55, z - 8.5], [x, h, z - 11], [x, h - 0.5, z - 11.6]]
+    const row = (x: number, z: number): P3[] => [[x, 0.15, z + 3], [x, 0.7, z], [x, h * 0.2, z - 3.5], [x, h * 0.5, z - 6.6], [x, h * 0.86, z - 9], [x, h, z - 9.8]]
     const [r, s] = [row(a, p), row(b, q)]
-    for (let j = 0; j < 4; j++) k.quad(r[j], s[j], s[j + 1], r[j + 1], concrete)
-    if (i % 2 === 0) k.beam([a, -2, p - 11.6], [a, h - 0.6, p - 11.2], 0.8, concrete)
-    k.beam([a, -2, p - 7.4], [a, h * 0.4, p - 7.2], 0.6, concrete)
-    k.beam([a, h, p - 11.2], [b, h, q - 11.2], 0.3, '#8a8a84')
+    for (let j = 0; j < 5; j++) {
+      k.quad(r[j], s[j], s[j + 1], r[j + 1], old(i, j))
+      if (j && (i + j) % 3) k.beam([r[j][0], r[j][1] + 0.05, r[j][2] + 0.05], [s[j][0], s[j][1] + 0.05, s[j][2] + 0.05], 0.14, (i * j) % 2 ? '#4f5a37' : '#4a483f')
+    }
+    if (i % 2 === 0) k.beam([a, 0.75, p + 0.05], [a, h * 0.5, p - 6.5], 0.12, '#4a483f')
+    k.quad([a, h, p - 9.8], [b, h, q - 9.8], [b, h - 0.2, q - 11.4], [a, h - 0.2, p - 11.4], '#6e7a4a')
+    k.quad([a, h - 0.2, p - 11.4], [b, h - 0.2, q - 11.4], [b, -2, q - 22], [a, -2, p - 22], '#566a35')
+    // The rail along the top.
+    k.beam([a, h + 0.7, p - 10.1], [b, h + 0.7, q - 10.1], 0.28, '#9a9a92')
+    k.beam([a, h - 0.2, p - 10.1], [a, h + 0.8, p - 10.1], 0.16, '#6f6d66')
   }
 }
 
@@ -856,7 +847,7 @@ export function yacht(k: Kit, long: number, decks = Math.max(1, Math.min(4, Math
 
 export const SHAPES = {
   palace, casino, chapel, decks, bands, tower, curved, wheel, discs, mushroom, banded, mast, pipes, flames, maiden, arcades, gate, columns,
-  campanile, eiffel, skypark, durian, lotus, merlion, bowl: bowl(false), horseshoe: bowl(true), facets, geodesic, habitat, cantilever, drum, shell, redroof,
+  campanile, eiffel, skypark, durian, lotus, merlion, bowl: bowl(false), horseshoe: bowl(true), facets, geodesic, habitat, cantilever, drum, redroof,
   bull, drumTower, spire, shrine, needle, balloon, cloud, forum, feathers, fountains, shards, halls, slides, pool, banking, tennis, coaster,
   gondola, seaside, bar, chalet, mural, statue,
 } satisfies Record<string, Shape>
