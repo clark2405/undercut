@@ -4,7 +4,7 @@ import { circuitSlug } from './circuit'
 import { Course, type Pose } from './course'
 import { packLanes, stampOf, unpackLanes } from './lanes-file'
 import { loadFromDisk, raceIndex } from './testing'
-import { MARGIN, racingLine } from './traffic'
+import { MARGIN, racingLine, onward } from './traffic'
 
 const [WIDE, LONG] = [2, 5.6]
 
@@ -84,7 +84,7 @@ describe.each(['2025-monaco', '2026-chinese', '2025-canadian', '2026-united-stat
   it('never has them surge and brake again for no reason', () => {
     // How far a car's speed is from halfway between a moment before and after, in metres per second.
     const [step, apart] = [0.1, 4]
-    let [seen, jerks] = [0, 0]
+    let [seen, jerks, back] = [0, 0, 0]
     for (const from of [0, 1200]) {
       const speeds = course.replay.cars.map(() => [] as number[])
       let before = course.poses(from)
@@ -102,10 +102,23 @@ describe.each(['2025-monaco', '2026-chinese', '2025-canadian', '2026-united-stat
           if (Number.isNaN(off)) continue
           seen++
           if (off > 3) jerks++
+          if (v[i] < -0.3) back++
         }
       }
     }
     expect(jerks / seen).toBeLessThan(0.02)
+    expect(back).toBe(0)
+  })
+})
+
+describe('making room', () => {
+  it('has a standing car wait instead of rolling back', () => {
+    // It drives 5 m, stands, and goes on, while it should give way by 6 m.
+    const way = Float64Array.from([0, 5, 5, 5, 10, 20].map((m) => m / 1000))
+    const { ahead } = onward({ aside: [], ahead: [Float32Array.from([0, 0, -3, -6, -6, -2])] }, [way], 1000)
+    const at = [...ahead[0]].map((m, k) => m + way[k] * 1000)
+    at.forEach((m, k) => k && expect(m).toBeGreaterThanOrEqual(at[k - 1] - 1e-4))
+    expect(at[5]).toBeCloseTo(18)
   })
 })
 

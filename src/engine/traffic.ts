@@ -419,6 +419,15 @@ export function untangle(replay: Replay, road: Road, progress: Float64Array[], b
   return scenes.length
 }
 
+/** Making room never rolls a car backwards: one that stands or creeps waits instead, until it is due to go on. */
+export function onward(lanes: Lanes, progress: Float64Array[], length: number): Lanes {
+  lanes.ahead.forEach((move, car) => {
+    const way = progress[car]
+    for (let k = 1; k < move.length; k++) move[k] = Math.max(move[k], move[k - 1] - (way[k] - way[k - 1]) * length)
+  })
+  return lanes
+}
+
 /** Averages each value with its neighbours, `weights` counting outwards from the middle. */
 function soften(v: Float32Array, weights: number[]) {
   const from = Float32Array.from(v)

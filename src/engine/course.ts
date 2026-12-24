@@ -1,6 +1,6 @@
 import type { Circuit, Surroundings } from './circuit'
 import type { Replay } from './replay'
-import { EARLY, type Lanes, lanes, MARGIN, racingLine, spline, untangle } from './traffic'
+import { EARLY, type Lanes, lanes, MARGIN, onward, racingLine, spline, untangle } from './traffic'
 
 /** Metres between one grid place and the next. */
 export const GRID_GAP = 8
@@ -12,6 +12,8 @@ const FINE = 5
 const [NEAR, FAR] = [35, 170]
 /** Seconds over which a car's own speed is trusted more than the timing. */
 const TRUST = 3
+/** Metres per second a car may at most be faster or slower than its own speed says, to get back to where the timing has it. */
+const CATCH = 12
 /** Metres between the points of the path that cars drive. */
 const PATH = 2
 /** Points taken together when they are far away, to save time. */
@@ -322,11 +324,12 @@ export class Course {
    * How far each car is at each sample. The timing says where a car is, but between its marks it can be
    * metres out, and a car that follows it surges and brakes for no reason. The car's own speed is right
    * from moment to moment and only drifts away slowly. So this takes the quick changes from the speed
-   * and the slow ones from the timing.
+   * and the slow ones from the timing. A few times a race the timing is wrong by hundreds of metres. A car
+   * then takes its time to get there, and does not fly.
    */
   private steady(car: number): Float64Array {
     const { progress, speed } = this.replay.cars[car]
-    const { dt } = this.replay.meta
+    const { dt, drivers } = this.replay.meta
     const out = Float64Array.from(progress)
     const last = Math.min(out.length - 1, Math.floor(this.lastSeen(car) / dt))
     const driven = new Float64Array(last + 1)
@@ -337,12 +340,30 @@ export class Course {
     const reach = Math.ceil((TRUST * 3) / dt)
     const weights = Array.from({ length: reach * 2 + 1 }, (_, i) => Math.exp(-0.5 * (((i - reach) * dt) / TRUST) ** 2))
     const sum = weights.reduce((a, b) => a + b, 0)
-    for (let k = 0; k <= last; k++) {
-      let mean = 0
-      for (let i = 0; i < weights.length; i++) mean += weights[i] * at(k + i - reach)
-      out[k] = Math.max(driven[k] + mean / sum, k ? out[k - 1] : -Infinity)
+    const mean = Float64Array.from(off, (_, k) => weights.reduce((all, w, i) => all + w * at(k + i - reach), 0) / sum)
+    const [low, high] = [Float64Array.from(mean), Float64Array.from(mean)]
+    // The nearest lines below and above it that nowhere change quicker than that. Between them is the fairest way.
+    const most = (CATCH * dt) / this.length
+    for (let k = 1; k <= last; k++) {
+      low[k] = Math.min(low[k], low[k - 1] + most)
+      high[k] = Math.max(high[k], high[k - 1] - most)
     }
-    return out
+    for (let k = last - 1; k >= 0; k--) {
+      low[k] = Math.min(low[k], low[k + 1] + most)
+      high[k] = Math.max(high[k], high[k + 1] - most)
+    }
+    // On the grid and at both ends of the pit lane it is where the timing says, whatever that takes.
+    const fixed = [0, ...drivers[car].pits.flat().map((t) => Math.round(t / dt)), last].filter((k, i, all) => k <= last && (!i || k > all[i - 1]))
+    let from = 0
+    for (let k = 0; k <= last; k++) {
+      if (k > fixed[from + 1]) from++
+      const [a, b] = [fixed[from], fixed[from + 1] ?? last]
+      const rate = Math.max(most, Math.abs(mean[b] - mean[a]) / Math.max(b - a, 1))
+      const [least, top] = [Math.max(mean[a] - rate * (k - a), mean[b] - rate * (b - k)), Math.min(mean[a] + rate * (k - a), mean[b] + rate * (b - k))]
+      out[k] = Math.max(driven[k] + Math.max(least, Math.min(top, (low[k] + high[k]) / 2)), k ? out[k - 1] : -Infinity)
+    }
+    // From then on it is not moved again.
+    return out.fill(out[last], last + 1)
   }
 
   /**
@@ -385,7 +406,7 @@ export class Course {
     const found = lanes(this.replay, this, this.moved, (car, k) => this.alone(car, this.moved[car][k]), busy)
     // Moving cars in one scene can bring them close to others just after it, so look again.
     for (let i = 0; i < 7 && untangle(this.replay, this, this.moved, (car, p) => this.alone(car, p), busy, found, i); i++);
-    return found
+    return onward(found, this.moved, this.length)
   }
 
   /** Every car at time t. */
