@@ -32,7 +32,7 @@ export const inWall = (slug: string, course: Course, pts: THREE.Vector2[]) => sl
   const n = Math.max(1, Math.ceil(a.distanceTo(b) / 3))
   return Array.from({ length: n }, (_, k) => a.clone().lerp(b, k / n)).some((p) => {
     const s = course.survey(p.x, p.y)
-    if (s.progress < WALL.from - 0.001 || s.progress > WALL.to + 0.001 || s.away > course.edges(s.progress).left + 7) return false
+    if (s.progress < WALL.from - 0.001 || s.progress > WALL.to + 0.001 || s.away > course.edges(s.progress).left + 8) return false
     const c = course.at(s.progress)
     return (c.dx * (p.y - c.z) - c.dz * (p.x - c.x)) * WALL.side > 0
   })
@@ -46,26 +46,26 @@ export function wallSpans(slug: string, course: Course): Span[] {
     const at = WALL.from + ((WALL.to - WALL.from) * i) / n
     const p = course.at(at)
     const e = course.edges(at)
-    const off = ((WALL.side < 0 ? e.left : e.right) + 4.2) * WALL.side
+    const off = ((WALL.side < 0 ? e.left : e.right) + 5.1) * WALL.side
     return { y: course.survey(p.x, p.z).y, pt: new THREE.Vector2(p.x - p.dz * off, p.z + p.dx * off) }
   }
   return Array.from({ length: n }, (_, i) => {
     const [p, q] = [spot(i), spot(i + 1)]
-    return { a: p.pt, b: q.pt, wide: 2.8, low: Math.min(p.y, q.y) - 2, high: Math.max(p.y, q.y) + WALL.high + 1.1 }
+    return { a: p.pt, b: q.pt, wide: 3, low: Math.min(p.y, q.y) - 2, high: Math.max(p.y, q.y) + WALL.high + 1.1 }
   })
 }
 
 const ROWS = 11
 const BLOCKS = ['#d2b483', '#c8a976', '#d9bd8e', '#cdb07f', '#c2a26f', '#d6b888']
 
-/** A stone wall with battlements and round towers, 2.4 metres behind the edge of the road. */
+/** A stone wall with battlements and round towers, 3.4 metres behind the edge of the road. */
 function rampart(k: Kit, course: Course, { from, to, side, high }: typeof WALL) {
   const n = Math.round(((to - from) * course.length) / 3)
   const spot = (i: number, off: number, up: number): P3 => {
     const at = from + ((to - from) * i) / n
     const p = course.at(at)
     const e = course.edges(at)
-    const d = ((side < 0 ? e.left : e.right) + off) * side
+    const d = ((side < 0 ? e.left : e.right) + 0.9 + off) * side
     return [p.x - p.dz * d, course.survey(p.x, p.z).y + up, p.z + p.dx * d]
   }
   const stone = '#d2b483'
@@ -87,7 +87,7 @@ function rampart(k: Kit, course: Course, { from, to, side, high }: typeof WALL) 
       k.quad(up(p), up(q), up(r), up(t), stone)
     }
     if (i % 13 === 6) {
-      const [x, y, z] = spot(i, 5, 0)
+      const [x, y, z] = spot(i, 4.6, 0)
       for (let r = 0; r < ROWS; r++) k.round(x, y - 2 + (r * (high + 3.5)) / ROWS, z, [[2.65, 0], [2.65, (high + 3.5) / ROWS]], BLOCKS[(i + r * 3) % BLOCKS.length], 14)
       k.round(x, y, z, [[2.9, high + 1.5], [2.9, high + 2.6]], stone, 14)
       for (let j = 0; j < 7; j++) {

@@ -15,6 +15,8 @@ export type Barriers = Float32Array
 const FURTHEST = 70
 /** Sections in one run of boards: 36 m, or eight boards. */
 const BOARD_RUN = 12
+/** Metres a concrete wall and its fence need in front of a house. */
+const BEHIND = 0.6
 const slot = (i: number, side: number) => i * 2 + (side > 0 ? 1 : 0)
 
 /** Puts the barrier behind any gravel or tarmac run-off, and in front of stands and buildings. */
@@ -29,8 +31,18 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
     for (const side of [-1, 1] as const) {
       const [edge, room] = [strip.edge(i, side), strip.room(i, side)]
       if (theme.walls) {
-        const off = Math.min(1.8, room - 0.5)
-        if (off >= 0.6) raw[slot(i, side)] = off
+        let off = Math.min(1.8, room - 0.5)
+        if (off < 0.6) continue
+        // In narrow streets the houses begin right behind it, so it moves up to leave them room for its fence.
+        const [ax, , az] = beside(s, edge)
+        const close = blocks.filter((b) => b.box.distanceToPoint(at.set(ax, az)) < 3)
+        for (let d = 0.8; close.length && d < off + BEHIND; d += 0.1) {
+          const [x, , z] = beside(s, edge + d * side)
+          if (!close.some((b) => inside(b.pts, x, z))) continue
+          off = Math.max(0.3, d - BEHIND)
+          break
+        }
+        raw[slot(i, side)] = off
         continue
       }
       let end = 0
@@ -54,6 +66,12 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
   })
   // Barriers run in smooth lines, so spread each one's distance along the road.
   const out = raw.slice()
+  if (theme.walls) {
+    for (let k = 0; k < n * 2; k++) for (const by of [-3, -2, -1, 1, 2, 3]) {
+      const next = raw[(k + by * 2 + n * 2) % (n * 2)] + Math.abs(by) * 0.12 - 0.12
+      if (next < out[k]) out[k] = next
+    }
+  }
   if (!theme.walls) {
     for (const side of [-1, 1]) {
       for (const way of [1, -1]) {
