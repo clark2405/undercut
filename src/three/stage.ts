@@ -116,7 +116,6 @@ export class Stage {
     // The pits bring their own building, so the one on the map makes way for it.
     const surroundings = clearForPits(this.course, replay, circuit)
     this.world = new World(this.course, surroundings, theme, pitArea(this.course, replay, circuit), pitLine(this.course, replay, circuit))
-    this.cameras = new Cameras(this.course, this.world, podOf(Number(replay.meta.date.slice(0, 4))))
     this.built = Math.round(performance.now() - from)
     this.fleet = new CarFleet(replay.meta)
     this.fleet.object.traverse((o) => {
@@ -131,6 +130,8 @@ export class Stage {
     this.scene.add(this.world.object, this.fleet.object, this.rain.object, this.light.object, this.pits.object)
     this.paddock = this.motorhomes()
     this.world.obstruct(this.pits.solids)
+    // After the pits, since cameras have to look past those too.
+    this.cameras = new Cameras(this.course, this.world, podOf(Number(replay.meta.date.slice(0, 4))))
     this.film = filmOf(replay)
     if (startKind(replay.meta) !== 'pit-lane') this.start = new StartCameras(this.course, this.world, replay)
     if (theme.sky === 'night') this.composer = this.glow()

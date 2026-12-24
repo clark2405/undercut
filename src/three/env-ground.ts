@@ -136,7 +136,7 @@ export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?
 
 export function landMaterial(look: GroundLook, place: Place) {
   const c = (hex: string) => ({ value: new THREE.Color(hex) })
-  return groundMaterial(look, `land ${place.land} ${!!place.quay}`, {
+  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue}`, {
     vertexHead: 'attribute float away;\nattribute float brink;\nvarying float vAway;\nvarying float vBrink;',
     // Only the strip beside the road has a brink: 1 at the edge of the tarmac or kerb, and 0 five metres out.
     vertex: 'vAway = away;\nvBrink = brink;',
@@ -217,7 +217,7 @@ export function landMaterial(look: GroundLook, place: Place) {
         // Satellite pictures are bluish in the shadows and burnt out on sand, so pull both in a little.
         real = min(real * vec3(1.0, 0.98, 0.86), vec3(0.62, 0.56, 0.47));
         real *= 0.72 + 0.4 * near2.a * smoothstep(600.0, 60.0, length(cameraPosition.xz - at)) + 0.24 * broad;
-        land = mix(land, real, smoothstep(${place.land === 'city' ? '22.0, 80.0' : '45.0, 170.0'}, vAway) * rim2.x * rim2.y * 0.92);
+        land = mix(land, real, smoothstep(${place.avenue ? '90.0, 260.0' : place.land === 'city' ? '22.0, 80.0' : '45.0, 170.0'}, vAway) * rim2.x * rim2.y * 0.92);
         slopes *= 1.0 - 0.7 * smoothstep(60.0, 200.0, vAway);
       }
       float tar = smoothstep(0.46, 0.54, zone.g) * (1.0 - bed);

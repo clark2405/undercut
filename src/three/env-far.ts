@@ -4,7 +4,7 @@ import type { Course } from '../engine/course'
 import { layerOf, STOREY, BAY } from './env-textures'
 import type { Area } from './env-ground'
 import type { Place } from './env-places'
-import { Builder, inside, outline } from './mesh'
+import { Builder, inside, nearLine, outline } from './mesh'
 import { random } from './textures'
 import type { Theme } from './theme'
 
@@ -90,52 +90,182 @@ export interface Span {
   high: number
 }
 
-/** The bridges that really cross the track: a deck with railings, held up at both ends. */
-export function addBridges(out: Builder, far: Surroundings, course: Course, skip: (progress: number) => boolean): Span[] {
+/** How steep a road comes down from a bridge: as a rule, and at most where there is little room. */
+const [GENTLE, STEEP] = [0.075, 0.13]
+
+/** The points of a line every `step` metres, with its corners. */
+function walked(line: THREE.Vector2[], step: number): THREE.Vector2[] {
+  const out = [line[0]]
+  for (let i = 1; i < line.length; i++) {
+    const n = Math.max(1, Math.ceil(line[i].distanceTo(line[i - 1]) / step))
+    for (let k = 1; k <= n; k++) out.push(new THREE.Vector2().lerpVectors(line[i - 1], line[i], k / n))
+  }
+  return out
+}
+
+/**
+ * The bridges that really cross the track: a deck with railings, held up at both ends. A road bridge comes down
+ * to the land along the road the map has there, where `free` says that there is room, and stays a deck over water.
+ */
+export function addBridges(out: Builder, far: Surroundings, course: Course, skip: (progress: number) => boolean, free: (x: number, z: number, gap: number) => boolean, wet: (x: number, z: number) => boolean): Span[] {
   const spans: Span[] = []
-  const [concrete, steel, dark] = ['#8f908c', '#a9adb0', '#3a3d40'].map((c) => new THREE.Color(c).multiplyScalar(0.6))
+  const [concrete, pale, steel, dark, tar] = ['#8f908c', '#d2d0c8', '#a9adb0', '#3a3d40', '#55565a'].map((c) => new THREE.Color(c).multiplyScalar(0.6))
+  const points = ([, ...line]: number[]) => Array.from({ length: line.length / 2 }, (_, i) => new THREE.Vector2(line[i * 2] / 10, -line[i * 2 + 1] / 10))
   const spots: number[] = []
-  for (const [wide, ...line] of far.bridges) {
-    const pts: THREE.Vector2[] = []
-    for (let i = 0; i < line.length; i += 2) pts.push(new THREE.Vector2(line[i] / 10, -line[i + 1] / 10))
+  const kept: { wide: number; pts: THREE.Vector2[]; floor: number }[] = []
+  for (const line of far.bridges) {
+    const pts = points(line)
     // Where it meets the road, and how high it has to be there.
     const meets = pts.slice(1).flatMap((q, i) => Array.from({ length: 12 }, (_, k) => new THREE.Vector2().lerpVectors(pts[i], q, k / 11)))
       .map((q) => course.survey(q.x, q.y)).reduce((a, b) => (b.away < a.away ? b : a))
     if (skip(meets.progress) || spots.some((p) => Math.abs(p - meets.progress) * course.length < 12)) continue
     spots.push(meets.progress)
-    const floor = course.at(meets.progress).y + 5.6
-    const thick = wide > 8 ? 1.5 : 0.7
-    const slab = (a: THREE.Vector2, b: THREE.Vector2) => {
-      const long = a.distanceTo(b)
-      if (long < 0.3) return
-      const [dx, dz] = [(b.x - a.x) / long, (b.y - a.y) / long]
-      const [x, z] = [(a.x + b.x) / 2, (a.y + b.y) / 2]
-      spans.push({ a, b, wide, low: floor, high: floor + thick + (wide > 8 ? 1 : 2.3) })
+    kept.push({ wide: line[0], pts, floor: course.at(meets.progress).y + 5.6 })
+  }
+  /** Piers, wherever the deck is clear of the road and well above the land. */
+  const piers = (a: THREE.Vector2, b: THREE.Vector2, wide: number, floor: number) => {
+    const long = a.distanceTo(b)
+    const [dx, dz] = [(b.x - a.x) / long, (b.y - a.y) / long]
+    out.kind = layerOf('plain')
+    for (let m = 4; m < long; m += 24) {
+      const [px, pz] = [a.x + dx * m, a.y + dz * m]
+      const s = course.survey(px, pz)
+      const e = course.edges(s.progress)
+      if (s.away < Math.max(e.left, e.right) + 3.5 || floor - s.y < 1) continue
+      const [broad, thick] = wide > 8 ? [wide * 0.7, 1.4] : [0.7, 0.7]
+      out.box(px, s.y - 3, pz, broad, floor - s.y + 3.1, thick, dx, dz, concrete)
+      const end = (side: number) => new THREE.Vector2(px - dz * side * (broad / 2), pz + dx * side * (broad / 2))
+      spans.push({ a: end(-1), b: end(1), wide: thick, low: s.y, high: floor })
+    }
+  }
+  const footbridge = (a: THREE.Vector2, b: THREE.Vector2, wide: number, floor: number) => {
+    const long = a.distanceTo(b)
+    if (long < 0.3) return
+    const [dx, dz] = [(b.x - a.x) / long, (b.y - a.y) / long]
+    const [x, z] = [(a.x + b.x) / 2, (a.y + b.y) / 2]
+    const thick = 0.7
+    spans.push({ a, b, wide, low: floor, high: floor + thick + 2.3 })
+    out.kind = layerOf('plain')
+    out.box(x, floor, z, wide, thick, long + 0.3, dx, dz, concrete)
+    for (const s of [-1, 1]) {
+      const [ox, oz] = [-dz * s * (wide / 2 - 0.1), dx * s * (wide / 2 - 0.1)]
+      // A mesh side and a handrail.
+      out.kind = layerOf('truss')
+      const v = (f: number, up: number): [number, number, number] => [x + ox + dx * f * long / 2, floor + thick + up, z + oz + dz * f * long / 2]
+      out.quad(v(-1, 0), v(1, 0), v(1, 2.2), v(-1, 2.2), steel, [0, 0, long / 2.4, 0, long / 2.4, 1, 0, 1])
       out.kind = layerOf('plain')
-      out.box(x, floor, z, wide, thick, long + 0.3, dx, dz, concrete)
+      out.box(x + ox, floor + thick + 2.2, z + oz, 0.12, 0.12, long, dx, dz, dark)
+    }
+    piers(a, b, wide, floor)
+  }
+  /** A road on a deck, or on solid ground where `solid` says so. `tops` is its height at each point. */
+  const flyover = (pts: THREE.Vector2[], tops: number[], solid: boolean[], wide: number, walls: number[]) => {
+    const DEEP = 1.5
+    // Its pieces share their corners, so a bend has no gaps.
+    const edge = (i: number, off: number, y: number): [number, number, number] => {
+      const [before, after] = [pts[Math.max(0, i - 1)], pts[Math.min(pts.length - 1, i + 1)]]
+      const [p, q] = [pts[i].clone().sub(before).normalize(), after.clone().sub(pts[i]).normalize()]
+      const way = p.clone().add(q).normalize()
+      const cut = 1 / Math.max(0.6, i > 0 && i < pts.length - 1 ? way.dot(q) : 1)
+      return [pts[i].x - way.y * off * cut, y, pts[i].y + way.x * off * cut]
+    }
+    const half = wide / 2
+    const under = (i: number, off: number) => {
+      const [x, , z] = edge(i, off, 0)
+      return course.survey(x, z).y - 1.5
+    }
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const j = i + 1
+      const ground = solid[i]
+      const low = (k: number, off: number) => (ground ? Math.min(tops[k] - 0.2, under(k, off)) : tops[k] - DEEP)
+      out.kind = layerOf('plain')
+      out.quad(edge(i, half, tops[i]), edge(j, half, tops[j]), edge(j, -half, tops[j]), edge(i, -half, tops[i]), tar)
+      if (!ground) out.quad(edge(i, -half, low(i, 0)), edge(j, -half, low(j, 0)), edge(j, half, low(j, 0)), edge(i, half, low(i, 0)), concrete)
       for (const s of [-1, 1]) {
-        const [ox, oz] = [-dz * s * (wide / 2 - 0.1), dx * s * (wide / 2 - 0.1)]
-        if (wide > 8) out.box(x + ox, floor + thick, z + oz, 0.3, 1, long + 0.3, dx, dz, concrete)
-        else {
-          // Footbridges have a mesh side and a handrail.
-          out.kind = layerOf('truss')
-          const v = (f: number, up: number): [number, number, number] => [x + ox + dx * f * long / 2, floor + thick + up, z + oz + dz * f * long / 2]
-          out.quad(v(-1, 0), v(1, 0), v(1, 2.2), v(-1, 2.2), steel, [0, 0, long / 2.4, 0, long / 2.4, 1, 0, 1])
-          out.kind = layerOf('plain')
-          out.box(x + ox, floor + thick + 2.2, z + oz, 0.12, 0.12, long, dx, dz, dark)
-        }
+        const [a, b] = s > 0 ? [i, j] : [j, i]
+        const [outer, inner] = [s * half, s * (half - 0.3)]
+        out.kind = layerOf('concrete')
+        const u = pts[i].distanceTo(pts[j]) / 4
+        out.quad(edge(b, outer, low(b, outer)), edge(a, outer, low(a, outer)), edge(a, outer, tops[a] + 1), edge(b, outer, tops[b] + 1), pale, [0, 0, u, 0, u, 1, 0, 1])
+        out.kind = layerOf('plain')
+        out.quad(edge(a, inner, tops[a]), edge(b, inner, tops[b]), edge(b, inner, tops[b] + 1), edge(a, inner, tops[a] + 1), pale)
+        out.quad(edge(a, inner, tops[a] + 1), edge(b, inner, tops[b] + 1), edge(b, outer, tops[b] + 1), edge(a, outer, tops[a] + 1), pale)
       }
-      // Piers, wherever the deck is clear of the road and well above the land.
-      out.kind = layerOf('plain')
-      for (let m = 4; m < long; m += 24) {
-        const [px, pz] = [a.x + dx * m, a.y + dz * m]
-        const s = course.survey(px, pz)
-        const e = course.edges(s.progress)
-        if (s.away < Math.max(e.left, e.right) + 3.5 || floor - s.y < 1) continue
-        out.box(px, s.y - 3, pz, wide > 8 ? wide * 0.7 : 0.7, floor - s.y + 3.1, wide > 8 ? 1.4 : 0.7, dx, dz, concrete)
+      const high = Math.max(tops[i], tops[j]) + 1
+      spans.push({ a: pts[i], b: pts[j], wide, low: ground ? high - 12 : high - 1 - DEEP, high })
+      if (!ground) piers(pts[i], pts[j], wide, Math.min(tops[i], tops[j]) - DEEP)
+    }
+    // Walls under the ends of the deck: where solid ground takes over, and where there was no room to come down.
+    out.kind = layerOf('concrete')
+    const faces = [...walls.map((i) => [i, i ? -1 : 1]), ...solid.flatMap((on, i) => (i && on !== solid[i - 1] ? [[i, on ? 1 : -1]] : []))]
+    for (const [i, way] of faces) {
+      const [r, l] = [half * way, -half * way]
+      out.quad(edge(i, l, under(i, l)), edge(i, r, under(i, r)), edge(i, r, tops[i]), edge(i, l, tops[i]), pale, [0, 0, wide / 4, 0, wide / 4, 1, 0, 1])
+    }
+  }
+  /** Whether another road bridge goes on from the end of one. */
+  const joined = (at: THREE.Vector2) => kept.some((k) => k.wide > 8 && !k.pts.includes(at) && walked(k.pts, 4).some((p) => p.distanceTo(at) < k.wide / 2 + 3))
+  const wall = (at: THREE.Vector2) => {
+    const s = course.survey(at.x, at.y)
+    const e = course.edges(s.progress)
+    return !joined(at) && s.away > Math.max(e.left, e.right) + 12
+  }
+  /** The way down from the end of a bridge. Empty where the land is as high, or there is no room. */
+  const down = (at: THREE.Vector2, way: THREE.Vector2, top: number, wide: number) => {
+    const rise = top - course.survey(at.x, at.y).y
+    if (rise < 1 || joined(at)) return []
+    // Maps do not always join a bridge to the road it carries.
+    const on = far.roads.map(points).flatMap((r) => [r, [...r].reverse()]).map((r) => {
+      const begins = r[0].clone().sub(at)
+      if (begins.length() > 3 && begins.length() < 18 && begins.normalize().dot(way) > 0.9) return r
+      const i = r.findIndex((q, k) => k > 0 && nearLine(r[k - 1].x, r[k - 1].y, q.x, q.y, at).gap < 3)
+      return i < 0 ? [] : r.slice(i)
+    }).find((r) => r.length && r[Math.min(1, r.length - 1)].clone().sub(at).normalize().dot(way) > 0.5)
+    const ends = [at, ...(on ?? [at.clone().addScaledVector(way, 160)])]
+    const last = ends[ends.length - 1]
+    const line = walked([...ends, last.clone().add(last.clone().sub(ends[ends.length - 2]).setLength(160))], 8)
+    const tight = line.map((p) => {
+      const s = course.survey(p.x, p.y)
+      const e = course.edges(s.progress)
+      return s.away < Math.max(e.left, e.right) + wide / 2 + 2
+    })
+    // Level until it is clear of the track it crosses, and never back to it.
+    const start = Math.max(0, tight.indexOf(false) - 1)
+    const stop = line.findIndex((p, i) => i > start && (tight[i] || !free(p.x, p.y, wide / 2)))
+    const clear = line.slice(1, stop < 0 ? undefined : stop)
+    for (let slope = GENTLE; slope <= STEEP; slope += 0.01) {
+      const ramp: { p: THREE.Vector2; y: number; solid: boolean }[] = []
+      let [gone, last] = [0, at]
+      for (const [i, p] of clear.entries()) {
+        // Level over water too.
+        const over = wet(p.x, p.y)
+        if (i + 1 > start && !over) gone += p.distanceTo(last)
+        last = p
+        const land = course.survey(p.x, p.y).y + 0.05
+        const y = top - gone * slope
+        if (over && y < land + 2) break
+        ramp.push({ p, y: Math.max(y, land), solid: gone > 0 && !over })
+        if (y <= land) return ramp
       }
     }
-    pts.slice(1).forEach((q, i) => slab(pts[i], q))
+    return []
+  }
+  for (const { wide, pts, floor } of kept) {
+    if (wide <= 8) {
+      pts.slice(1).forEach((q, i) => footbridge(pts[i], q, wide, floor))
+      continue
+    }
+    const top = floor + 1.5
+    const n = pts.length
+    const first = down(pts[0], pts[0].clone().sub(pts[1]).normalize(), top, wide).reverse()
+    const last = down(pts[n - 1], pts[n - 1].clone().sub(pts[n - 2]).normalize(), top, wide)
+    flyover(
+      [...first.map((r) => r.p), ...pts, ...last.map((r) => r.p)],
+      [...first.map((r) => r.y), ...pts.map(() => top), ...last.map((r) => r.y)],
+      [...first.map((r) => r.solid), ...pts.slice(1).map(() => false), ...last.map((r) => r.solid)],
+      wide,
+      [...(first.length || !wall(pts[0]) ? [] : [0]), ...(last.length || !wall(pts[n - 1]) ? [] : [first.length + n - 1])],
+    )
   }
   return spans
 }

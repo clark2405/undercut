@@ -99,16 +99,32 @@ const chapel: Shape = (k, [wall = '#e8dfb8', roof = '#b4694a', spire = '']) => {
   else k.dome(tx, h * 0.86, f - 4, side * 0.55, h * 0.14, roof, 10)
 }
 
-/** White decks one above another with round ends, like a ship. */
+/** White decks one above another with round ends, like a ship: railings, sun sails over the top deck, and masts. */
 const decks: Shape = (k, [slab = '#f5f5f2', glass = '#5f7382', wood = '#8b6a48']) => {
   const { w, d, h } = k.s
   const floors = Math.max(2, Math.round(h / 3.8))
   for (let i = 0; i < floors; i++) {
     const [f, y] = [1 - (i / floors) * 0.28, (i * h) / floors]
     k.prism(pill(-(1 - f) * w * 0.3, 0, w * f - 5, d * f - 4), y, h / floors - 0.5, glass, 'office')
-    k.prism(pill(-(1 - f) * w * 0.3, 0, w * f, d * f), y + h / floors - 0.5, 0.5, slab, 'plain', i % 2 ? wood : slab)
+    k.prism(pill(-(1 - f) * w * 0.3, 0, w * f, d * f), y + h / floors - 0.5, 0.5, slab, 'plain', wood)
+    k.prism(pill(-(1 - f) * w * 0.3, 0, w * f - 0.6, d * f - 0.6), y + h / floors, 1, '#c9d6db', 'plain', 'none')
   }
-  for (const x of [-0.25, 0.1]) k.cylinder(x * w, h, 0, 0.18, 11, slab, 5)
+  // The top deck, from its middle: a cabin, and a row of slightly tilted sails on posts.
+  const [mid, long, deep] = [-0.084 * w, 0.72 * w - d * 0.5, d * 0.72 - 4]
+  k.box(mid - long * 0.3, h, 0, long * 0.28, 2.8, deep * 0.5, glass, 'office', slab)
+  const bays = Math.max(3, Math.round(long / 9))
+  for (let i = 0; i < bays; i++) {
+    const [a, b] = [mid + (i / bays - 0.5) * long + 0.3, mid + ((i + 1) / bays - 0.5) * long - 0.3]
+    const [low, high] = [h + 3.7, h + 4.7]
+    const z = deep / 2
+    k.quad([a, low, z], [b, high, z], [b, high, -z], [a, low, -z], i % 3 === 1 ? '#7f93a3' : '#eef0ee')
+    k.quad([a, low - 0.15, -z], [b, high - 0.15, -z], [b, high - 0.15, z], [a, low - 0.15, z], slab)
+    for (const s of [-1, 1]) k.beam([a, h, s * (z - 0.4)], [a, low, s * (z - 0.4)], 0.16, slab)
+  }
+  for (const x of [-0.3, 0.12]) {
+    k.beam([x * w, h, 0], [(x - 0.03) * w, h + 15, 0], 0.32, slab)
+    for (const s of [-0.12, 0.1]) k.beam([(x - 0.028) * w, h + 14, 0], [(x + s) * w, h + 4.4, 0], 0.07, slab)
+  }
 }
 
 /** A long modern hotel of flat balcony bands. */
@@ -573,11 +589,28 @@ const bull: Shape = (k, [rust = '#8a4a2c', gold = '#c89a3a']) => {
   k.box(0, 0, 0, h * 1.1, 1, h * 0.45, '#9b9b96')
 }
 
-/** Glass drums ringed with white bands, that carry a wing over the road. */
-const drumTower: Shape = (k, [glass = '#34424c', band = '#eceeed']) => {
+/** A glass drum ringed with white bands. It carries a wing that reaches over the road and the grandstand across it, onto two columns. */
+const drumTower: Shape = (k, [glass = '#34424c', band = '#eceeed', belly = '#c3c9cd', reach = '118']) => {
   const { w, h } = k.s
   k.cylinder(0, 0, 0, w / 2 - 0.6, h, glass, 26, 'glass')
   for (let y = 4; y <= h; y += 4) k.round(0, y - 0.6, 0, [[w / 2, 0], [w / 2, 0.8]], band, 26)
+  const [back, front] = [-w * 0.8, Number(reach)]
+  const n = 16
+  // The shape of a leaf from above, and thickest along its middle.
+  const p = (i: number, across: number, up: number): P3 => {
+    const t = (i / n) * 2 - 1
+    const wide = w * 0.44 * Math.sqrt(Math.max(0, 1 - t * t)) + 0.6
+    return [across * wide, h + up * (1 - 0.5 * t * t), (back + front) / 2 + (t * (front - back)) / 2]
+  }
+  for (let i = 0; i < n; i++) {
+    for (const s of [-1, 1]) {
+      const [a, b] = s > 0 ? [i, i + 1] : [i + 1, i]
+      k.quad(p(a, 0, 4.4), p(b, 0, 4.4), p(b, s, 2.6), p(a, s, 2.6), band)
+      k.quad(p(a, s, 1.2), p(b, s, 1.2), p(b, 0, 0), p(a, 0, 0), belly)
+      k.quad(p(a, s, 2.6), p(b, s, 2.6), p(b, s, 1.2), p(a, s, 1.2), glass, 'glass')
+    }
+  }
+  for (const s of [-1, 1]) k.beam([s * w * 0.3, 0, front - 6], [s * w * 0.12, h + 0.8, front - 6], 1.1, band)
 }
 
 /** A pointed or stepped glass tower with something on top: '#gold' caps, or a needle. */

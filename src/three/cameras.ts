@@ -9,6 +9,8 @@ export interface Sight {
   blocked(x: number, z: number): boolean
   /** True when a tree or building stands between two points. */
   hides(from: THREE.Vector3, to: THREE.Vector3): boolean
+  /** True when a catch fence stands between two points. It can be seen through, but not well. */
+  veils(from: THREE.Vector3, to: THREE.Vector3): boolean
   /** 1 where the road is in a tunnel, easing to 0 over `reach` metres on both sides. */
   roof(progress: number, reach?: number): number
   /** Where the lamp posts stand. */
@@ -36,6 +38,14 @@ const SWAY = 44
 /** Each trackside camera covers a stretch of road, checked at this many places. */
 const SLOTS = 11
 
+interface Option {
+  spot: THREE.Vector3
+  /** How well it sees each piece of the stretch. */
+  seen: number[]
+}
+
+const total = ({ seen }: Option) => seen.reduce((a, b) => a + b, 0)
+
 /** Places the camera from the race time alone, so jumping about in time never leaves it behind. */
 export class Cameras {
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.5, 6000)
@@ -62,34 +72,67 @@ export class Cameras {
     })
     const targets = Array.from({ length: SLOTS }, (_, i) => points[i * 2 + 1][0])
     const sees = (spot: THREE.Vector3) => {
-      const clear = points.map((across) => !across.some((p) => this.world.hides(spot, p)))
+      const clear = points.map((across, i) => !across.some((p) => this.world.hides(spot, p)) && (i % 2 === 0 || !this.buried(spot, across[0])))
       return targets.map((_, i) => clear[i * 2] && clear[i * 2 + 1] && clear[i * 2 + 2])
     }
-    const options: { spot: THREE.Vector3; seen: boolean[] }[] = []
+    /** How well a place would see each piece if nothing solid were in the way: 2 through a fence and 3 without one. */
+    const hope = (spot: THREE.Vector3) => targets.map((t) => 3 - Number(this.world.veils(spot, t)))
+    /** How well it really does, with 0 for not at all. */
+    const rate = (spot: THREE.Vector3, most = hope(spot)) => sees(spot).map((seen, i) => (seen ? most[i] : 0))
+    const options: Option[] = []
+    let whole: Option | null = null
     for (const spot of this.places(from + long / 2)) {
-      const seen = sees(spot)
-      if (seen.every(Boolean)) return targets.map(() => spot)
-      options.push({ spot, seen })
+      const most = hope(spot)
+      if (whole && total({ spot, seen: most }) <= total(whole)) continue
+      const option = { spot, seen: rate(spot, most) }
+      if (option.seen.every((s) => s === 3)) return targets.map(() => spot)
+      options.push(option)
+      if (option.seen.every(Boolean) && (!whole || total(option) > total(whole))) whole = option
     }
+    // One camera for the whole stretch is worth more than a few pieces without a fence.
+    if (whole) return targets.map(() => whole.spot)
     const indoors = this.world.roof(from) || this.world.roof(from + long / 2) || this.world.roof(from + long)
     for (const part of indoors ? [0.05, 0.2, 0.35, 0.65, 0.8, 0.95] : [0.15, 0.85]) {
-      for (const spot of this.places(from + long * part)) options.push({ spot, seen: sees(spot) })
+      for (const spot of this.places(from + long * part)) options.push({ spot, seen: rate(spot) })
     }
     const out: THREE.Vector3[] = new Array(SLOTS)
     const left = new Set(targets.keys())
     while (left.size) {
-      const gain = (o: { seen: boolean[] }) => [...left].filter((i) => o.seen[i]).length
-      const best = options.reduce((a, b) => (gain(b) > gain(a) ? b : a))
-      if (!gain(best)) break
+      const gain = (o: Option) => [...left].reduce((sum, i) => sum + o.seen[i], 0)
+      const next = options.reduce((a, b) => (gain(b) > gain(a) ? b : a))
+      if (!gain(next)) break
       for (const i of [...left]) {
-        if (!best.seen[i]) continue
-        out[i] = best.spot
+        if (!next.seen[i]) continue
+        out[i] = next.spot
         left.delete(i)
       }
     }
-    // Anything still hidden is filmed from right above it, or from under the roof of a tunnel.
-    for (const i of left) out[i] = this.world.roof(from + (i / SLOTS) * long, 20) ? this.under(from + ((i + 1.5) / SLOTS) * long, 1) : targets[i].clone().add(new THREE.Vector3(6, 16, 6))
+    // Anything still hidden is filmed from under the roof of a tunnel, from low beside the road, or from right above it.
+    for (const i of left) {
+      if (this.world.roof(from + (i / SLOTS) * long, 20)) out[i] = this.under(from + ((i + 1.5) / SLOTS) * long, 1)
+      else out[i] = this.low(from + ((i + 0.5) / SLOTS) * long).find((spot) => sees(spot)[i]) ?? targets[i].clone().add(new THREE.Vector3(6, 16, 6))
+    }
     return out
+  }
+
+  /** True when a rise in the land stands between two points, or a barrier on it would. */
+  private buried(from: THREE.Vector3, to: THREE.Vector3) {
+    const long = Math.hypot(to.x - from.x, to.z - from.z)
+    for (let m = 10; m < long - 8; m += 12) {
+      const f = m / long
+      if (this.course.survey(from.x + (to.x - from.x) * f, from.z + (to.z - from.z) * f).y > from.y + (to.y - from.y) * f - 0.9) return true
+    }
+    return false
+  }
+
+  /** Low places on the edge of the road ahead and behind, which see under a bridge. */
+  private low(progress: number) {
+    return [45, -45, 30, -30, 65, -65].flatMap((along) => [-1, 1].map((side) => {
+      const at = progress + along / this.course.length
+      const e = this.course.edges(at)
+      const p = this.course.at(at, side * ((side < 0 ? e.left : e.right) + 1))
+      return new THREE.Vector3(p.x, p.y + 3.5, p.z)
+    }))
   }
 
   /** High on the wall of a tunnel. */

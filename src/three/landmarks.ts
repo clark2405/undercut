@@ -114,7 +114,7 @@ const SIGHTS: Record<string, Sights> = {
   monza: { items: [free('banking', 61.7, R, 34, 260, 24, 9.5), by('mushroom', 10, L, 35, 11, 11, 28, ['#e6e8e8', '#4b5b66'], 25)] },
   sakhir: { items: [on('discs', 'sakhir', { h: 55 })] },
   sepang: { items: [by('banded', 5, R, 25, 16, 16, 35, ['#cfd1cf', '#e9e9e6'], 30), by('discs', 95.5, L, 30, 40, 40, 38, ['#e6e4da', '#57666f', '#f4f4f1'], 0)] },
-  shanghai: { items: [by('drumTower', 99.6, R, 30, 20, 20, 40, undefined, 0), by('drumTower', 5.8, R, 30, 20, 20, 40, undefined, 0)] },
+  shanghai: { items: [place('drumTower', [39, 98], 22, 22, 44), place('drumTower', [-312, 176], 22, 22, 44)] },
   silverstone: { items: [], over: [2.2] },
   singapore: {
     items: [
@@ -123,7 +123,7 @@ const SIGHTS: Record<string, Sights> = {
     ],
     over: [72],
   },
-  spielberg: { items: [on('bull', 'bull', { h: 18, snap: 0 }), by('chapel', 45, L, 185, 14, 26, 30, ['#f3f1ea', '#5c4a3c', '#39363a'], 0)] },
+  spielberg: { items: [place('bull', [-262, -240], 24, 14, 18), by('chapel', 45, L, 185, 14, 26, 30, ['#f3f1ea', '#5c4a3c', '#39363a'], 0)] },
   'spa-francorchamps': { items: [by('chalet', 14.6, R, 30, 18, 10, 11, undefined, 40)] },
   suzuka: {
     items: [free('wheel', 98.5, L, 180, 45, 10, 50, ['#f4f4f2', '#d1383a', '#e8a63c']), by('discs', 6, R, 40, 30, 25, 20, ['#f2f3f1', '#3d4a54'], 0)],

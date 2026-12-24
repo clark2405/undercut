@@ -24,6 +24,8 @@ export interface Place {
   hills: [bearing: number, wide: number, high: number][]
   /** Water meets the land at upright walls. */
   quay?: boolean
+  /** Palms in rows beside the road and along the water, as on a seafront boulevard, this many metres apart. */
+  avenue?: number
   /** Colour of a building the road runs under. */
   over?: string
   /** Colour of far hills. */
@@ -131,7 +133,8 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   'las-vegas': { like: CITY, trees: [['palm', 1]], ground: '#54524e', walls: { low: ['office', 'shed', 'suite'], middle: ['office', 'glass'], tall: ['glass', 'balcony', 'glass'] }, hills: [[0, 360, 40], [280, 130, 420], [90, 110, 260]], far: '#6b5a48' },
   miami: { like: CITY, land: 'grass', runoff: ['#1f8f98', '#d8dcd8'], trees: [['palm', 0.8], ['broadleaf', 0.2]], ground: '#5a6e36', verge: '#566a38', hills: [[0, 360, 3]] },
   madring: { like: CITY, ground: '#77715e', verge: '#5d5c57', trees: [['pine', 0.5], ['broadleaf', 0.5]], hills: [[0, 360, 20], [330, 100, 120]] },
-  jeddah: { like: DESERT, verge: '#5b5a57', hills: [[0, 360, 4]] },
+  // A paved promenade between the lagoon and the Red Sea, not open desert.
+  jeddah: { like: CITY, quay: true, avenue: 15, trees: [['palm', 1]], ground: '#7b7061', verge: '#5b5a57', walls: PARK.walls, paint: DESERT.paint, hills: [[0, 360, 4]], far: DESERT.far },
   sakhir: { like: DESERT },
   lusail: { like: DESERT },
   'yas-marina-circuit': { quay: true, like: DESERT, runoff: ['#1c5f96', '#5d8fb0'], hills: [[0, 360, 4]] },

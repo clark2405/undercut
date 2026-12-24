@@ -14,6 +14,8 @@ export interface Slice {
 }
 
 const ALONG = 6
+/** Slices to each side that the front and back rows are evened out over, since maps draw bays and buttresses too. */
+const EVEN = 4
 
 /**
  * Cuts a stand into slices that run from the track to the back row. A rectangle keeps its own
@@ -43,9 +45,20 @@ export function slices(course: Course, pts: THREE.Vector2[]): Slice[][] {
   const n = Math.round(course.length / ALONG)
   const runs: Slice[][] = []
   for (const side of [-1, 1]) {
-    let run: Slice[] = []
+    const slice = (i: number, a: number, b: number): Slice => {
+      const p = course.at(i / n)
+      return { near: new THREE.Vector2(p.x - p.dz * a * side, p.z + p.dx * a * side), far: new THREE.Vector2(p.x - p.dz * b * side, p.z + p.dx * b * side) }
+    }
+    let run: { i: number; a: number; b: number; slice: Slice }[] = []
     const close = () => {
-      if (run.length > 1) runs.push(run)
+      if (run.length > 1) {
+        runs.push(run.map(({ i }, k) => {
+          const reach = Math.min(EVEN, k, run.length - 1 - k)
+          const near = run.slice(k - reach, k + reach + 1)
+          const mean = (of: (s: (typeof run)[number]) => number) => near.reduce((sum, s) => sum + of(s), 0) / near.length
+          return slice(i, mean((s) => s.a), mean((s) => s.b))
+        }))
+      }
       run = []
     }
     for (let i = 0; i <= n; i++) {
@@ -64,11 +77,11 @@ export function slices(course: Course, pts: THREE.Vector2[]): Slice[][] {
         } else if (a) break
       }
       const last = run[run.length - 1]
-      const slice = { near: new THREE.Vector2(p.x - p.dz * a * side, p.z + p.dx * a * side), far: new THREE.Vector2(p.x - p.dz * b * side, p.z + p.dx * b * side) }
+      const next = slice(i, a, b)
       if (!a || b - a < 4) close()
       else {
-        if (last && (last.near.distanceTo(slice.near) > ALONG * 2.2 || last.far.distanceTo(slice.far) > ALONG * 3.5)) close()
-        run.push(slice)
+        if (last && (last.slice.near.distanceTo(next.near) > ALONG * 2.2 || last.slice.far.distanceTo(next.far) > ALONG * 3.5)) close()
+        run.push({ i, a, b, slice: next })
       }
     }
     close()

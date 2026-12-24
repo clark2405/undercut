@@ -2,6 +2,13 @@ import * as THREE from 'three'
 
 type V3 = readonly [number, number, number]
 
+/** Where a line from a to b comes closest to a point: how far along it, from 0 to 1, and how far from it that is. */
+export function nearLine(ax: number, az: number, bx: number, bz: number, p: THREE.Vector2) {
+  const [x, z] = [bx - ax, bz - az]
+  const f = THREE.MathUtils.clamp(((p.x - ax) * x + (p.y - az) * z) / (x * x + z * z || 1), 0, 1)
+  return { f, gap: Math.hypot(ax + x * f - p.x, az + z * f - p.y) }
+}
+
 /** Collects quads and triangles into one geometry, so a whole surface is one draw call. */
 export class Builder {
   private position: number[] = []
