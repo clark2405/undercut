@@ -39,6 +39,13 @@ describe.each(raceIndex())('$season $race', ({ id }) => {
     }
     expect(meta.drivers.every((d) => (d.finish === null) !== (d.retired === null))).toBe(true)
 
+    // Every set of tyres gets one lap older each lap.
+    for (const { code, laps } of meta.drivers) {
+      laps.forEach((l, i) => {
+        if (i && l.stint === laps[i - 1].stint) expect([code, i + 1, l.tyre, l.age]).toEqual([code, i + 1, laps[i - 1].tyre, laps[i - 1].age + 1])
+      })
+    }
+
     const { checked, wrong } = compareWithFeed(race)
     if (process.env.REPORT) console.log(id, checked, wrong.length, wrong.slice(0, 6))
     expect(checked).toBeGreaterThan(600)

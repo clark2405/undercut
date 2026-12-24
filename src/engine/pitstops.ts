@@ -6,6 +6,10 @@ const JUMP = 60
 
 /** Slowest speed that still counts as moving, in km/h. The feed steps by 2 and creeps near zero. */
 const STILL = 4
+/** A car that stands again within this many seconds never left. Moving up to the box takes longer. */
+const WOBBLE = 1.5
+/** No team changes four tyres in less time than this, in seconds. */
+const SHORTEST = 1.5
 /** Metres between the points that make up the lane. */
 const STEP = 4
 /** The smallest radius a car turns on in the pit lane, in metres. */
@@ -51,6 +55,12 @@ export interface PitStop {
   to: Pick<Lap, 'tyre' | 'age'>
   /** Whether the tyres were changed, or null when the feed does not say. */
   changed: boolean | null
+}
+
+/** Seconds a car stood in its box, or null where the speed samples missed most of the stop. */
+export function stood({ box }: Pick<PitStop, 'box'>): number | null {
+  const time = box ? box.to - box.from : 0
+  return time >= SHORTEST ? time : null
 }
 
 export interface PitStatus {
@@ -240,7 +250,12 @@ export class PitStops {
         for (let i = Math.ceil(enter / dt); i * dt <= end && i < speed.length; i++) {
           if (speed[i] > STILL) open = null
           else if (open) open.to = i * dt
-          else stands.push((open = { from: i * dt, to: i * dt, at: null }))
+          else {
+            // On the jacks the wheels can turn for a moment. That is still the same stop.
+            const before = stands[stands.length - 1]
+            if (before && i * dt - before.to <= WOBBLE) (open = before).to = i * dt
+            else stands.push((open = { from: i * dt, to: i * dt, at: null }))
+          }
         }
       }
 
@@ -439,7 +454,8 @@ export class PitStops {
     const tyres = { from: from.tyre, to: changed ? to.tyre : null }
     if (kind === 'through') return { phase: 'through', stationary: null, ...tyres }
     if (box && t >= box.from) {
-      return { phase: t <= box.to ? 'stopped' : 'leaving', stationary: Math.min(t, box.to) - box.from, ...tyres }
+      if (t > box.to) return { phase: 'leaving', stationary: stood(stop), ...tyres }
+      return { phase: 'stopped', stationary: t - box.from, ...tyres }
     }
     const waiting = stands.some((s) => t >= s.from && t <= s.to)
     const gone = !box && stands.length > 0 && t > stands[stands.length - 1].to

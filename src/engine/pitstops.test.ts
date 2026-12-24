@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PitStops } from './pitstops'
+import { PitStops, stood } from './pitstops'
 import { loadFromDisk, raceIndex } from './testing'
 
 describe.each(raceIndex().map((r) => r.id))('pit stops of %s', async (id) => {
@@ -67,6 +67,25 @@ describe('stops known from the race reports', () => {
     const car = replay.meta.drivers.findIndex((d) => d.code === 'HAM')
     const stops = new PitStops(replay).stops[car]
     expect(stops.map((s) => [s.from.tyre, s.to?.tyre])).toEqual([['M', 'I'], ['I', 'S']])
+  })
+
+  it('gives the laps before a stop to the old tyres in Miami in 2025, where the feed was late', async () => {
+    const { drivers } = (await loadFromDisk('2025-miami')).meta
+    const count = (code: string, tyre: string) => drivers.find((d) => d.code === code)!.laps.filter((l) => l.tyre === tyre).length
+    expect([count('VER', 'M'), count('VER', 'H')]).toEqual([26, 31])
+    expect([count('PIA', 'M'), count('PIA', 'H')]).toEqual([29, 28])
+  })
+
+  it('counts a stop in which the wheels turned for a moment as one', async () => {
+    const replay = await loadFromDisk('2024-azerbaijan')
+    const stop = new PitStops(replay).stops[replay.meta.drivers.findIndex((d) => d.code === 'VER')][0]
+    expect(stop.stands).toHaveLength(1)
+    expect(stood(stop)).toBeCloseTo(2.5, 5)
+  })
+
+  it('gives no time for a stop that was too short to be true', () => {
+    expect(stood({ box: { from: 10, to: 10.5, at: null } })).toBeNull()
+    expect(stood({ box: null })).toBeNull()
   })
 
   it('leaves standing time out where it was never measured', async () => {

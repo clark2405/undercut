@@ -1,7 +1,7 @@
 import { type CSSProperties, useMemo } from 'react'
 import { type Clock, useTime } from '../clock'
 import { comparableLaps } from '../engine/compare'
-import { pitStopsOf } from '../engine/pitstops'
+import { pitStopsOf, stood } from '../engine/pitstops'
 import type { Replay } from '../engine/replay'
 import type { Lap } from '../engine/types'
 import { lapTime, pitText, TYRE_NAME } from '../format'
@@ -87,11 +87,11 @@ export function DriverPanel({ replay, clock, car, following, rival, onCompare, o
           <span>Pit stops</span>
           {visits.map((s) => {
             const lap = d.laps.findIndex((l) => l.end > s.enter) + 1 || total
-            const stood = s.box ? `${(s.box.to - s.box.from).toFixed(1)} s` : null
+            const time = stood(s)?.toFixed(1)
             return (
-              <button key={s.enter} id={`stop-${lap}`} title="Watch this stop" aria-label={`Watch the stop on lap ${lap}${stood ? `, ${stood}` : ''}`}
+              <button key={s.enter} id={`stop-${lap}`} title="Watch this stop" aria-label={`Watch the stop on lap ${lap}${time ? `, ${time} s` : ''}`}
                 onClick={() => clock.seek((s.box?.from ?? s.enter + 4) - 4)}>
-                <small>L{lap}</small>{stood}
+                <small>L{lap}</small>{time && `${time} s`}
               </button>
             )
           })}

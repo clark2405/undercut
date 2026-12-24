@@ -339,7 +339,7 @@ export const SPECIALS: Special[] = [
     livery: { cover: speckle('#6d7276', '#00e701'), coverLow: speckle('#00e701', '#6d7276'), sidepod: speckle('#00e701', CARBON), sidepodRear: speckle('#6d7276', '#00e701') },
   },
   {
-    races: ['2025-spanish'], team: 'Kick Sauber', note: 'Black, with few green pixels',
+    races: ['2025-spanish'], team: 'Kick Sauber', note: 'Black, with a few green pixels',
     source: 'https://www.everythingmotorsport.com/best-and-worst-special-liveries-of-f1-so-far/',
     livery: { nose: check(CARBON, '#00e701'), chassis: CARBON, sidepod: check(CARBON, '#0c7a10'), coverLow: CARBON, number: '#ffffff' },
   },
