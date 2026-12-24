@@ -1,0 +1,61 @@
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+import type { Course } from '../engine/course'
+import { Cameras, type Sight } from './cameras'
+import { carDimensions, podOf } from './cars'
+
+/** A flat, straight road with nothing beside it. */
+const road = {
+  length: 1000, at: (p: number, off = 0) => ({ x: off, y: 0, z: p * 1000 }), edges: () => ({ left: 6, right: 6 }), bend: () => 0,
+  survey: () => ({ y: 0, away: 100, progress: 0 }),
+} as unknown as Course
+const open: Sight = { blocked: () => false, hides: () => false, roof: () => 0, posts: [] }
+const STILL = { x: 0, y: 0, z: 0, dx: 0, dz: 1, slope: 0 }
+/** The user's phone upright, a tablet, a desktop and the phone on its side. */
+const SCREENS = [393 / 455, 4 / 3, 16 / 9, 852 / 393]
+
+describe.each([2025, 2026])('the camera on the airbox in %i', (season) => {
+  const cameras = new Cameras(road, open, podOf(season))
+  const front = carDimensions(season).wheelbase / 2
+  const look = (aspect: number, car = STILL) => {
+    cameras.camera.aspect = aspect
+    cameras.place('onboard', car, 0, { yaw: 0, tilt: 0 })
+    return (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).project(cameras.camera)
+  }
+
+  it.each(SCREENS)('shows both front wheels, the halo and the steering wheel at %f', (aspect) => {
+    const at = look(aspect)
+    const { hubs, tyreRadius } = carDimensions(season)
+    for (const hub of hubs.slice(0, 2)) {
+      for (const side of [-1, 1]) {
+        const p = at(hub.x + (side * hub.width) / 2, tyreRadius * 2, hub.z)
+        expect(Math.abs(p.x)).toBeLessThan(1)
+        expect(Math.abs(p.y)).toBeLessThan(0.4)
+      }
+    }
+    // The left of the car is on the left of the picture.
+    expect(at(hubs[0].x, tyreRadius, hubs[0].z).x).toBeLessThan(0)
+    const halo = at(0, 0.9, front - 1.32)
+    expect(halo.y).toBeGreaterThan(-0.2)
+    expect(halo.y).toBeLessThan(0.1)
+    expect(at(0, 0.65, front - 1.4).y).toBeGreaterThan(-0.95)
+  })
+
+  it.each(SCREENS)('keeps the horizon in the upper part and the lens sensible at %f', (aspect) => {
+    const horizon = look(aspect)(0, 1.1, 1e5).y
+    expect(horizon).toBeGreaterThan(0.35)
+    expect(horizon).toBeLessThan(0.55)
+    expect(cameras.camera.fov).toBeLessThanOrEqual(80.1)
+  })
+
+  it('is bolted to the car, uphill, round a bend and on the jacks', () => {
+    const still = look(16 / 9)(0, 0.9, front - 1.32)
+    const [dx, dz, slope] = [Math.sin(0.7), Math.cos(0.7), 0.09]
+    const car = { x: 40, y: 3, z: -25, dx, dz, slope, lift: 0.08 }
+    const at = look(16 / 9, car)
+    const forward = new THREE.Vector3(dx, slope, dz).normalize()
+    const up = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(dz, 0, -dx))
+    const halo = new THREE.Vector3(car.x, car.y + car.lift, car.z).addScaledVector(up, 0.9).addScaledVector(forward, front - 1.32)
+    expect(at(halo.x, halo.y, halo.z).distanceTo(still)).toBeLessThan(1e-3)
+  })
+})

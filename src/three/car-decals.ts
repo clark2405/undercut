@@ -1,19 +1,24 @@
 import * as THREE from 'three'
-import { ASPECT, type BrandId, cellOf, SERIES_PARTNER, sponsorsOf } from './car-brands'
+import { ASPECT, BADGE, type CellId, cellOf, crestOf, isBig, isTall, SERIES_PARTNER, sponsorsOf } from './car-brands'
 
 /** Parts that carry something drawn by the shader. The number travels with every point of the part. */
 export const MARKS = {
-  none: 0, nose: 1, cover: 2, helmet: 3, pod: 4, frontWing: 5, frontEnd: 6, rearWing: 7, rearEnd: 8, halo: 9, mirror: 10, side: 11, board: 12, lamp: 13, fin: 14, dash: 15,
+  none: 0, nose: 1, cover: 2, helmet: 3, pod: 4, frontWing: 5, frontEnd: 6, rearWing: 7, rearEnd: 8, halo: 9, mirror: 10, side: 11, board: 12, lamp: 13, fin: 14, dash: 15, grip: 16, sleeve: 17, lid: 18,
 } as const
 export type Mark = keyof typeof MARKS
 
 type V3 = [x: number, y: number, z: number]
-/** Which brand goes there: the two biggest, the title again, a partner by rank, or the one the whole series shares. */
-type Slot = 'cover' | 'pod' | 'title' | 'series' | number
+/**
+ * Which brand goes there: the two biggest, the title again, that same one with its symbol above its name,
+ * a partner by rank, the one the whole series shares, or that one's badge.
+ */
+type Slot = 'cover' | 'pod' | 'title' | 'crest' | 'series' | 'badge' | number
 
 interface Place {
   part: Mark
   slot: Slot
+  /** Another one for the car's right. */
+  right?: Slot
   /** Roughly where the middle goes, on the car's left or on its centre line. It is then dropped onto the bodywork. */
   at: V3
   /** The way it faces, more or less. */
@@ -22,6 +27,10 @@ interface Place {
   read: V3
   /** Length in metres. */
   wide: number
+  /** Height in metres, for a name that is stretched because it is only seen at a low angle. */
+  tall?: number
+  /** How far the ends of the line drop, in metres, to follow a bend. */
+  bow?: number
   /** The zone underneath, which decides the ink. */
   on: string
   /** On the centre line, so there is only one. */
@@ -29,6 +38,8 @@ interface Place {
 }
 
 const BACK: V3 = [0, 0, -1]
+/** Reads the right way up for the camera on the airbox. */
+const AWAY: V3 = [-1, 0, 0]
 
 /** Where the brands go. The biggest spaces are the engine cover, the sidepods and the rear wing, as on the real cars. */
 export function placesFor(old: boolean, front: number): Place[] {
@@ -40,8 +51,8 @@ export function placesFor(old: boolean, front: number): Place[] {
   return [
     { part: 'cover', slot: 'cover', at: [0.2, old ? 0.745 : 0.74, front - (old ? 2.95 : 2.9)], out: [1, 0.3, 0], read: [0, -0.16, -1], wide: old ? 0.76 : 0.7, on: 'cover' },
     { part: 'pod', slot: 'pod', at: [old ? 0.76 : 0.68, old ? 0.45 : 0.49, mouth - (old ? 0.44 : 0.42)], out: [1, 0.1, 0], read: BACK, wide: old ? 0.68 : 0.62, on: 'sidepod' },
-    // On the shoulder above the intake, for a camera in front of the car.
-    { part: 'pod', slot: 4, at: [old ? 0.52 : 0.49, 0.62, mouth - (old ? 0.24 : 0.28)], out: [0.1, 1, 0.1], read: [1, 0, 0], wide: old ? 0.3 : 0.26, on: 'sidepod' },
+    // On the shelf above the intake, for the camera on the airbox.
+    { part: 'pod', slot: 4, right: 1, at: [old ? 0.475 : 0.45, 0.6, mouth + (old ? 0.045 : -0.015)], out: [0, 1, 0.1], read: AWAY, wide: old ? 0.3 : 0.27, tall: 0.085, on: 'sidepod' },
     { part: 'fin', slot: 5, at: [0.004, old ? 0.85 : 0.8, -front + (old ? 0.3 : 0.42)], out: [1, 0, 0], read: [0, -0.12, -1], wide: old ? 0.34 : 0.26, on: 'fin' },
     { part: 'cover', slot: 4, at: [0.13, 0.88, front - 2.195], out: [1, 0.1, 0], read: [0, 0, -1], wide: 0.17, on: 'airbox' },
     { part: 'pod', slot: 2, at: [0.6, old ? 0.36 : 0.38, mouth - (old ? 1.32 : 1.2)], out: [1, 0.7, 0], read: [0, -0.3, -1], wide: old ? 0.36 : 0.3, on: 'sidepodRear' },
@@ -49,19 +60,26 @@ export function placesFor(old: boolean, front: number): Place[] {
     { part: 'pod', slot: 3, at: [old ? 0.46 : 0.415, 0.55, mouth - (old ? 1.1 : 1.04)], out: [0.15, 1, -0.4], read: [-1, 0, 0], wide: old ? 0.33 : 0.26, on: 'sidepodRear' },
     { part: 'nose', slot: 4, at: [0.3, 0.42, front - 0.98], out: [1, 0, 0], read: BACK, wide: 0.52, on: 'chassis' },
     { part: 'nose', slot: 'title', at: [0, 0.6, front - 0.12], out: [0, 1, 0.2], read: [1, 0, 0], wide: 0.29, on: 'noseStripe', single: true },
-    { part: 'nose', slot: 0, at: [0, 0.64, front - 0.95], out: [0, 1, 0.1], read: [1, 0, 0], wide: 0.36, on: 'chassis', single: true },
+    { part: 'nose', slot: 'crest', at: [0, 0.65, front - 0.98], out: [0, 1, 0.1], read: AWAY, wide: 0.36, tall: 0.31, on: 'chassis', single: true },
+    { part: 'nose', slot: 2, right: 5, at: [0.225, 0.66, front - 1.19], out: [0.1, 1, 0], read: AWAY, wide: 0.12, tall: 0.05, on: 'chassis' },
     { part: 'nose', slot: 1, at: [0, 0.36, front + 0.56], out: [0, 1, 0.5], read: [1, 0, 0], wide: 0.17, on: 'noseStripe', single: true },
     { part: 'nose', slot: 5, at: [0.2, 0.335, front + 0.32], out: [1, 0.1, 0], read: [0, 0.2, -1], wide: 0.42, on: 'nose' },
     { part: 'side', slot: 3, at: [0.3, 0.68, front - 1.78], out: [1, 0.2, 0], read: [0, 0.13, -1], wide: 0.33, on: 'chassis' },
-    { part: 'halo', slot: 'series', at: [0.36, 0.888, front - 1.77], out: [1, 0, 0], read: [0, -0.07, -1], wide: 0.16, on: 'halo' },
-    { part: 'mirror', slot: 6, at: [0.6, 0.743, mouth + 0.12], out: [0, 0.3, 1], read: [1, 0, 0], wide: 0.13, on: 'chassis' },
+    { part: 'side', slot: 1, right: 0, at: [0.27, 0.7, front - 1.56], out: [0, 1, 0], read: [0, 0, 1], wide: 0.2, tall: 0.04, on: 'chassis' },
+    { part: 'halo', slot: 'series', at: [0.3, 0.865, front - 1.75], out: [1, 0, 0], read: [0, -0.1, -1], wide: 0.16, on: 'halo' },
+    // Along the hoop, following its bend: two names on each side of a badge.
+    { part: 'halo', slot: 'badge', at: [0, 0.91, front - 1.34], out: [0, 0.8, -0.6], read: AWAY, wide: 0.115, tall: 0.066, on: 'halo', single: true },
+    { part: 'halo', slot: 0, right: 2, at: [0.158, 0.905, front - 1.402], out: [-0.42, 0.8, -0.42], read: [-0.75, 0, 0.66], wide: 0.19, tall: 0.042, bow: 0.012, on: 'halo' },
+    { part: 'halo', slot: 1, right: 3, at: [0.25, 0.878, front - 1.61], out: [-0.58, 0.8, -0.14], read: [-0.22, 0.08, 0.96], wide: 0.19, tall: 0.042, bow: 0.012, on: 'halo' },
+    { part: 'mirror', slot: 6, at: [0.565, 0.743, front - 1.12], out: [0, 0.3, 1], read: [1, 0, 0], wide: 0.13, on: 'chassis' },
     { part: 'frontWing', slot: 'title', at: [0.46, 0.15, nose - (old ? 0.27 : 0.32)], out: [0, 1, 0.4], read: [1, 0, -0.2], wide: old ? 0.36 : 0.4, on: 'frontWing' },
     { part: 'frontEnd', slot: 2, at: [span, 0.15, nose - (old ? 0.49 : 0.46)], out: [1, 0, 0], read: BACK, wide: 0.32, on: 'frontWingEnds' },
     { part: 'rearWing', slot: 'title', at: [0, old ? 0.935 : 0.94, post - (old ? 0.318 : 0.402)], out: [0, -0.8, -0.7], read: [-1, 0, 0], wide: old ? 0.74 : 0.76, on: 'rearWing', single: true },
     { part: 'rearWing', slot: 'title', at: [0, 0.915, post - (old ? 0.3 : 0.385)], out: [0, 0.7, 0.8], read: [1, 0, 0], wide: old ? 0.76 : 0.72, on: 'rearWing', single: true },
     { part: 'rearEnd', slot: 1, at: [0.5, old ? 0.66 : 0.72, post - (old ? 0.16 : 0.2)], out: [1, 0, 0], read: BACK, wide: old ? 0.29 : 0.4, on: 'rearWingEnds' },
     { part: 'rearEnd', slot: 3, at: [0.5, old ? 0.55 : 0.6, post - (old ? 0.17 : 0.2)], out: [1, 0, 0], read: BACK, wide: old ? 0.2 : 0.3, on: 'rearWingEnds' },
-    ...(old ? [] : [{ part: 'board', slot: 5, at: [0.8, 0.17, front - 0.95], out: [1, 0, 0], read: BACK, wide: 0.3, on: 'carbon' } satisfies Place]),
+    // Only the older cars have fins over the front wheels.
+    ...(old ? [{ part: 'lid', slot: 'crest', at: [0.66, 0.67, front - 0.02], out: [-1, 0, 0], read: [0, 0, 1], wide: 0.13, tall: 0.075, on: 'carbon' } satisfies Place] : [{ part: 'board', slot: 5, at: [0.8, 0.17, front - 0.95], out: [1, 0, 0], read: BACK, wide: 0.3, on: 'carbon' } satisfies Place]),
   ]
 }
 
@@ -94,6 +112,7 @@ export function layDecals(geometry: THREE.BufferGeometry, places: Place[]): Deca
   return places.map((place) => {
     const triangles = byPart.get(MARKS[place.part]) ?? []
     const read = new THREE.Vector3(...place.read).normalize()
+    const tall = place.tall ?? place.wide / ASPECT
     const [centre, normal] = [new THREE.Vector3(...place.at), new THREE.Vector3(...place.out).normalize()]
     const [u, v] = [new THREE.Vector3(), new THREE.Vector3()]
     let [hit, bend] = [0, 0]
@@ -106,7 +125,7 @@ export function layDecals(geometry: THREE.BufferGeometry, places: Place[]): Deca
       for (let i = -4; i <= 4; i++) {
         for (const j of [-0.8, 0, 0.8]) {
           tries++
-          ray.origin.copy(centre).addScaledVector(u, (i / 4) * place.wide * 0.48).addScaledVector(v, (j * place.wide) / ASPECT / 2).addScaledVector(normal, 0.25)
+          ray.origin.copy(centre).addScaledVector(u, (i / 4) * place.wide * 0.48).addScaledVector(v, (j * tall) / 2).addScaledVector(normal, 0.25)
           ray.direction.copy(normal).negate()
           let near: { at: THREE.Vector3; triangle: THREE.Triangle } | undefined
           for (const triangle of triangles) {
@@ -128,16 +147,19 @@ export function layDecals(geometry: THREE.BufferGeometry, places: Place[]): Deca
     }
     return {
       ...place, centre: centre.toArray(), normal: normal.toArray(), hit, bend,
-      u: u.multiplyScalar(2 / place.wide).toArray(), v: v.multiplyScalar((2 * ASPECT) / place.wide).toArray(),
+      u: u.multiplyScalar(2 / place.wide).toArray(), v: v.multiplyScalar(2 / tall).toArray(),
     }
   })
 }
 
-/** The brand each place on a team's car gets. */
-export function brandsAt(places: Place[], team: string): BrandId[] {
+/** The brand each place on a team's car gets, on the car's left or right. */
+export function brandsAt(places: Place[], team: string, side: 0 | 1 = 0): CellId[] {
   const { title, partners, big } = sponsorsOf(team)
-  return places.map(({ slot }) => {
+  return places.map((place) => {
+    const slot = side ? place.right ?? place.slot : place.slot
     if (slot === 'series') return SERIES_PARTNER
+    if (slot === 'badge') return BADGE
+    if (slot === 'crest') return crestOf(title)
     if (slot === 'title' || slot === big) return title
     return partners[(typeof slot === 'number' ? slot : 0) % partners.length]
   })
@@ -165,23 +187,26 @@ export function inksOn(paint: THREE.Color, trims: THREE.Color[]): { ink: THREE.C
   return { ink, second: best ?? ink }
 }
 
+/** The badge brings its own colours, the same on every car. */
+const BADGE_INKS = { ink: new THREE.Color('#f7f8f8'), second: new THREE.Color('#2456c9') }
+
 /** Per car one row, and per place four texels: ink and cell, then second colour, for the left and again for the right. */
 export function decalTexture(decals: Decal[], teams: string[], paintOf: (car: number, zone: string, side: 0 | 1) => THREE.Color, trimsOf: (car: number) => THREE.Color[]): THREE.DataTexture {
   const data = new Float32Array(decals.length * 16 * teams.length)
   teams.forEach((team, car) => {
-    const brands = brandsAt(decals, team)
+    const brands = [brandsAt(decals, team, 0), brandsAt(decals, team, 1)]
     const trims = trimsOf(car)
     decals.forEach((decal, k) => {
       for (const side of [0, 1] as const) {
-        const { ink, second } = inksOn(paintOf(car, decal.on, side), trims)
+        const brand = brands[side][k]
+        const { ink, second } = brand === BADGE ? BADGE_INKS : inksOn(paintOf(car, decal.on, side), trims)
         const at = ((car * decals.length + k) * 2 + side) * 8
-        const [u, v] = cellOf(brands[k])
-        const big = cellOf(brands[k])[2] > 0.2 ? 1 : 0
+        const [u, v] = cellOf(brand)
         ink.toArray(data, at)
         data[at + 3] = u
         second.toArray(data, at + 4)
-        // The size of the cell travels in the whole part.
-        data[at + 7] = v + big
+        // The kind of cell travels in the whole part.
+        data[at + 7] = v + (brand === BADGE ? 3 : isTall(brand) ? 2 : isBig(brand) ? 1 : 0)
       }
     })
   })
@@ -194,30 +219,31 @@ const vec = (v: V3) => `vec3(${v.map((n) => n.toFixed(5)).join(', ')})`
 
 /** The shader code that draws them. Only the places on the part being drawn are looked at, and their gradients are worked out up front. */
 export function decalShader(decals: Decal[]): string {
-  const [bigU, bigV] = cellOf('velmoora').slice(2)
-  const [smallU, smallV] = cellOf('chronavel').slice(2)
+  const size = (id: CellId) => `vec2(${cellOf(id).slice(2).map((n) => n.toFixed(6)).join(', ')})`
   const parts = [...new Set(decals.map((d) => d.part))]
   const tests = parts.map((part) => `${decals.map((d, k) => ({ d, k })).filter(({ d }) => d.part === part).map(({ d, k }) =>
-    `      decal(${k}, ${vec(d.centre)}, ${vec(d.u)}, ${vec(d.v)}, ${vec(d.normal)}, ${d.single ? 'false' : 'true'});`).join('\n')}`)
+    `      decal(${k}, ${vec(d.centre)}, ${vec(d.u)}, ${vec(d.v)}, ${vec(d.normal)}, ${((2 * (d.bow ?? 0)) / (d.tall ?? d.wide / ASPECT)).toFixed(3)}, ${d.single ? 'false' : 'true'});`).join('\n')}`)
   return /* glsl */ `
     uniform sampler2D brandInk; uniform highp sampler2D brandUse;
-    vec3 decalInk, decalDx, decalDy; float decalShow;
-    void decal(int k, vec3 centre, vec3 u, vec3 v, vec3 out_, bool both) {
+    vec3 decalInk, decalDx, decalDy; float decalShow, decalKeep;
+    void decal(int k, vec3 centre, vec3 u, vec3 v, vec3 out_, float bow, bool both) {
       float side = both && vPlace.x < 0.0 ? -1.0 : 1.0;
       vec3 turn = vec3(side, 1.0, 1.0), at = vPlace * turn - centre;
       // On the right everything is mirrored, so the text turns round to read the right way.
       vec2 q = vec2(dot(at, u) * side, dot(at, v));
+      q.y += bow * q.x * q.x;
       if (abs(q.x) > 1.0 || abs(q.y) > 1.0 || dot(normalize(vShape) * turn, out_) < 0.3) return;
       int x = k * 4 + (side < 0.0 ? 2 : 0), row = int(vCar.x + 0.5);
       vec4 one = texelFetch(brandUse, ivec2(x, row), 0), two = texelFetch(brandUse, ivec2(x + 1, row), 0);
-      vec2 size = two.a >= 1.0 ? vec2(${bigU.toFixed(6)}, ${bigV.toFixed(6)}) : vec2(${smallU.toFixed(6)}, ${smallV.toFixed(6)});
+      vec2 size = two.a >= 2.0 ? ${size(BADGE)} : two.a >= 1.0 ? ${size('velmoora')} : ${size('chronavel')};
       vec2 dx = vec2(dot(decalDx * turn, u) * side, dot(decalDx * turn, v)), dy = vec2(dot(decalDy * turn, u) * side, dot(decalDy * turn, v));
       vec2 drawn = textureGrad(brandInk, vec2(one.a, fract(two.a)) + q * size, dx * size, dy * size).rg;
       decalInk = mix(one.rgb, two.rgb, clamp(drawn.g / max(drawn.r, 0.01), 0.0, 1.0));
       decalShow = drawn.r;
+      decalKeep = step(3.0, two.a);
     }
     void decals(float part) {
-      decalInk = vec3(0.0); decalShow = 0.0; decalDx = dFdx(vPlace); decalDy = dFdy(vPlace);
+      decalInk = vec3(0.0); decalShow = 0.0; decalKeep = 0.0; decalDx = dFdx(vPlace); decalDy = dFdy(vPlace);
 ${parts.map((part, i) => `      ${i ? 'else ' : ''}if (abs(part - ${MARKS[part].toFixed(1)}) < 0.5) {\n${tests[i]}\n      }`).join('\n')}
     }`
 }

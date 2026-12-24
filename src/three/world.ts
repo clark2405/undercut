@@ -15,7 +15,7 @@ import { Tunnels } from './env-tunnel'
 import { addFootbridges, addLandmarks, type Deck, mooringsOf, type Placed, placeLandmarks, unwanted } from './landmarks'
 import { Builder, inside, outline } from './mesh'
 import { raceStands } from './race-stands'
-import { addRoadside, inWall, lower } from './roadside'
+import { addRoadside, inWall, lower, wallSpans } from './roadside'
 import { random } from './textures'
 import type { Theme } from './theme'
 
@@ -195,13 +195,14 @@ export class World {
     addYachts(town, lamps, this.water, course, mooringsOf(slug), bright, night)
     for (const pts of (far?.pools ?? []).map(outline)) if (pts.length > 2 && !under(pts[0].x, pts[0].y)) this.pool(town, pts, bright)
 
+    this.spans.push(...wallSpans(slug, course))
     const square = far ? farArea(far) : area
     const beyond = horizon(course, square, this.water, this.place)
     const wet = wetAt(this.water)
     if (far) {
       const taken = [...this.blocks]
       addTown(town, far, course, this.place, theme, (x, z) => !pits?.(x, z, 0) && !taken.some((b) => b.box.containsPoint(new THREE.Vector2(x, z)) && inside(b.pts, x, z)), (pts) => carved(pts, holes))
-      this.spans = addBridges(town, far, course, (p) => this.tunnels.cover(p, 30) > 0)
+      this.spans.push(...addBridges(town, far, course, (p) => this.tunnels.cover(p, 30) > 0))
     }
     const trees = this.trees(scenery)
     const sun = sunAt(theme)

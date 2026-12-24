@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Course } from '../engine/course'
+import type { Span } from './env-far'
 import { Kit, type P3 } from './landmark-kit'
 import { type Builder, inside } from './mesh'
 
@@ -36,6 +37,23 @@ export const inWall = (slug: string, course: Course, pts: THREE.Vector2[]) => sl
     return (c.dx * (p.y - c.z) - c.dz * (p.x - c.x)) * WALL.side > 0
   })
 })
+
+/** The same wall in short pieces, for the cameras to stay clear of. */
+export function wallSpans(slug: string, course: Course): Span[] {
+  if (slug !== 'baku') return []
+  const n = Math.ceil(((WALL.to - WALL.from) * course.length) / 9)
+  const spot = (i: number) => {
+    const at = WALL.from + ((WALL.to - WALL.from) * i) / n
+    const p = course.at(at)
+    const e = course.edges(at)
+    const off = ((WALL.side < 0 ? e.left : e.right) + 4.2) * WALL.side
+    return { y: course.survey(p.x, p.z).y, pt: new THREE.Vector2(p.x - p.dz * off, p.z + p.dx * off) }
+  }
+  return Array.from({ length: n }, (_, i) => {
+    const [p, q] = [spot(i), spot(i + 1)]
+    return { a: p.pt, b: q.pt, wide: 2.8, low: Math.min(p.y, q.y) - 2, high: Math.max(p.y, q.y) + WALL.high + 1.1 }
+  })
+}
 
 const ROWS = 11
 const BLOCKS = ['#d2b483', '#c8a976', '#d9bd8e', '#cdb07f', '#c2a26f', '#d6b888']

@@ -10,9 +10,10 @@ import type { Replay } from '../engine/replay'
 import { filmOf, type StartFilm, startKind } from '../start'
 import { Cameras, type Shot, type View } from './cameras'
 import { StartCameras } from './start-cameras'
-import { type CarState, CarFleet } from './cars'
+import { type CarState, CarFleet, podOf } from './cars'
 import { Light } from './light'
 import { clearForPits, pitArea, pitLine, PitLane } from './pits'
+import { SpeedBlur } from './speed-blur'
 import { labelTexture } from './textures'
 import { themeOf } from './theme'
 import { Rain } from './weather'
@@ -26,6 +27,8 @@ const LABEL = 24
  * stays on 'low' until the page is opened again, so it does not stutter at every race.
  */
 let quality: 'high' | 'low' = 'high'
+/** Whether the scenery smears past on the onboard picture, until that proves too much for the device. */
+let blurred = true
 /** Pixels drawn per screen pixel, also remembered from race to race. */
 let sharpness = Math.min(window.devicePixelRatio || 1, 2)
 /** Pixels of the small screen that shows the start again. */
@@ -79,7 +82,7 @@ export class Stage {
   private frames: number[] = []
   private lastFrame = 0
   /** The last thing that was given up, and how long a frame took before that. */
-  private tried: { took: number; ratio: number; quality: typeof quality } | null = null
+  private tried: { took: number; ratio: number; quality: typeof quality; blurred: boolean } | null = null
   /** Set when giving things up did not help, as on a phone that saves power by drawing 30 times a second. */
   private capped = false
   private rested = 0
@@ -94,6 +97,8 @@ export class Stage {
   /** What the small screen needs of its own: at night a way to tone map, and how far its cars' wheels have turned. */
   private smallNight: EffectComposer | null = null
   private smallWheels: CarFleet['rolled'] = []
+  /** Null for people who asked for less motion. */
+  private blur = matchMedia('(prefers-reduced-motion: reduce)').matches ? null : new SpeedBlur()
   private small = { on: false, calls: 0, triangles: 0, script: 0 }
   /** How long a frame usually takes. */
   private usual = 17
@@ -111,7 +116,7 @@ export class Stage {
     // The pits bring their own building, so the one on the map makes way for it.
     const surroundings = clearForPits(this.course, replay, circuit)
     this.world = new World(this.course, surroundings, theme, pitArea(this.course, replay, circuit), pitLine(this.course, replay, circuit))
-    this.cameras = new Cameras(this.course, this.world)
+    this.cameras = new Cameras(this.course, this.world, podOf(Number(replay.meta.date.slice(0, 4))))
     this.built = Math.round(performance.now() - from)
     this.fleet = new CarFleet(replay.meta)
     this.fleet.object.traverse((o) => {
@@ -233,8 +238,8 @@ export class Stage {
   private cars(t: number): CarState[] {
     const { replay, course } = this
     const states: CarState[] = course.poses(t).map((p, car) => {
-      const { speed, brake } = replay.telemetry(car, t)
-      return { ...p, visible: !course.isGone(car, t), brake, speed, tyre: replay.currentTyre(car, t).tyre }
+      const { speed, brake, gear } = replay.telemetry(car, t)
+      return { ...p, visible: !course.isGone(car, t), brake, speed, gear, tyre: replay.currentTyre(car, t).tyre }
     })
     this.pits.adjust(states, t)
     return states
@@ -290,6 +295,7 @@ export class Stage {
     this.renderer.info.reset()
     if (this.composer && quality === 'high') this.composer.render()
     else this.renderer.render(this.scene, camera)
+    if (this.blur && blurred && quality === 'high' && this.view === 'onboard' && !waiting && !this.live) this.blur.render(this.renderer, camera, this.fleet, this.car, states[this.car].speed)
   }
 
   /** Whether there is room for a second picture. */
@@ -401,11 +407,13 @@ export class Stage {
     if (tried && middle > tried.took * 0.93) {
       // It made no difference, so the drawing was not what took the time. Put it back.
       this.capped = true
+      blurred = tried.blurred
       this.set(tried.ratio, tried.quality)
     } else if (middle > 24) {
       this.rested = 0
-      this.tried = { took: middle, ratio: this.ratio, quality }
-      if (this.ratio > 1) this.set(Math.max(1, this.ratio * 0.72), quality)
+      this.tried = { took: middle, ratio: this.ratio, quality, blurred }
+      if (this.blur && blurred && this.view === 'onboard') blurred = false
+      else if (this.ratio > 1) this.set(Math.max(1, this.ratio * 0.72), quality)
       else if (gently) this.tried = null
       else if (quality === 'high') this.set(this.ratio, 'low')
       else if (this.ratio > 0.6) this.set(Math.max(0.6, this.ratio * 0.8), quality)
@@ -478,6 +486,7 @@ export class Stage {
     this.rain.dispose()
     this.pits.dispose()
     this.light.dispose()
+    this.blur?.dispose()
     this.composer?.passes.forEach((p) => p.dispose())
     this.composer?.dispose()
     this.smallNight?.passes.forEach((p) => p.dispose())

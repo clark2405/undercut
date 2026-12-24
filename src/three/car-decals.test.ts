@@ -3,9 +3,9 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { raceIndex } from '../engine/testing'
 import type { RaceFile } from '../engine/types'
-import { ASPECT, BRAND_SHEET, brandTexture, cellOf, PARTNERS, SERIES_PARTNER, sponsorsOf, TITLES, TYRE_BRAND } from './car-brands'
+import { ASPECT, BADGE, BRAND_SHEET, brandTexture, type CellId, cellOf, crestOf, isTall, PARTNERS, SERIES_PARTNER, sponsorsOf, TITLES, TYRE_BRAND } from './car-brands'
 import { brandsAt, contrast, decalShader, inksOn, layDecals, placesFor } from './car-decals'
-import { buildCar, GENERATIONS } from './cars'
+import { buildCar, GENERATIONS, podOf } from './cars'
 import { TEAMS } from './liveries'
 
 const generations = [2022, 2026] as const
@@ -65,11 +65,12 @@ describe('partners on the cars', () => {
 
   it('keeps every brand in its own part of a texture that a phone can take', () => {
     expect(Math.max(BRAND_SHEET.width, BRAND_SHEET.height)).toBeLessThanOrEqual(2048)
-    const boxes = (Object.keys(all) as (keyof typeof all)[]).map(cellOf)
+    const ids: CellId[] = [...(Object.keys(all) as (keyof typeof all)[]), ...(Object.keys(TITLES) as (keyof typeof TITLES)[]).map(crestOf), BADGE]
+    const boxes = ids.map(cellOf)
     boxes.forEach(([u, v, hu, hv], i) => {
       expect(Math.min(u - hu, v - hv)).toBeGreaterThanOrEqual(-1e-9)
       expect(Math.max(u + hu, v + hv)).toBeLessThanOrEqual(1 + 1e-9)
-      expect((hu * BRAND_SHEET.width) / (hv * BRAND_SHEET.height)).toBeCloseTo(ASPECT, 1)
+      expect((hu * BRAND_SHEET.width) / (hv * BRAND_SHEET.height)).toBeCloseTo(isTall(ids[i]) ? 340 / 142 : ASPECT, 1)
       for (const [u2, v2, hu2, hv2] of boxes.slice(i + 1)) expect(Math.abs(u - u2) > hu + hu2 - 1e-6 || Math.abs(v - v2) > hv + hv2 - 1e-6).toBe(true)
     })
   })
@@ -100,6 +101,20 @@ describe.each(generations)('brands on the %i bodywork', (generation) => {
     }
   })
 
+  it('read from the camera on the airbox along the halo, on the nose and on the sidepods', () => {
+    const pod = new THREE.Vector3(...podOf(generation === 2022 ? 2025 : 2026))
+    const seen = decals.filter((d) => (d.part === 'halo' && d.slot !== 'series') || d.slot === 'crest' && d.part === 'nose' || (d.part === 'pod' && d.right !== undefined))
+    expect(seen).toHaveLength(5)
+    for (const d of seen) {
+      for (const side of d.single ? [1] : [1, -1]) {
+        const turn = (a: number[]) => new THREE.Vector3(a[0] * side, a[1], a[2])
+        // Its right is the car's right, which is where x falls.
+        expect(turn(d.u).multiplyScalar(side).x, `${d.part} ${d.slot}`).toBeLessThan(0)
+        expect(turn(d.normal).dot(pod.clone().sub(turn(d.centre))), `${d.part} ${d.slot}`).toBeGreaterThan(0)
+      }
+    }
+  })
+
   it('stay clear of the race numbers', () => {
     const front = GENERATIONS[generation].wheelbase / 2
     for (const [part, at, half] of [['nose', [0, 0.52, front + 0.24], 0.115], ['cover', [0.12, 0.835, front - 2.44], 0.098]] as const) {
@@ -119,6 +134,11 @@ describe.each(generations)('brands on the %i bodywork', (generation) => {
     expect(brands.filter((b) => b === title).length).toBeGreaterThanOrEqual(4)
     expect(brands[0]).toBe(title)
     expect(brandsAt(decals, 'Mercedes')[1]).toBe(sponsorsOf('Mercedes').title)
+    // Each side of the halo has names of its own, with the badge that every car carries between them.
+    const halo = decals.flatMap((d, k) => (d.part === 'halo' && d.slot !== 'series' ? [k] : []))
+    const names = ([0, 1] as const).flatMap((side) => halo.map((k) => brandsAt(decals, 'McLaren', side)[k]))
+    expect(new Set(names).size).toBe(5)
+    expect(names).toContain(BADGE)
     const marks = (level: 0 | 2) => {
       const bake = buildCar(generation, level).getAttribute('bake')
       return new Set(Array.from({ length: bake.count }, (_, i) => bake.getY(i)))

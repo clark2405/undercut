@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Course, Pose } from '../engine/course'
+import { carFrame } from './cars'
 
 export type View = 'map' | 'tv' | 'chase' | 'onboard' | 'heli'
 
@@ -44,7 +45,8 @@ export class Cameras {
   /** The trackside camera for each short piece of the lap. */
   private spots: THREE.Vector3[] = []
 
-  constructor(private course: Course, private world: Sight) {
+  /** `pod` is where the camera on the car sits, in the car's own frame. */
+  constructor(private course: Course, private world: Sight, private pod: [left: number, up: number, forward: number]) {
     const count = Math.max(8, Math.round(course.length / 330))
     for (let i = 0; i < count; i++) this.spots.push(...this.cover(i / count, 1 / count))
   }
@@ -168,7 +170,7 @@ export class Cameras {
   }
 
   /** `spot` films the car from somewhere else than the usual trackside cameras, as in the pits. */
-  place(view: View, car: Pick<Pose, 'x' | 'y' | 'z' | 'dx' | 'dz' | 'slope'>, progress: number, orbit: Orbit, spot: THREE.Vector3 | null = null) {
+  place(view: View, car: Pick<Pose, 'x' | 'y' | 'z' | 'dx' | 'dz' | 'slope'> & { lift?: number }, progress: number, orbit: Orbit, spot: THREE.Vector3 | null = null) {
     const { camera, course } = this
     const eye = camera.position
     let fov = 60
@@ -182,10 +184,7 @@ export class Cameras {
       near = 1
       camera.lookAt(car.x, car.y + 1, car.z)
     } else if (view === 'onboard') {
-      eye.set(car.x - car.dx * 0.75, car.y + 1.32 - car.slope * 0.75, car.z - car.dz * 0.75)
-      fov = 68
-      near = 0.12
-      camera.lookAt(eye.x + car.dx * 20, eye.y + car.slope * 20 - 1.9, eye.z + car.dz * 20)
+      return this.onboard(car)
     } else {
       const heli = view === 'heli'
       // It cannot see through a roof, so there it comes down behind the car.
@@ -210,6 +209,26 @@ export class Cameras {
       camera.lookAt(car.x + hx * ahead, car.y + 0.9 + (heli ? 0 : car.slope * ahead * Math.cos(orbit.yaw)), car.z + hz * ahead)
     }
     this.lens(fov, near)
+  }
+
+  /** Bolted to the car, so the halo, wheels and nose stand still in the picture. */
+  private onboard(car: Parameters<typeof carFrame>[0]) {
+    const { camera } = this
+    // Half the height of the picture at one metre. A narrow screen needs more of it to get both front wheels in.
+    const half = Math.min(0.84, Math.max(0.43, 0.56 / camera.aspect))
+    // 0 for a wide picture and 1 for a tall one.
+    const tall = Math.min(1, Math.max(0, (half - 0.43) / 0.2))
+    // The horizon lies about a quarter down from the top. In a tall picture it is a little lower, clear of the cards that may lie there.
+    const down = Math.atan(half * (0.48 - 0.06 * tall))
+    // A tall picture also reaches further down, so there the camera moves forward to keep the airbox out of it.
+    const [left, up, forward] = this.pod
+    const [c, s] = [Math.cos(down), Math.sin(down)]
+    const aim = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, c, s), new THREE.Vector3(0, s, -c)).setPosition(left, up, forward + 0.1 * tall)
+    aim.premultiply(carFrame(car, new THREE.Matrix4())).decompose(camera.position, camera.quaternion, camera.scale)
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(half))
+    camera.near = 0.12
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
   }
 
   lens(fov: number, near: number) {
