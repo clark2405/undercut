@@ -30,3 +30,8 @@
   .stage:has(> .raised) .again { top: auto; bottom: 48px; animation-name: rise; }
 }
 @keyframes rise { from { transform: translateY(calc(100% + 48px)); } }
+/* A phone held sideways has room between the cards. */
+@media (min-width: 640px) and (max-width: 860px) {
+  .stage:has(> .raised) .headline { top: 10px; bottom: auto; }
+  .stage:has(> .raised) .lights { top: 10px; }
+}
