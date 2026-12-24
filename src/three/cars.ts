@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { RaceMeta, Tyre } from '../engine/types'
 import { ASPECT, brandTexture, tyreTexture } from './car-brands'
 import { type Decal, decalShader, decalTexture, layDecals, MARKS, type Mark, placesFor } from './car-decals'
-import { type Livery, liveryFor, type Paint, type Sided, type WheelStyle } from './liveries'
+import { type Livery, liveryFor, type Paint, pigment, type Sided, type WheelStyle } from './liveries'
 
 export interface CarState {
   x: number
@@ -89,7 +89,7 @@ const zoneId = (zone: Zone) => {
 
 /** How each surface takes the light. The order matches SURFACES in the shader. */
 const SURFACE = { matt: 0, gloss: 1, metallic: 2, chrome: 3, pearl: 4, carbon: 5, cloth: 6, metal: 7, glass: 8, light: 9, glazed: 10 }
-const PATTERNS = { plain: 0, fade: 1, speckle: 2, check: 3, lines: 4 }
+const PATTERNS = { plain: 0, fade: 1, speckle: 2, check: 3, lines: 4, hem: 5, edge: 6 }
 const BARE = '#17181b'
 
 type Coat = { paint: Paint; surface?: keyof typeof SURFACE }
@@ -142,9 +142,11 @@ function paletteTexture(cars: Coat[][], finishes: Livery['finish'][]): THREE.Dat
   cars.forEach((coats, car) => coats.forEach(({ paint, surface }, zone) => {
     const { a, b, pattern, finish } = typeof paint === 'string' ? { a: paint, b: paint, pattern: 'plain' as const, finish: undefined } : paint
     const at = (car * ZONES + zone) * 8
-    color.set(a).toArray(data, at)
+    // Glass, metal and the like are not in a livery, so they are drawn as given.
+    const mix = !surface || surface === 'gloss' ? pigment : (hex: string) => color.set(hex).toArray()
+    data.set(mix(a), at)
     data[at + 3] = SURFACE[surface ?? (a === BARE ? 'carbon' : finish ?? finishes[car] ?? 'gloss')]
-    color.set(b).toArray(data, at + 4)
+    data.set(mix(b), at + 4)
     data[at + 7] = PATTERNS[pattern]
   }))
   const texture = new THREE.DataTexture(data, ZONES * 2, cars.length, THREE.RGBAFormat, THREE.FloatType)
@@ -1181,12 +1183,15 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
           vec4(0.5, 0.0, 0.12, 0.0), vec4(0.6, 0.0, 1.0, 0.0), vec4(0.36, 0.55, 1.0, 0.0), vec4(0.07, 1.0, 0.0, 0.0), vec4(0.32, 0.45, 1.0, 0.0),
           vec4(0.52, 0.0, 0.14, 1.0), vec4(0.95, 0.0, 0.0, 0.0), vec4(0.36, 0.9, 0.0, 0.0), vec4(0.08, 0.4, 1.0, 0.0), vec4(0.3, 0.0, 0.6, 0.0), vec4(0.5, 0.0, 0.3, 0.0));
         struct Skin { vec3 color; vec4 feel; float pearl; float glow; };
+        // The middle of the bodywork climbs along the nose and runs level from the cockpit back. Above zero is under it.
+        float belowMiddle(vec3 p) { return clamp(0.2 + (${f(front + 0.95)} - p.z) * 0.16, 0.2, 0.4) - p.y; }
         // How much of the second colour shows. Fine detail settles to its average with distance.
         float patternMix(float kind, vec3 p, float blur) {
           if (kind < 0.5) return 0.0;
           if (kind < 1.5) return smoothstep(0.9, -1.3, p.z);
           if (kind < 2.5) { float n = noise31(p * 9.0) * 0.62 + noise31(p * 23.0) * 0.28 + noise31(p * 61.0) * 0.1; return mix(smoothstep(0.545 - blur * 5.0, 0.555 + blur * 5.0, n), 0.35, clamp(blur * 9.0 - 0.6, 0.0, 1.0)); }
           if (kind < 3.5) { float n = hash31(floor(vec3(abs(p.x) * 3.0, p.y * 18.0, p.z * 18.0)) + 7.0); return mix(step(0.62, n), 0.38, clamp(blur * 18.0 - 0.6, 0.0, 1.0)); }
+          if (kind > 4.5) return smoothstep(-blur, blur, belowMiddle(p));
           float d = abs(fract((p.z * 0.8 + p.y) * 6.0) - 0.5) * 2.0;
           return mix(smoothstep(0.6 - blur * 8.0, 0.6 + blur * 8.0, d), 0.4, clamp(blur * 9.0 - 0.6, 0.0, 1.0));
         }
@@ -1195,7 +1200,10 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
           if (i >= ${SINGLE.length} && vPlace.x < 0.0) i += 1;
           int row = int(vCar.x + 0.5);
           vec4 a = texelFetch(palette, ivec2(i * 2, row), 0), b = texelFetch(palette, ivec2(i * 2 + 1, row), 0);
-          return Skin(mix(a.rgb, b.rgb, patternMix(b.a, vPlace, blur)), SURFACES[int(a.a + 0.5)], a.a > 3.5 && a.a < 4.5 ? 1.0 : 0.0, a.a > 8.5 && a.a < 9.5 ? 1.0 : 0.0);
+          vec3 color = mix(a.rgb, b.rgb, patternMix(b.a, vPlace, blur));
+          // Under an edge the bodywork is bare.
+          if (b.a > 5.5) color = mix(color, vec3(0.0085, 0.009, 0.01), smoothstep(-blur, blur, belowMiddle(vPlace) - 0.032));
+          return Skin(color, SURFACES[int(a.a + 0.5)], a.a > 3.5 && a.a < 4.5 ? 1.0 : 0.0, a.a > 8.5 && a.a < 9.5 ? 1.0 : 0.0);
         }
         Skin over(Skin a, Skin b, float t) { return Skin(mix(a.color, b.color, t), mix(a.feel, b.feel, t), mix(a.pearl, b.pearl, t), mix(a.glow, b.glow, t)); }
         float gap(float d, float blur) { return (1.0 - smoothstep(0.0022, 0.0022 + blur, abs(d))) * 0.004 / (0.004 + blur); }
