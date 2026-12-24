@@ -4,6 +4,8 @@ import { ASPECT, BADGE, type CellId, cellOf, crestOf, isBig, isTall, SERIES_PART
 /** Parts that carry something drawn by the shader. The number travels with every point of the part. */
 export const MARKS = {
   none: 0, nose: 1, cover: 2, helmet: 3, pod: 4, frontWing: 5, frontEnd: 6, rearWing: 7, rearEnd: 8, halo: 9, mirror: 10, side: 11, board: 12, lamp: 13, fin: 14, dash: 15, grip: 16, sleeve: 17, lid: 18,
+  /** What only the driver and the camera on the airbox see. */
+  inside: 19,
 } as const
 export type Mark = keyof typeof MARKS
 
@@ -51,8 +53,6 @@ export function placesFor(old: boolean, front: number): Place[] {
   return [
     { part: 'cover', slot: 'cover', at: [0.2, old ? 0.745 : 0.74, front - (old ? 2.95 : 2.9)], out: [1, 0.3, 0], read: [0, -0.16, -1], wide: old ? 0.76 : 0.7, on: 'cover' },
     { part: 'pod', slot: 'pod', at: [old ? 0.76 : 0.68, old ? 0.45 : 0.49, mouth - (old ? 0.44 : 0.42)], out: [1, 0.1, 0], read: BACK, wide: old ? 0.68 : 0.62, on: 'sidepod' },
-    // On the shelf above the intake, for the camera on the airbox.
-    { part: 'pod', slot: 4, right: 1, at: [old ? 0.475 : 0.45, 0.6, mouth + (old ? 0.045 : -0.015)], out: [0, 1, 0.1], read: AWAY, wide: old ? 0.3 : 0.27, tall: 0.085, on: 'sidepod' },
     { part: 'fin', slot: 5, at: [0.004, old ? 0.85 : 0.8, -front + (old ? 0.3 : 0.42)], out: [1, 0, 0], read: [0, -0.12, -1], wide: old ? 0.34 : 0.26, on: 'fin' },
     { part: 'cover', slot: 4, at: [0.13, 0.88, front - 2.195], out: [1, 0.1, 0], read: [0, 0, -1], wide: 0.17, on: 'airbox' },
     { part: 'pod', slot: 2, at: [0.6, old ? 0.36 : 0.38, mouth - (old ? 1.32 : 1.2)], out: [1, 0.7, 0], read: [0, -0.3, -1], wide: old ? 0.36 : 0.3, on: 'sidepodRear' },
@@ -60,17 +60,15 @@ export function placesFor(old: boolean, front: number): Place[] {
     { part: 'pod', slot: 3, at: [old ? 0.46 : 0.415, 0.55, mouth - (old ? 1.1 : 1.04)], out: [0.15, 1, -0.4], read: [-1, 0, 0], wide: old ? 0.33 : 0.26, on: 'sidepodRear' },
     { part: 'nose', slot: 4, at: [0.3, 0.42, front - 0.98], out: [1, 0, 0], read: BACK, wide: 0.52, on: 'chassis' },
     { part: 'nose', slot: 'title', at: [0, 0.6, front - 0.12], out: [0, 1, 0.2], read: [1, 0, 0], wide: 0.29, on: 'noseStripe', single: true },
-    { part: 'nose', slot: 'crest', at: [0, 0.65, front - 0.98], out: [0, 1, 0.1], read: AWAY, wide: 0.36, tall: 0.31, on: 'chassis', single: true },
-    { part: 'nose', slot: 2, right: 5, at: [0.225, 0.66, front - 1.19], out: [0.1, 1, 0], read: AWAY, wide: 0.12, tall: 0.05, on: 'chassis' },
+    { part: 'nose', slot: 'crest', at: [0, 0.65, front - 0.995], out: [0, 1, 0.1], read: AWAY, wide: 0.36, tall: 0.31, on: 'chassis', single: true },
     { part: 'nose', slot: 1, at: [0, 0.36, front + 0.56], out: [0, 1, 0.5], read: [1, 0, 0], wide: 0.17, on: 'noseStripe', single: true },
     { part: 'nose', slot: 5, at: [0.2, 0.335, front + 0.32], out: [1, 0.1, 0], read: [0, 0.2, -1], wide: 0.42, on: 'nose' },
     { part: 'side', slot: 3, at: [0.3, 0.68, front - 1.78], out: [1, 0.2, 0], read: [0, 0.13, -1], wide: 0.33, on: 'chassis' },
-    { part: 'side', slot: 1, right: 0, at: [0.27, 0.7, front - 1.56], out: [0, 1, 0], read: [0, 0, 1], wide: 0.2, tall: 0.04, on: 'chassis' },
     { part: 'halo', slot: 'series', at: [0.3, 0.865, front - 1.75], out: [1, 0, 0], read: [0, -0.1, -1], wide: 0.16, on: 'halo' },
-    // Along the hoop, following its bend: two names on each side of a badge.
+    // Along the hoop, following its bend: two names on each side of a badge, all in the picture on an upright phone.
     { part: 'halo', slot: 'badge', at: [0, 0.91, front - 1.34], out: [0, 0.8, -0.6], read: AWAY, wide: 0.115, tall: 0.066, on: 'halo', single: true },
-    { part: 'halo', slot: 0, right: 2, at: [0.158, 0.905, front - 1.402], out: [-0.42, 0.8, -0.42], read: [-0.75, 0, 0.66], wide: 0.19, tall: 0.042, bow: 0.012, on: 'halo' },
-    { part: 'halo', slot: 1, right: 3, at: [0.25, 0.878, front - 1.61], out: [-0.58, 0.8, -0.14], read: [-0.22, 0.08, 0.96], wide: 0.19, tall: 0.042, bow: 0.012, on: 'halo' },
+    { part: 'halo', slot: 0, right: 2, at: [0.146, 0.907, front - 1.39], out: [-0.4, 0.8, -0.44], read: [-0.8, 0, 0.6], wide: 0.146, tall: 0.04, bow: 0.01, on: 'halo' },
+    { part: 'halo', slot: 1, right: 3, at: [0.229, 0.887, front - 1.536], out: [-0.55, 0.8, -0.21], read: [-0.36, 0.06, 0.93], wide: 0.138, tall: 0.04, bow: 0.01, on: 'halo' },
     { part: 'mirror', slot: 6, at: [0.565, 0.743, front - 1.12], out: [0, 0.3, 1], read: [1, 0, 0], wide: 0.13, on: 'chassis' },
     { part: 'frontWing', slot: 'title', at: [0.46, 0.15, nose - (old ? 0.27 : 0.32)], out: [0, 1, 0.4], read: [1, 0, -0.2], wide: old ? 0.36 : 0.4, on: 'frontWing' },
     { part: 'frontEnd', slot: 2, at: [span, 0.15, nose - (old ? 0.49 : 0.46)], out: [1, 0, 0], read: BACK, wide: 0.32, on: 'frontWingEnds' },

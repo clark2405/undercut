@@ -101,10 +101,10 @@ describe.each(generations)('brands on the %i bodywork', (generation) => {
     }
   })
 
-  it('read from the camera on the airbox along the halo, on the nose and on the sidepods', () => {
+  it('read from the camera on the airbox along the halo and on the nose', () => {
     const pod = new THREE.Vector3(...podOf(generation === 2022 ? 2025 : 2026))
-    const seen = decals.filter((d) => (d.part === 'halo' && d.slot !== 'series') || d.slot === 'crest' && d.part === 'nose' || (d.part === 'pod' && d.right !== undefined))
-    expect(seen).toHaveLength(5)
+    const seen = decals.filter((d) => (d.part === 'halo' && d.slot !== 'series') || d.slot === 'crest' && d.part === 'nose')
+    expect(seen).toHaveLength(4)
     for (const d of seen) {
       for (const side of d.single ? [1] : [1, -1]) {
         const turn = (a: number[]) => new THREE.Vector3(a[0] * side, a[1], a[2])

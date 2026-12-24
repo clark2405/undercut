@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Course } from '../engine/course'
 import { Cameras, type Sight } from './cameras'
-import { carDimensions, podOf } from './cars'
+import { layDecals, placesFor } from './car-decals'
+import { buildCar, carDimensions, podOf } from './cars'
 
 /** A flat, straight road with nothing beside it. */
 const road = {
@@ -39,6 +40,18 @@ describe.each([2025, 2026])('the camera on the airbox in %i', (season) => {
     expect(halo.y).toBeGreaterThan(-0.2)
     expect(halo.y).toBeLessThan(0.1)
     expect(at(0, 0.65, front - 1.4).y).toBeGreaterThan(-0.95)
+  })
+
+  it('cuts no name on the halo in half, on any screen', () => {
+    const old = season < 2026
+    const names = layDecals(buildCar(old ? 2022 : 2026), placesFor(old, front).filter((p) => p.part === 'halo' && p.slot !== 'series'))
+    for (const aspect of [393 / 356, ...SCREENS]) {
+      const at = look(aspect)
+      for (const { centre, u, wide } of names) {
+        const along = new THREE.Vector3(...u).setLength(wide / 2)
+        for (const side of [-1, 1]) for (const end of [-1, 1]) expect(Math.abs(at((centre[0] + along.x * end) * side, centre[1] + along.y * end, centre[2] + along.z * end).x)).toBeLessThan(0.98)
+      }
+    }
   })
 
   it.each(SCREENS)('keeps the horizon in the upper part and the lens sensible at %f', (aspect) => {

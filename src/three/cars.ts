@@ -2,6 +2,9 @@ import * as THREE from 'three'
 import type { RaceMeta, Tyre } from '../engine/types'
 import { ASPECT, brandTexture, tyreTexture } from './car-brands'
 import { type Decal, decalShader, decalTexture, layDecals, MARKS, type Mark, placesFor } from './car-decals'
+import { Cockpit, kitOf, type Readout, type Steering } from './car-cockpit'
+import { HEAD, RIM } from './cockpit-shape'
+import { helmetOf } from './helmets'
 import { type Livery, liveryFor, type Paint, pigment, type Sided, type WheelStyle } from './liveries'
 
 export interface CarState {
@@ -432,13 +435,13 @@ const curve = (points: V3[], count: number) =>
   new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal').getPoints(count).map((p) => p.toArray() as V3)
 
 /** Middle of the driver's helmet. */
-const helmet = (generation: Generation): V3 => [0, 0.728, GENERATIONS[generation].wheelbase / 2 - 1.86]
+const helmet = (generation: Generation): V3 => [HEAD.at[0], HEAD.at[1], GENERATIONS[generation].wheelbase / 2 + HEAD.at[2]]
 
 /** How much further the steering wheel turns than the front wheels. */
 const GEARING = 8
 
 /** Where the steering wheel is, which way is up along it, and which way it faces: at the driver and a little up. */
-function steering(generation: Generation): { middle: V3; up: V3; face: V3 } {
+function steering(generation: Generation): Steering {
   const lean = 0.42
   return { middle: [0, 0.65, GENERATIONS[generation].wheelbase / 2 - 1.4], up: [0, Math.cos(lean), Math.sin(lean)], face: [0, Math.sin(lean), -Math.cos(lean)] }
 }
@@ -481,18 +484,18 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
     { z: front - 2.3, w: 0.31, lo: 0.1, hi: 0.62, top: 3, bottom: 3 },
   ]
   // The cockpit opening, narrower at the front.
-  const seat = front - 1.62
+  const seat = front + RIM.middle
   const rim = (a: number, inset = 0): [number, number] => {
     const [c, s] = [Math.cos(a), Math.sin(a)]
     const r = (Math.abs(c) ** 2.6 + Math.abs(s) ** 2.6) ** (-1 / 2.6)
-    return [(0.232 - inset) * c * r * (1 - 0.32 * Math.max(0, s * r) ** 2), seat + (0.4 - inset) * s * r]
+    return [(RIM.half - inset) * c * r * (1 - RIM.taper * Math.max(0, s * r) ** 2), seat + (RIM.long - inset) * s * r]
   }
   /** For a point over the opening, the point on its edge straight out from the middle. */
   const opening = (x: number, y: number, z: number): V3 | undefined => {
     if (y <= 0.5) return
     const inside = (k: number) => {
-      const s = ((z - seat) * k) / 0.4
-      return Math.abs(s) < 1 && Math.abs(x * k) < 0.232 * (1 - 0.32 * Math.max(0, s) ** 2) * (1 - Math.abs(s) ** 2.6) ** (1 / 2.6)
+      const s = ((z - seat) * k) / RIM.long
+      return Math.abs(s) < 1 && Math.abs(x * k) < RIM.half * (1 - RIM.taper * Math.max(0, s) ** 2) * (1 - Math.abs(s) ** 2.6) ** (1 / 2.6)
     }
     if (!inside(1)) return
     let [lo, hi] = [1, 2]
@@ -582,13 +585,13 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
       parts.sheet(12, 4, 0.008, (u, v) => {
         const x = lerp(-1, 1, u)
         return [x * lerp(0.17, 0.13, v), lerp(0.678, 0.716, smooth(v)) - 0.05 * x ** 4, lerp(front - 1.2, front - 1.325, v)]
-      }, carbon)
-      parts.pair(() => parts.egg([0.07, 0.71, front - 1.29], [0.0055, 0.004, 0.0055], 6, { zones: ['metal'] }))
-      parts.tube([onWheel(0, 0, -0.01), onWheel(0, -0.005, -0.09)], () => [0.032, 0.032], 10, carbon)
+      }, { zones: ['carbon'], mark: 'inside' })
+      parts.pair(() => parts.egg([0.07, 0.71, front - 1.29], [0.0055, 0.004, 0.0055], 6, { zones: ['metal'], mark: 'inside' }))
+      parts.tube([onWheel(0, 0, -0.01), onWheel(0, -0.005, -0.09)], () => [0.032, 0.032], 10, { zones: ['carbon'], mark: 'inside' })
     }
     // A padded collar round the back of the helmet, and the shoulder belts.
-    parts.tube(curve([[0.178, 0.69, head[2] + 0.16], [0.176, 0.715, head[2] - 0.01], [0.11, 0.735, head[2] - 0.16], [0, 0.74, head[2] - 0.19], [-0.11, 0.735, head[2] - 0.16], [-0.176, 0.715, head[2] - 0.01], [-0.178, 0.69, head[2] + 0.16]], pick(16, 8, 4)), () => [0.036, 0.045], pick(10, 6, 4), { zones: ['foam'] })
-    if (near) parts.pair(() => parts.sheet(5, 1, 0.006, (u, v) => [0.055 + 0.055 * v + 0.012 * u, 0.655 - 0.055 * u * u + 0.006 * Math.sin(u * 3), head[2] + 0.02 + u * 0.11], { zones: ['helmetTrim'] }))
+    parts.tube(curve([[0.178, 0.69, head[2] + 0.16], [0.176, 0.715, head[2] - 0.01], [0.11, 0.735, head[2] - 0.16], [0, 0.74, head[2] - 0.19], [-0.11, 0.735, head[2] - 0.16], [-0.176, 0.715, head[2] - 0.01], [-0.178, 0.69, head[2] + 0.16]], pick(16, 8, 4)), () => [0.036, 0.045], pick(10, 6, 4), { zones: ['foam'], mark: 'inside' })
+    if (near) parts.pair(() => parts.sheet(5, 1, 0.006, (u, v) => [0.055 + 0.055 * v + 0.012 * u, 0.655 - 0.055 * u * u + 0.006 * Math.sin(u * 3), head[2] + 0.02 + u * 0.11], { zones: ['helmetTrim'], mark: 'inside' }))
   }
 
   // Raised cockpit sides, which meet behind the helmet.
@@ -622,7 +625,7 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
     const size = lerp(0.72, 1, smooth((p[1] - 0.74) / 0.12))
     return bar.map(([out, up]) => [p[0] - ox * out * 0.044 * size, p[1] + (up * 0.035 + out * 0.012) * size, p[2] - oz * out * 0.044 * size])
   }), { zones: ['halo'], mark: small('halo') })
-  parts.tube(curve([[0, 0.893, front - 1.33], [0, 0.8, front - 1.25], [0, 0.71, front - 1.13], [0, 0.63, front - 1.0]], pick(8, 4, 2)), (t) => [0.013, lerp(0.024, 0.044, t)], pick(10, 6, 5), { zones: ['halo'] }, [0, 0, 1])
+  parts.tube(curve([[0, 0.893, front - 1.33], [0, 0.81, front - 1.215], [0, 0.72, front - 1.07], [0, 0.635, front - 0.945]], pick(8, 4, 2)), (t) => [0.013, lerp(0.024, 0.044, t)], pick(10, 6, 5), { zones: ['halo'] }, [0, 0, 1])
 
   // Airbox and engine cover. The first sections go back inside, which makes the intake hollow.
   const taper = (t: number) => lerp(intake - 0.3, rear + 0.28, t)
@@ -1169,6 +1172,8 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = steered(objectNormal);')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         if (bake.y > ${MARKS.dash - 0.5} && bake.y < ${MARKS.sleeve + 0.5}) transformed = steered(position - ${vec(wheel.middle)}) + ${vec(wheel.middle)};
+        // In the car with the camera on board a finer cockpit takes the place of these.
+        if (car.w < 0.0 && (abs(bake.y - ${MARKS.helmet}.0) < 0.5 || (bake.y > ${MARKS.dash - 0.5} && bake.y < ${MARKS.sleeve + 0.5}) || bake.y > ${MARKS.inside - 0.5})) transformed = vec3(0.0);
         vZones = zones; vCar = vec4(car.xy, bake.y, car.w); vEdges = vec4(edges, bake.x); vPlace = position; vShape = normal;
         vAxisX = normalize((modelViewMatrix * instanceMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
         vAxisZ = normalize((modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);`)
@@ -1648,6 +1653,12 @@ export class CarFleet {
   private readonly brandUse: THREE.DataTexture
   private readonly size: ReturnType<typeof carDimensions>
   private states: CarState[] = []
+  /** The full cockpit of the car that carries the camera. Kept out of `object`, as it is drawn for that camera alone. */
+  readonly cockpit: Cockpit
+  private boarded = -1
+  /** The car whose colours the cockpit has on. */
+  private dressed = -1
+  private readonly dress: (car: number) => Parameters<Cockpit['dress']>[0]
   /** Per car: how far the wheels have turned, how far they and the steering wheel steer, and where the car was last. */
   private readonly rolled: { turn: number; steer: number; hands: number; x: number; z: number; dx: number; dz: number }[] = []
   private readonly car: THREE.Matrix4[]
@@ -1662,6 +1673,14 @@ export class CarFleet {
     const count = meta.drivers.length
     const liveries = meta.drivers.map((d) => liveryFor(meta.id, d))
     const coats = meta.drivers.map((d, i) => coatsFor(liveries[i], meta.drivers.findIndex((o) => o.team === d.team) !== i))
+    const plain = (paint: Paint) => (typeof paint === 'string' ? paint : paint.a)
+    const people = meta.drivers.map((d, i) => {
+      const [main, trim] = [plain(coats[i][zoneId('suit')].paint), plain(coats[i][zoneId('glove')].paint)]
+      return { kit: kitOf(d.team, main, trim), helmet: helmetOf(d.code, main, trim) }
+    })
+    people.forEach(({ kit, helmet }, i) => {
+      for (const [zone, paint] of [['suit', kit[0]], ['glove', kit[1]], ['helmet', helmet.colors[0]], ['helmetTrim', helmet.colors[1]]] as [Zone, string][]) coats[i][zoneId(zone)] = { ...coats[i][zoneId(zone)], paint }
+    })
     // The camera pod is plain, so its second colour carries the race number's.
     const pod = zoneId('camera')
     coats.forEach((c, i) => (c[pod] = { ...c[pod], paint: { a: c[pod].paint as string, b: liveries[i].number ?? '#ffffff', pattern: 'plain' } }))
@@ -1681,6 +1700,8 @@ export class CarFleet {
     this.brandUse = decalTexture(decals, meta.drivers.map((d) => d.team), under, (car) => trims.map((zone) => under(car, zone, 0)))
     const paint = paintMaterial(this.palette, this.numbers, { ink: this.brandInk, use: this.brandUse, decals }, grid, generation)
     const rubber = wheelMaterial(generation)
+    this.cockpit = new Cockpit(season, GENERATIONS[generation].wheelbase / 2, steering(generation), this.brandInk)
+    this.dress = (car) => ({ team: meta.drivers[car].team, ...people[car], sides: new THREE.Color(plain(coats[car][zoneId('chassis')].paint)), trims: trims.map((zone) => under(car, zone, 0)) })
     const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, many: number, data: Record<string, number>) => {
       for (const [name, size] of Object.entries(data)) geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(many * size), size).setUsage(THREE.DynamicDrawUsage))
       const mesh = new THREE.InstancedMesh(geometry, material, many)
@@ -1737,6 +1758,16 @@ export class CarFleet {
     })
   }
 
+  /** Shows the inside of one car for the camera on board, or of none. Call it after `update`. */
+  board(car: number, read?: Readout) {
+    this.boarded = read && this.states[car]?.visible ? car : -1
+    this.cockpit.object.visible = this.boarded >= 0
+    if (!read || this.boarded < 0) return
+    if (this.dressed !== car) this.cockpit.dress(this.dress(car))
+    this.dressed = car
+    this.cockpit.update(this.car[car], this.rolled[car].hands, read)
+  }
+
   /** Draws one car in plain white as the camera sees it, to tell it from the scenery. */
   silhouette(renderer: THREE.WebGLRenderer, camera: THREE.Camera, car: number, to: THREE.WebGLRenderTarget) {
     const { states, object: { parent } } = this
@@ -1771,7 +1802,7 @@ export class CarFleet {
       const slot = used[level]++
       const [body, wheels] = [this.bodies[level], this.wheels[level]]
       body.setMatrixAt(slot, this.car[i])
-      ;(body.geometry.getAttribute('car') as THREE.InstancedBufferAttribute).setXYZW(slot, i, s.brake ? 1 : 0, this.rolled[i].hands, this.states.length + Math.min(s.gear ?? 0, GEARS.length - 1))
+      ;(body.geometry.getAttribute('car') as THREE.InstancedBufferAttribute).setXYZW(slot, i, s.brake ? 1 : 0, this.rolled[i].hands, i === this.boarded ? -1 : this.states.length + Math.min(s.gear ?? 0, GEARS.length - 1))
       const compound = TYRES.indexOf(s.tyre ?? '?')
       const smear = Math.min(1, Math.max(0, (s.speed - 40) / 120))
       for (let k = 0; k < 4; k++) {
@@ -1803,6 +1834,7 @@ export class CarFleet {
     this.palette.dispose()
     this.numbers.dispose()
     this.brandInk.dispose()
+    this.cockpit.dispose()
     this.brandUse.dispose()
     this.object.clear()
   }
