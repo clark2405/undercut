@@ -56,13 +56,14 @@ describe('course', () => {
     const { replay } = course
     // Where cars go across the road was worked out for the real one, which is wider than the stand-in.
     const real = new Course(replay, fromDisk(circuitSlug(replay.meta.circuit)))
+    let least = Infinity
     for (let t = 5; t < 900; t += 0.4) {
-      const poses = real.poses(t)
+      const poses = real.poses(t).filter((_, car) => replay.status(car, t) === 'running')
       poses.forEach((a, i) => poses.forEach((b, j) => {
-        if (j <= i || replay.status(i, t) !== 'running' || replay.status(j, t) !== 'running') return
-        expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(1.2)
+        if (j > i) least = Math.min(least, Math.hypot(a.x - b.x, a.z - b.z))
       }))
     }
+    expect(least).toBeGreaterThan(1.2)
   })
 })
 

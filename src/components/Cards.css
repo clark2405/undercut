@@ -1,0 +1,18 @@
+.floats { display: contents; }
+.flip { display: none; }
+
+@media (max-width: 860px) {
+  .floats { position: absolute; z-index: 1; left: 10px; right: 10px; bottom: 10px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+  .floats.raised { top: 10px; bottom: auto; align-items: flex-start; }
+  .floats > * { pointer-events: auto; touch-action: none; }
+  .floats .minimap, .floats .hud { position: relative; inset: auto; }
+  .flip { position: absolute; left: 0; bottom: calc(100% + 6px); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--panel); box-shadow: var(--shadow); }
+  .flip:active { background: var(--press); }
+  .raised .flip { top: calc(100% + 6px); bottom: auto; }
+
+  /* What is at the top otherwise makes room for them. */
+  .stage:has(> .raised) .headline { top: auto; bottom: 10px; }
+  .stage:has(> .raised) .lights { top: 126px; }
+  .stage:has(> .raised) .again { top: auto; bottom: 54px; animation-name: rise; }
+}
+@keyframes rise { from { transform: translateY(calc(100% + 54px)); } }

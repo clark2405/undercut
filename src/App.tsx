@@ -2,6 +2,7 @@ import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, us
 import { Clock, useTime } from './clock'
 import { About } from './components/About'
 import { PlayButton, RaceTime, Speed } from './components/Controls'
+import { Cards } from './components/Cards'
 import { DriverPanel } from './components/DriverPanel'
 import { Loading } from './components/Loading'
 import { LapComparison } from './components/LapComparison'
@@ -312,12 +313,13 @@ function Viewer({ replay, view, onView, phase, onPhase, flat, onReady }: ViewerP
               />
             </Suspense>
             {!opening && (
-              <>
+              // From inside the car the sky is what can best be missed, and on a phone they lie over it.
+              <Cards usual={view === 'onboard' ? 'top' : 'bottom'}>
                 <div className="minimap">
                   <TrackMap mini replay={replay} clock={slowClock} selected={followed} onSelect={(car) => car !== null && select(car)} />
                 </div>
                 <RaceHud replay={replay} clock={clock} car={followed} onStep={step} />
-              </>
+              </Cards>
             )}
           </>
         ) : (

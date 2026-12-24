@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { circuitSlug } from './circuit'
+import { type Circuit, circuitSlug } from './circuit'
 import { Course, type Pose } from './course'
 import { packLanes, stampOf, unpackLanes } from './lanes-file'
 import { loadFromDisk, raceIndex } from './testing'
@@ -40,10 +40,12 @@ describe('the racing line', () => {
 // whole field squeezes through the inside of tight bends.
 describe.each(['2025-monaco', '2026-chinese', '2025-canadian', '2026-united-states'])('traffic in %s', (id) => {
   let course: Course
+  let circuit: Circuit | null
   beforeAll(async () => {
     const replay = await loadFromDisk(id)
     const file = `public/data/circuits/${circuitSlug(replay.meta.circuit)}.json`
-    course = new Course(replay, existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null)
+    circuit = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
+    course = new Course(replay, circuit)
   })
   const racing = (car: number, t: number) => [t - 1, t, t + 1].every((at) => course.replay.status(car, at) === 'running')
 
@@ -108,6 +110,30 @@ describe.each(['2025-monaco', '2026-chinese', '2025-canadian', '2026-united-stat
     }
     expect(jerks / seen).toBeLessThan(0.02)
     expect(back).toBe(0)
+  })
+
+  it('has them turn almost as calmly as if each were alone', () => {
+    // How far a car's rate of turn is from halfway between half a second before and after, in degrees per second.
+    const [step, apart] = [0.1, 5]
+    const twitch = (shown: Course, from: number, to: number) => {
+      const turns = shown.replay.cars.map(() => [] as number[])
+      let before = shown.poses(from)
+      for (let t = from + step; t < to; t += step) {
+        const now = shown.poses(t)
+        now.forEach((p, car) => {
+          const d = before[car]
+          turns[car].push(racing(car, t) ? (Math.asin(Math.max(-1, Math.min(1, d.dx * p.dz - d.dz * p.dx))) / step) * (180 / Math.PI) : NaN)
+        })
+        before = now
+      }
+      const off = turns.flatMap((v) => v.map((x, i) => x - (v[i - apart] + v[i + apart]) / 2)).filter((x) => !Number.isNaN(x))
+      return Math.sqrt(off.reduce((sum, x) => sum + x * x, 0) / off.length)
+    }
+    const { replay } = course
+    const alone = Object.assign(Object.create(replay) as typeof replay, { lanes: { aside: replay.lanes!.aside.map((v) => new Float32Array(v.length)), ahead: replay.lanes!.ahead } })
+    const free = new Course(alone, circuit)
+    expect(twitch(course, 8, 48) - twitch(free, 8, 48)).toBeLessThan(2)
+    expect(twitch(course, 900, 930) - twitch(free, 900, 930)).toBeLessThan(0.5)
   })
 })
 

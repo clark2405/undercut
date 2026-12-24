@@ -1,4 +1,5 @@
 import type { Circuit, Surroundings } from './circuit'
+import { calm } from './calm'
 import type { Replay } from './replay'
 import { EARLY, type Lanes, lanes, MARGIN, onward, racingLine, spline, untangle } from './traffic'
 
@@ -418,6 +419,11 @@ export class Course {
     for (let i = 0; i < 7 && untangle(this.replay, this, this.moved, (car, p) => this.alone(car, p), busy, found, i); i++) {
       onward(found, this.moved, this.length)
     }
+    // Now all fit, but they swerve for each other all the time. A calmer way leaves next to nothing to put right.
+    const alone = (car: number, p: number) => this.alone(car, p)
+    calm(this.replay, this, this.moved, alone, busy, found)
+    untangle(this.replay, this, this.moved, alone, busy, found)
+    onward(found, this.moved, this.length)
     return found
   }
 
