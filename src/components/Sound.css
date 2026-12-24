@@ -1,0 +1,24 @@
+.sound { display: flex; align-items: center; flex: none; height: 40px; border-radius: 999px; background: var(--fill); }
+.sound button { display: flex; align-items: center; gap: 7px; height: 100%; padding: 0 14px 0 11px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+.sound button:hover { background: var(--press); }
+.sound.on button { width: 40px; padding: 0; justify-content: center; }
+.sound input { appearance: none; width: 84px; height: 40px; margin: 0 14px 0 4px; background: none; cursor: pointer; }
+.sound input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--ink) var(--at), var(--press) var(--at)); }
+.sound input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--ink) var(--at), var(--press) var(--at)); }
+.sound input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--ink); }
+.sound input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--ink); }
+
+@media (max-width: 860px) {
+  .sound { height: 44px; margin-left: auto; }
+  .sound.on button { width: 44px; }
+  .sound input { height: 44px; }
+  .sound + .speed { margin-left: 0; }
+}
+/* No room for a slider, and phones have volume buttons on the side. */
+@media (max-width: 480px) {
+  .sound input { display: none; }
+}
+@media (max-width: 380px) {
+  .sound button { width: 44px; padding: 0; justify-content: center; }
+  .sound span { display: none; }
+}

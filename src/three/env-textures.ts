@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { PARTNERS, TITLES, TYRE_BRAND } from './car-brands'
 import { canvasTexture, random } from './textures'
 
 /** Everything here is drawn by code when a race opens, so nothing is downloaded. */
@@ -83,6 +84,51 @@ function blades(seed: number) {
   return tone
 }
 
+/**
+ * Turf seen from above: tussocks of blades that lean out from their middles, lit at the tips and
+ * dark at the roots. Red is brightness, green and blue are slopes and alpha marks dry blades.
+ */
+function turfPixels(seed: number) {
+  const next = random(seed)
+  const [tone, height] = [new Float32Array(SIZE * SIZE).fill(0.16), new Float32Array(SIZE * SIZE)]
+  const dry = new Float32Array(SIZE * SIZE)
+  const blade = (x: number, y: number, a: number, long: number, shade: number, old: number) => {
+    const [dx, dy] = [Math.cos(a), Math.sin(a)]
+    const curl = (next() - 0.5) * 0.5
+    for (let i = 0; i < long; i++) {
+      const f = i / long
+      const at = wrap(Math.floor(y + dy * i + dx * curl * i * f)) * SIZE + wrap(Math.floor(x + dx * i - dy * curl * i * f))
+      const h = 0.25 + 0.75 * Math.sin(f * 2.4)
+      if (h < height[at] * 0.8) continue
+      height[at] = h
+      tone[at] = shade * (0.4 + 0.6 * f)
+      dry[at] = old
+    }
+  }
+  // Short grass everywhere, then the tussocks over it.
+  for (let n = 0; n < 9000; n++) blade(next() * SIZE, next() * SIZE, next() * 6.28, 5 + next() * 9, 0.3 + next() * 0.35, next() < 0.1 ? 1 : 0)
+  for (let n = 0; n < 640; n++) {
+    const [x, y] = [next() * SIZE, next() * SIZE]
+    const [size, shade, old] = [8 + next() * 17, 0.45 + next() * 0.4, next() < 0.16 ? 0.8 : 0]
+    for (let k = 0; k < 34; k++) {
+      const a = next() * 6.28
+      const r = next() * size * 0.5
+      blade(x + Math.cos(a) * r, y + Math.sin(a) * r, a + (next() - 0.5) * 0.8, size * (0.5 + next() * 0.6), shade * (0.7 + next() * 0.6), next() < 0.12 ? 1 : old)
+    }
+  }
+  const out = new Uint8Array(SIZE * SIZE * 4)
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const i = y * SIZE + x
+      out[i * 4] = Math.min(255, tone[i] * 255)
+      out[i * 4 + 1] = 128 + (height[i] - height[y * SIZE + wrap(x + 2)]) * 110
+      out[i * 4 + 2] = 128 + (height[i] - height[wrap(y + 2) * SIZE + x]) * 110
+      out[i * 4 + 3] = dry[i] * 255
+    }
+  }
+  return out
+}
+
 function dataTexture(data: Uint8Array) {
   const texture = new THREE.DataTexture(data as Uint8Array<ArrayBuffer>, SIZE, SIZE, THREE.RGBAFormat)
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping
@@ -94,10 +140,10 @@ function dataTexture(data: Uint8Array) {
   return texture
 }
 
-let ground: { tone: Uint8Array; bump: Uint8Array } | null = null
+let ground: { tone: Uint8Array; bump: Uint8Array; turf: Uint8Array } | null = null
 
 /**
- * Two textures shared by the road and the land. `tone` holds road stone, grass, gravel and
+ * Textures shared by the road and the land. `tone` holds road stone, grass, gravel and
  * soft noise in its four channels. `bump` holds the slopes of road stone, then of gravel.
  */
 export function groundTextures() {
@@ -118,20 +164,55 @@ export function groundTextures() {
         bump[i * 4 + 3] = 128 + (gravel.height[i] - gravel.height[d]) * 120
       }
     }
-    ground = { tone, bump }
+    ground = { tone, bump, turf: turfPixels(6) }
   }
-  return { tone: dataTexture(ground.tone), bump: dataTexture(ground.bump) }
+  return { tone: dataTexture(ground.tone), bump: dataTexture(ground.bump), turf: dataTexture(ground.turf) }
 }
 
 /** What each layer of the building texture is. The order matches PAINT below. */
 export const LAYERS = [
-  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door',
+  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3',
 ] as const
 export type Layer = (typeof LAYERS)[number]
 export const layerOf = (l: Layer) => LAYERS.indexOf(l)
 /** Metres covered by one repeat of a wall layer: four windows across, two storeys up. */
 export const BAY = 12
 export const STOREY = 3.3
+
+/** Boards along the barriers, two to a layer. The names are the made-up partners from the cars. */
+const ADS: [name: string, back: string, ink: string, accent: string][] = [
+  [PARTNERS.chronavel.name.toUpperCase(), '#0f5c3f', '#f4f4ef', '#e0b83c'],
+  [TYRE_BRAND.name.toUpperCase(), '#14161a', '#f2c230', '#d8262c'],
+  [TITLES.velmoora.name, '#f1f1ec', '#0d4f8f', '#18a3c7'],
+  [TITLES.halveric.name.toUpperCase(), '#b51f2b', '#ffffff', '#ffffff'],
+  [TITLES.tormelund.name.toUpperCase(), '#123a7c', '#ffffff', '#f08a24'],
+  [TITLES.pellune.name, '#e9471f', '#ffffff', '#1d1f24'],
+  [TITLES.meridaxa.name, '#f4f4f0', '#20242a', '#d8262c'],
+  [TITLES.kyrvanta.name.toUpperCase(), '#1b1240', '#7ff0dc', '#ff4f9a'],
+]
+export const AD_COUNT = ADS.length
+/** The layer a board is on, and how far up that layer it starts. */
+export const adCell = (i: number): [layer: number, low: number] => [layerOf('ads0') + (i >> 1), i % 2 ? 0 : 0.5]
+const ads = (first: number) => (ctx: CanvasRenderingContext2D) => {
+  for (const k of [0, 1]) {
+    const [name, back, ink, accent] = ADS[first + k]
+    const y = k * 128
+    box(ctx, back, 0, y, 256, 128)
+    box(ctx, accent, 0, y + 110, 256, 7)
+    ctx.fillStyle = ink
+    ctx.font = '800 66px "Archivo Variable", "Helvetica Neue", Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    // Boards are 4.5 m long and 1 m tall, so letters are drawn narrow here to look right there.
+    ctx.save()
+    ctx.translate(128, y + 58)
+    ctx.scale(Math.min(0.62, 226 / ctx.measureText(name).width), 1.18)
+    ctx.fillText(name, 0, 0)
+    ctx.restore()
+    box(ctx, 'rgba(0,0,0,.35)', 0, y, 2, 128)
+    box(ctx, 'rgba(0,0,0,.22)', 0, y + 122, 256, 6)
+  }
+}
 
 const TILE = 256
 type Pane = (x: number, y: number, w: number, h: number, color?: string) => void
@@ -354,6 +435,10 @@ const PAINT: Record<Layer, (ctx: CanvasRenderingContext2D, pane: Pane, next: () 
     box(ctx, '#4f5a61', 176, 168, 30, 88)
     box(ctx, 'rgba(0,0,0,.25)', 174, 165, 34, 3)
   },
+  ads0: ads(0),
+  ads1: ads(2),
+  ads2: ads(4),
+  ads3: ads(6),
   // Steps of a stand: concrete with a dark edge under each seat row.
   planks: (ctx) => {
     fill(ctx, '#c9ccce')

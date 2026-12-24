@@ -7,7 +7,9 @@ import type { Replay } from '../engine/replay'
 import type { Tyre } from '../engine/types'
 import { carDimensions, type CarState, createWheel, wheelLook } from './cars'
 import { liveryFor } from './liveries'
-import { frameAt, PitBuilding, type TeamLook, teamLook } from './pit-building'
+import { Paddock, paddockShot } from './paddock'
+import { planPaddock } from './paddock-plan'
+import { exitPost, frameAt, PitBuilding, type TeamLook, teamLook } from './pit-building'
 import { Figures, STANCES, statues } from './pit-crew'
 import type { Vec3 } from './pit-kit'
 import { layPits, type PitLayout, type PitMotion, type Service } from './pit-layout'
@@ -37,17 +39,29 @@ export function clearForPits(course: Course, replay: Replay, circuit: Circuit | 
 }
 
 /**
- * Tells whether a place belongs to the pits: from the wall to the back of the garages. The
+ * Tells whether a place belongs to the pits: from the wall to the back of the garages, and the paddock. The
  * world leaves barriers, trees and grass out there. Null when the race has no usable lane.
  */
 export function pitArea(course: Course, replay: Replay, circuit: Circuit | null): ((x: number, z: number, margin?: number) => boolean) | null {
   const layout = motionFor(course, replay, circuit)?.layout
   if (!layout) return null
+  const paddock = planPaddock(layout, course, circuit)
+  const [xs, zs] = [layout.line.map((p) => p[0]), layout.line.map((p) => p[1])]
+  const [x0, x1, z0, z1] = [Math.min(...xs) - 5, Math.max(...xs) + 5, Math.min(...zs) - 5, Math.max(...zs) + 5]
   return (x, z, margin = 0) => {
+    if (paddock?.covers(x, z, margin)) return true
     const { u, out } = layout.locate(x, z)
+    // The lane itself, all the way from the road and back to it.
+    if (x > x0 - margin && x < x1 + margin && z > z0 - margin && z < z1 + margin && layout.line.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < (5 + margin) ** 2)) return true
     const inRow = u > layout.from - margin && u < layout.to + margin
     return u > layout.from - 9 - margin && u < layout.to + 9 + margin && out > layout.wall - 0.3 - margin && out < (inRow ? layout.back : layout.front) + margin
   }
+}
+
+/** The way the cars drive through the pits, every few metres. Null when the race has no usable lane. */
+export function pitLine(course: Course, replay: Replay, circuit: Circuit | null): THREE.Vector2[] | null {
+  const layout = motionFor(course, replay, circuit)?.layout
+  return layout ? layout.line.map(([x, z]) => new THREE.Vector2(x, z)) : null
 }
 
 /** The pit lane: garages, pit wall, and the crews at work. Everything follows from the time alone. */
@@ -60,6 +74,11 @@ export class PitLane implements LooseWheels {
   private readonly looks = new Map<string, TeamLook>()
   private readonly byTeam = new Map<string, Service[]>()
   private building: PitBuilding | null = null
+  /** What stands here that a camera cannot look through. */
+  readonly solids: { pts: THREE.Vector2[]; base: number; h: number }[] = []
+  private paddock: Paddock | null = null
+  /** A view along the paddock, with room to slide. Null when there is no paddock. */
+  readonly paddockShot: ReturnType<typeof paddockShot> = null
   private people: THREE.InstancedMesh[] = []
   private figures: Figures | null = null
   private crews: Crews | null = null
@@ -88,6 +107,27 @@ export class PitLane implements LooseWheels {
 
     this.building = new PitBuilding(this.layout, this.looks, meta.drivers, isNight(circuitSlug(meta.circuit)))
     this.object.add(this.building.object)
+    const { layout } = this
+    // The roof reaches out over the lane.
+    const row = (from: number, to: number) => {
+      const at = [[from, layout.front - 3], [to, layout.front - 3], [to, layout.back], [from, layout.back]].map(([u, out]) => new THREE.Vector3().setFromMatrixPosition(frameAt(layout, u, out)))
+      return { pts: at.map((p) => new THREE.Vector2(p.x, p.z)), base: Math.min(...at.map((p) => p.y)), h: layout.tall + 1 }
+    }
+    // The row follows the lane, so it is boxed in one piece at a time.
+    const pieces = Math.max(1, Math.round((layout.to - layout.from) / 25))
+    const cut = (i: number) => layout.from + ((layout.to - layout.from) * i) / pieces
+    for (let i = 0; i < pieces; i++) this.solids.push(row(cut(i), cut(i + 1)))
+    const plan = planPaddock(this.layout, course, circuit)
+    for (const { frame, wide, deep, tall } of plan?.items ?? []) {
+      if (tall < 3) continue
+      const at = [[-1, 0], [1, 0], [1, -1], [-1, -1]].map(([x, z]) => new THREE.Vector3((x * wide) / 2, 0, z * deep).applyMatrix4(frame))
+      this.solids.push({ pts: at.map((p) => new THREE.Vector2(p.x, p.z)), base: at[0].y, h: tall })
+    }
+    if (plan) {
+      this.paddock = new Paddock(plan, this.looks, typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches)
+      this.paddockShot = paddockShot(this.layout, course, circuit)
+      this.object.add(this.paddock.object)
+    }
     const { seats, standing } = this.building
     const dress = (list: { frame: THREE.Matrix4; team: string }[]) => list.map(({ frame, team }) => ({ frame, look: this.looks.get(team)! }))
     const half = (n: number) => dress(standing.filter((_, i) => i % 2 === n))
@@ -155,6 +195,7 @@ export class PitLane implements LooseWheels {
     const nearest = layout.at(u, layout.box)
     const far = Math.hypot(nearest.x - x, nearest.y - y, nearest.z - z)
     building.detail.visible = far < SMALL
+    this.paddock?.watch(cameraPosition)
     for (const p of this.people) p.visible = far < PEOPLE
 
     this.used = 0
@@ -220,7 +261,7 @@ export class PitLane implements LooseWheels {
         mesh.setMatrixAt(i * 2 + k, frameAt(layout, box.at, layout.front).multiply(local))
       }
     })
-    const z = layout.exit > layout.to + 9 ? 4.4 : layout.front - 0.4
+    const z = exitPost(layout)
     for (const k of [0, 1]) {
       const local = new THREE.Matrix4().makeScale(2.1, 1.7, 1.7).setPosition(-layout.side * 0.12, 2.95 - k * 0.4, z)
       mesh.setMatrixAt(teams.length * 2 + k, frameAt(layout, layout.exit, 0).multiply(local))

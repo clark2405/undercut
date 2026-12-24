@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { decodeSamples, readMeta } from './engine/decode'
+import { unpackLanes } from './engine/lanes-file'
 import { Replay } from './engine/replay'
 import type { RaceFile, RaceSummary } from './engine/types'
 
@@ -19,7 +20,12 @@ async function loadRace(id: string): Promise<Replay> {
     get(`${id}.json`).then(async (r) => readMeta((await r.json()) as RaceFile)),
     get(`${id}.race`).then((r) => r.arrayBuffer()),
   ])
-  return new Replay(meta, await decodeSamples(meta, samples))
+  const replay = new Replay(meta, await decodeSamples(meta, samples))
+  // Only the 3D view needs these, so nobody waits for them here.
+  replay.lanesLoaded = get(`${id}.lanes`)
+    .then(async (r) => unpackLanes(await r.arrayBuffer(), meta.drivers.length, meta.samples))
+    .then((file) => void (replay.lanes = file?.lanes), () => {})
+  return replay
 }
 
 const loadIndex = async (_: string) => (await get('index.json')).json() as Promise<RaceSummary[]>

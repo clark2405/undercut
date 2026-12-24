@@ -34,9 +34,13 @@ const LIT = { day: 1, dusk: 1, night: 0.35 }
 export interface GroundLook {
   tone: { value: THREE.Texture }
   bump: { value: THREE.Texture }
+  turf: { value: THREE.Texture }
   /** Red is gravel, green is tarmac and blue is shade. */
   plan: { value: THREE.Texture }
   area: { value: THREE.Vector4 }
+  /** The land seen from a satellite, and the square it covers. Its last number is 0 where there is none. */
+  photo: { value: THREE.Texture }
+  photoArea: { value: THREE.Vector4 }
   wet: { value: number }
   shade: { value: number }
   night: { value: number }
@@ -49,13 +53,26 @@ export function sunAt(theme: Theme) {
   return new THREE.Vector3(Math.cos(h) * Math.sin(a), Math.sin(h), Math.cos(h) * Math.cos(a))
 }
 
-export function groundLook(plan: THREE.Texture, area: Area, theme: Theme): GroundLook {
-  const { tone, bump } = groundTextures()
+export function groundLook(plan: THREE.Texture, area: Area, theme: Theme, photo: ImageBitmap | null = null, square: Area | null = null): GroundLook {
+  const picture = photo && square ? new THREE.Texture(photo) : null
+  if (picture) {
+    picture.colorSpace = THREE.SRGBColorSpace
+    // The picture was turned over while it was read, as image bitmaps cannot be later.
+    picture.flipY = false
+    picture.anisotropy = 4
+    picture.generateMipmaps = true
+    picture.minFilter = THREE.LinearMipmapLinearFilter
+    picture.needsUpdate = true
+  }
+  const { tone, bump, turf } = groundTextures()
   return {
     tone: { value: tone },
     bump: { value: bump },
+    turf: { value: turf },
     plan: { value: plan },
     area: { value: new THREE.Vector4(area.x0, area.z0, area.w, area.d) },
+    photo: { value: picture ?? tone },
+    photoArea: { value: picture ? new THREE.Vector4(square!.x0, square!.z0, square!.w, 1) : new THREE.Vector4(0, 0, 1, 0) },
     wet: { value: 0 },
     shade: { value: theme.sky === 'night' ? 0.25 : 0.86 },
     night: { value: theme.sky === 'night' ? 1 : 0 },
@@ -66,8 +83,11 @@ const SHARED = `
 varying vec3 vWorld;
 uniform sampler2D tone;
 uniform sampler2D bump;
+uniform sampler2D turf;
 uniform sampler2D plan;
 uniform vec4 area;
+uniform sampler2D photo;
+uniform vec4 photoArea;
 uniform float wet;
 uniform float shade;
 uniform float night;
@@ -82,7 +102,7 @@ vec4 planAt() {
 // Water gathers in the low places first.
 float pools(float dry) {
   float low = texture2D(tone, vWorld.xz / 19.0).a * 0.6 + texture2D(tone, vWorld.xz / 5.3).a * 0.4;
-  return smoothstep(0.64 - 0.2 * wet, 0.74 - 0.16 * wet, low) * smoothstep(0.15, 0.7, wet) * dry;
+  return smoothstep(0.62 - 0.12 * wet, 0.84 - 0.12 * wet, low) * smoothstep(0.15, 0.7, wet) * dry;
 }
 `
 
@@ -97,7 +117,7 @@ export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${SHARED}\n${own.head ?? ''}`)
       .replace('#include <color_fragment>', `vec4 zone = planAt();\n${own.paint}`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(gloss, 0.05, still);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(gloss, 0.09, still);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(slopes.x, 0.0, slopes.y, 0.0)).xyz * (1.0 - still));')
       // Real shadows only reach a little way from the car. Beyond them, use the drawn ones.
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -116,11 +136,13 @@ export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?
 
 export function landMaterial(look: GroundLook, place: Place) {
   const c = (hex: string) => ({ value: new THREE.Color(hex) })
-  return groundMaterial(look, `land ${place.land}`, {
-    vertexHead: 'attribute float away;\nvarying float vAway;',
-    vertex: 'vAway = away;',
-    head: 'varying float vAway;\nuniform vec3 open;\nuniform vec3 strip;\nuniform vec3 stony;',
+  return groundMaterial(look, `land ${place.land} ${!!place.quay}`, {
+    vertexHead: 'attribute float away;\nattribute float brink;\nvarying float vAway;\nvarying float vBrink;',
+    // Only the strip beside the road has a brink: 1 at the edge of the tarmac or kerb, and 0 five metres out.
+    vertex: 'vAway = away;\nvBrink = brink;',
+    head: 'varying float vAway;\nvarying float vBrink;\nuniform vec3 open;\nuniform vec3 strip;\nuniform vec3 stony;\nuniform float painted;\nuniform vec3 paintA;\nuniform vec3 paintB;',
     paint: `
+      ${place.quay ? '// The land ends at the quay.\n      if (zone.r > 0.5 && zone.g > 0.5) discard;' : ''}
       vec2 at = vWorld.xz;
       vec4 near1 = texture2D(tone, at / 2.6);
       vec4 near2 = texture2D(tone, at.yx / 9.7);
@@ -128,25 +150,38 @@ export function landMaterial(look: GroundLook, place: Place) {
       float vast = texture2D(tone, at / 390.0).a;
       vec3 land = mix(strip, open, smoothstep(12.0, 34.0, vAway));
       ${place.land === 'grass' ? `
-        float blades = near1.g * 0.62 + near2.g * 0.38;
-        // Single blades close by, which blur into the rest further off.
-        float blade = texture2D(tone, at.yx / 0.95 + 0.31).g;
-        land *= 0.3 + 1.2 * blades + 0.42 * blade;
-        // Clumps you can still make out thirty metres away, some dry and some lush.
-        float clump = texture2D(tone, at / 4.3 + 0.43).a;
-        float tuft = texture2D(tone, at.yx / 1.55 + 0.71).a;
-        land *= 0.5 + 0.62 * clump + 0.42 * tuft;
-        land = mix(land, land * vec3(1.6, 1.25, 0.8), smoothstep(0.55, 0.85, clump * 0.5 + tuft * 0.5) * 0.6);
-        // Bands left by the mower beside the road, and longer grass beyond them.
-        float band = sin(vAway * 1.05 + (broad - 0.5) * 1.6);
-        land *= 1.0 + 0.16 * smoothstep(-0.35, 0.35, band) * smoothstep(26.0, 14.0, vAway) - 0.06;
-        // Bare, dusty earth where cars cut the edge of the road.
-        float dust = smoothstep(9.6, 7.2, vAway + (near2.a - 0.5) * 3.4) * smoothstep(0.42, 0.68, broad * 0.6 + near2.a * 0.4);
-        land = mix(land, vec3(0.17, 0.125, 0.075) * (0.5 + 0.9 * near1.b), dust * 0.75);
-        land *= 0.5 + 0.78 * mix(broad, near2.a, 0.4);
-        // Dry and worn patches, and clover.
-        land = mix(land, land * vec3(1.42, 1.18, 0.72), smoothstep(0.52, 0.82, vast * 0.55 + broad * 0.45) * 0.55);
-        land = mix(land, land * vec3(0.72, 0.92, 0.66), smoothstep(0.58, 0.8, near2.a * 0.5 + broad * 0.5) * 0.6);
+        // Turf at three sizes, laid at odd angles so that no repeat lines up. The small one gives
+        // blades close by, the others the tussocks and patches still seen from further off.
+        vec2 askew = mat2(0.788, -0.616, 0.616, 0.788) * at;
+        vec4 fine = texture2D(turf, at / 1.7);
+        vec4 mid = texture2D(turf, askew / 5.3 + 0.37);
+        vec4 wide = texture2D(turf, at.yx / 17.0 + 0.11);
+        float calm = texture2D(tone, askew / 27.0).a;
+        // Kept short beside the road, long and rough beyond.
+        float rough = smoothstep(17.0, 27.0, vAway + (calm - 0.5) * 9.0);
+        float blades = (fine.r - 0.4) * 1.5 + (mid.r - 0.4) * (1.5 + 0.7 * rough) + (wide.r - 0.4) * (0.9 + 0.6 * rough);
+        land *= clamp(1.0 + blades, 0.2, 2.2) * mix(1.0, 0.86, rough);
+        slopes = (fine.gb * 2.0 - 1.0) * 0.75 + (mid.gb * 2.0 - 1.0) * (0.45 + 0.4 * rough);
+        land = mix(land, land * vec3(1.5, 1.22, 0.78), max(fine.a, mid.a * 0.8) * (0.3 + 0.35 * rough));
+        // Stripes left by the mower, which fade out where the grass is long.
+        float turn2 = vAway / 3.6 + (broad - 0.5) * 0.25;
+        float soft2 = max(fwidth(turn2) * 1.5, 0.06);
+        float stripe2 = smoothstep(0.25 - soft2, 0.25 + soft2, abs(fract(turn2 * 0.5) - 0.5));
+        land *= mix(vec3(1.0), mix(vec3(0.84, 0.88, 0.84), vec3(1.13, 1.1, 1.06), stripe2), 1.0 - rough);
+        // Dry and worn patches a few metres across.
+        float patchy = near2.a * 0.45 + calm * 0.55;
+        land = mix(land, land * vec3(1.42, 1.18, 0.74), smoothstep(0.54, 0.74, patchy) * 0.42);
+        float bald = smoothstep(0.67, 0.77, patchy + (mid.r - 0.4) * 0.3) * 0.5;
+        // Fields and slopes differ over tens and hundreds of metres.
+        land *= mix(vec3(0.76, 0.86, 0.8), vec3(1.2, 1.1, 1.0), smoothstep(0.3, 0.7, broad));
+        land *= mix(vec3(0.86, 0.96, 0.9), vec3(1.2, 1.06, 0.84), smoothstep(0.35, 0.68, vast));
+        // Bare, dusty earth along the tarmac and the kerbs, and where cars cut the edge.
+        float ragged = (mid.r - 0.45) * 0.09 + (near2.a - 0.5) * 0.16;
+        float dust = smoothstep(0.9, 0.98, vBrink + ragged) + smoothstep(0.65, 0.92, vBrink + (near2.a - 0.5) * 0.5) * smoothstep(0.48, 0.7, broad * 0.6 + near2.a * 0.4);
+        vec3 soil = vec3(0.15, 0.108, 0.064) * (0.45 + 0.95 * near1.b);
+        dust = max(min(dust, 1.0), bald);
+        land = mix(land, soil, dust * (0.92 - 0.4 * fine.r));
+        slopes *= 1.0 - 0.5 * dust;
         gloss = 0.96;` : place.land === 'sand' ? `
         land *= 0.62 + 0.5 * near1.b * 0.6 + 0.35 * near2.a;
         land *= 0.8 + 0.4 * vast;
@@ -158,8 +193,15 @@ export function landMaterial(look: GroundLook, place: Place) {
         float fine2 = fwidth(at.x) + fwidth(at.y);
         land *= 1.0 - 0.22 * smoothstep(1.46 - fine2, 1.49, max(slab.x, slab.y)) * smoothstep(0.35, 0.05, fine2) * step(0.45, broad);
         slopes = (texture2D(bump, at / 1.7).rg * 2.0 - 1.0) * 0.35;
+        // Steep ground between the streets is held up by walls of pale stone, with green on the ledges.
+        vec3 up = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+        float steep = smoothstep(0.92, 0.72, abs(up.y));
+        float course2 = abs(fract(vWorld.y / 1.1) - 0.5);
+        vec3 masonry = vec3(0.4, 0.35, 0.27) * (0.5 + 0.7 * near1.b) * (0.75 + 0.35 * near2.a) * (0.72 + 0.28 * smoothstep(0.02, 0.09, course2));
+        masonry = mix(masonry, vec3(0.05, 0.085, 0.025) * (0.5 + near1.g), smoothstep(0.52, 0.66, broad * 0.55 + near2.a * 0.45));
+        land = mix(land, masonry, steep);
         gloss = mix(0.92, 0.36, wet);
-        still = pools(1.0) * 0.8;`}
+        still = pools(1.0) * 0.8 * (1.0 - steep);`}
       float edge = (near2.a - 0.5) * 0.24 + (near1.b - 0.5) * 0.12;
       float bed = smoothstep(0.42, 0.56, zone.r + edge);
       vec3 pebbles = ${place.land === 'city'
@@ -167,8 +209,28 @@ export function landMaterial(look: GroundLook, place: Place) {
         : 'stony * (0.38 + 0.95 * near1.b) * (0.82 + 0.36 * broad)'};
       land = mix(land, pebbles, bed);
       slopes = mix(slopes, (texture2D(bump, at / 2.6).ba * 2.0 - 1.0) * 0.9, bed);
+      // Further out, the land has the colours of the real place, with the grain of the ground on top.
+      if (photoArea.w > 0.5) {
+        vec2 seen = (at - photoArea.xy) / photoArea.z;
+        vec2 rim2 = smoothstep(vec2(0.0), vec2(0.04), seen) * smoothstep(vec2(1.0), vec2(0.96), seen);
+        vec3 real = texture2D(photo, vec2(seen.x, 1.0 - seen.y)).rgb;
+        // Satellite pictures are bluish in the shadows and burnt out on sand, so pull both in a little.
+        real = min(real * vec3(1.0, 0.98, 0.86), vec3(0.62, 0.56, 0.47));
+        real *= 0.72 + 0.4 * near2.a * smoothstep(600.0, 60.0, length(cameraPosition.xz - at)) + 0.24 * broad;
+        land = mix(land, real, smoothstep(${place.land === 'city' ? '22.0, 80.0' : '45.0, 170.0'}, vAway) * rim2.x * rim2.y * 0.92);
+        slopes *= 1.0 - 0.7 * smoothstep(60.0, 200.0, vAway);
+      }
       float tar = smoothstep(0.46, 0.54, zone.g) * (1.0 - bed);
       vec3 apron = vec3(0.085, 0.088, 0.092) * (0.62 + 0.6 * texture2D(tone, at / 1.9).r) * (0.8 + 0.4 * broad);
+      // Some circuits paint their run-off in bands that follow the road.
+      if (painted > 0.5) {
+        float lines = vAway / 5.0 + 0.1;
+        float edge2 = max(fwidth(lines), 0.001);
+        float f = fract(lines);
+        float on = smoothstep(0.0, edge2, f - 0.06) * smoothstep(0.0, edge2, 0.94 - f) * smoothstep(23.0, 21.0, vAway);
+        float chips = 0.55 + 0.45 * smoothstep(0.75, 0.45, near2.a * 0.6 + near1.r * 0.4);
+        apron = mix(apron, (mod(floor(lines), 2.0) < 0.5 ? paintA : paintB) * (0.5 + 0.45 * near1.r), on * chips * 0.85);
+      }
       land = mix(land, apron, tar);
       slopes = mix(slopes, (texture2D(bump, at / 1.9).rg * 2.0 - 1.0) * 0.45, tar);
       gloss = mix(gloss, mix(0.9, 0.34, wet), tar);
@@ -176,11 +238,11 @@ export function landMaterial(look: GroundLook, place: Place) {
       // Leaf litter under the trees shows through where it is always shaded.
       land *= 1.0 - 0.34 * wet;
       diffuseColor.rgb = land * vColor.rgb * mix(1.0, mix(0.045, 1.0, smoothstep(105.0, 22.0, vAway)), night);`,
-  }, { open: c(place.ground), strip: c(place.verge), stony: c(place.land === 'grass' ? '#a89878' : '#a08a66') }, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+  }, { open: c(place.ground), strip: c(place.verge), stony: c(place.land === 'grass' ? '#a89878' : '#a08a66'), painted: { value: place.runoff ? 1 : 0 }, paintA: c(place.runoff?.[0] ?? '#000'), paintB: c(place.runoff?.[1] ?? '#000') }, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
 }
 
 /** The plan of the land seen from above: gravel in red, tarmac in green and shade in blue. */
-export function planTexture(area: Area, scenery: Scenery, theme: Theme, place: Place, solid: Shade[], trees: { x: number; z: number; r: number; h: number }[]) {
+export function planTexture(area: Area, scenery: Scenery, theme: Theme, place: Place, solid: Shade[], trees: { x: number; z: number; r: number; h: number }[], roads: number[][] = [], cut: Lake[] = []) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = MAP
   const ctx = canvas.getContext('2d')!
@@ -202,6 +264,21 @@ export function planTexture(area: Area, scenery: Scenery, theme: Theme, place: P
   // Cities have no gravel, so there red marks the parks instead.
   flat(place.land === 'city' ? scenery.woods : scenery.sand, '#f00')
   if (place.land !== 'city') flat(scenery.paved, '#0f0')
+  ctx.globalCompositeOperation = 'source-over'
+  ctx.strokeStyle = '#0f0'
+  ctx.lineCap = ctx.lineJoin = 'round'
+  for (const [wide, ...line] of roads) {
+    ctx.lineWidth = wide
+    ctx.beginPath()
+    for (let i = 0; i < line.length; i += 2) ctx.lineTo(line[i] / 10, -line[i + 1] / 10)
+    ctx.stroke()
+  }
+
+  // Red and green together stand for water where the land is cut off at a quay.
+  ctx.fillStyle = '#ff0'
+  ctx.beginPath()
+  for (const { pts } of cut) ring(pts)
+  ctx.fill()
 
   const sun = sunAt(theme)
   const [sx, sz] = [-sun.x / sun.y, -sun.z / sun.y]

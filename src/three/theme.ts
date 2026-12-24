@@ -43,7 +43,7 @@ export const themeOf = (slug: string): Theme => THEMES[slug] ?? GRASS
  * `mie` and `clouds` shape the daytime sky.
  */
 export const SKY = {
-  day: { turn: 55, high: 50, key: '#fff1de', strength: 8.5, dimmed: 0.9, ambient: 0.42, bounce: 1.4, haze: 0.00022, exposure: 0.55, rayleigh: 0.65, mie: 0.007, clouds: 0.38 },
-  dusk: { turn: 250, high: 9, key: '#ffc48f', strength: 5, dimmed: 0.8, ambient: 0.9, bounce: 0.5, haze: 0.0003, exposure: 0.95, rayleigh: 2, mie: 0.006, clouds: 0.3 },
-  night: { turn: 35, high: 62, key: '#f4f6ff', strength: 3.4, dimmed: 0.3, ambient: 0.8, bounce: 0.12, haze: 0.0005, exposure: 0.9, rayleigh: 0, mie: 0, clouds: 0 },
+  day: { turn: 55, high: 38, key: '#ffe6c6', strength: 9.6, dimmed: 0.9, ambient: 0.4, bounce: 1.4, haze: 0.00022, exposure: 0.55, rayleigh: 0.8, mie: 0.006, clouds: 0.33 },
+  dusk: { turn: 250, high: 9, key: '#ffc48f', strength: 6.5, dimmed: 0.8, ambient: 0.9, bounce: 0.5, haze: 0.0003, exposure: 0.95, rayleigh: 2, mie: 0.006, clouds: 0.3 },
+  night: { turn: 35, high: 62, key: '#f4f6ff', strength: 3.9, dimmed: 0.3, ambient: 0.8, bounce: 0.12, haze: 0.0005, exposure: 0.9, rayleigh: 0, mie: 0, clouds: 0 },
 }

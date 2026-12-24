@@ -13,10 +13,11 @@ export function Outline({ circuit }: { circuit: string }) {
 
 const short = (race: string) => race.replace('Grand Prix', 'GP')
 
-/** The race's name, which opens every race of a season as a card. */
-export function RacePicker({ races, current, onPick }: {
+/** The race's name, or some other `label`, which opens every race of a season as a card. */
+export function RacePicker({ races, current, label, onPick }: {
   races: RaceSummary[]
   current: RaceSummary
+  label?: string
   onPick: (id: string) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -34,8 +35,8 @@ export function RacePicker({ races, current, onPick }: {
   return (
     <>
       <button id="race" className="race-name" onClick={open} aria-haspopup="dialog">
-        <Outline circuit={current.circuit} />
-        <span><b>{short(current.race)}</b> <small>{current.season}</small></span>
+        {!label && <Outline circuit={current.circuit} />}
+        <span>{label ?? <><b>{short(current.race)}</b> <small>{current.season}</small></>}</span>
         <svg viewBox="0 0 24 24" width="18" height="18" className="line-icon" aria-hidden="true"><path d="M6 9.5l6 6 6-6" /></svg>
       </button>
       {/* A click on the dialog itself, not on anything in it, landed on the backdrop. */}

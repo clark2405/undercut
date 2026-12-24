@@ -1,0 +1,102 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { circuitSlug } from './circuit'
+import { Course, type Pose } from './course'
+import { packLanes, stampOf, unpackLanes } from './lanes-file'
+import { loadFromDisk, raceIndex } from './testing'
+import { MARGIN, racingLine } from './traffic'
+
+const [WIDE, LONG] = [2, 5.6]
+
+/** Metres two cars overlap by, or less than nothing when they are apart. */
+function overlap(a: Pose, b: Pose) {
+  const axes = [[a.dx, a.dz], [-a.dz, a.dx], [b.dx, b.dz], [-b.dz, b.dx]]
+  const half = (p: Pose, x: number, z: number) => (Math.abs(p.dx * x + p.dz * z) * LONG + Math.abs(p.dx * z - p.dz * x) * WIDE) / 2
+  return Math.min(...axes.map(([x, z]) => half(a, x, z) + half(b, x, z) - Math.abs((b.x - a.x) * x + (b.z - a.z) * z)))
+}
+
+describe('the racing line', () => {
+  // A lap with two straights and two half circles, on a road 12 m wide.
+  const bend = (cx: number, from: number) => Array.from({ length: 20 }, (_, i) => {
+    const a = from + (i / 20) * Math.PI
+    return [cx + 60 * Math.cos(a), 0, 60 * Math.sin(a), 6, 6]
+  })
+  const straight = (x0: number, x1: number, z: number) => Array.from({ length: 30 }, (_, i) => [x0 + ((x1 - x0) * i) / 30, 0, z, 6, 6])
+  const lap = [...straight(-150, 150, -60), ...bend(150, -Math.PI / 2), ...straight(150, -150, 60), ...bend(-150, Math.PI / 2)]
+  const line = racingLine(lap)
+
+  it('stays on the road', () => {
+    for (const off of line) expect(Math.abs(off)).toBeLessThanOrEqual(6 - MARGIN + 1e-9)
+  })
+
+  it('goes wide before a bend and close to the inside in the middle of it', () => {
+    // Both bends turn right, so the inside is to the right.
+    expect(line[40]).toBeGreaterThan(3)
+    expect(Math.min(...line.slice(15, 34))).toBeLessThan(-2)
+  })
+})
+
+// A narrow street circuit, a race with a poor feed, one with a very busy first lap, and one where the
+// whole field squeezes through the inside of tight bends.
+describe.each(['2025-monaco', '2026-chinese', '2025-canadian', '2026-united-states'])('traffic in %s', (id) => {
+  let course: Course
+  beforeAll(async () => {
+    const replay = await loadFromDisk(id)
+    const file = `public/data/circuits/${circuitSlug(replay.meta.circuit)}.json`
+    course = new Course(replay, existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null)
+  })
+  const racing = (car: number, t: number) => [t - 1, t, t + 1].every((at) => course.replay.status(car, at) === 'running')
+
+  it('hardly ever has cars inside each other', () => {
+    const share = (from: number, to: number, step: number) => {
+      let [seen, deep] = [0, 0]
+      for (let t = from; t < to; t += step) {
+        const poses = course.poses(t)
+        seen++
+        if (poses.some((a, i) => racing(i, t) && poses.some((b, j) => j > i && racing(j, t) && overlap(a, b) > 0.4))) deep++
+      }
+      return deep / seen
+    }
+    expect(share(0, 60, 0.25)).toBeLessThan(0.02)
+    expect(share(60, 1500, 1)).toBeLessThan(0.01)
+  })
+
+  it('moves cars at the speed they really had, without jumps', () => {
+    const step = 1 / 60
+    const off: number[] = []
+    for (const from of [4, 700]) {
+      let before = course.poses(from)
+      for (let t = from + step; t < from + 40; t += step) {
+        const now = course.poses(t)
+        now.forEach((p, car) => {
+          if (!racing(car, t)) return
+          const drawn = (Math.hypot(p.x - before[car].x, p.z - before[car].z) / step) * 3.6
+          off.push(Math.abs(drawn - course.replay.telemetry(car, t).speed))
+        })
+        before = now
+      }
+    }
+    off.sort((a, b) => a - b)
+    expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(35)
+    expect(off[off.length - 1]).toBeLessThan(220)
+  })
+})
+
+describe('the files with where cars are', () => {
+  it('hold what went in, to the centimetre', async () => {
+    const wave = (k: number) => Float32Array.from({ length: 500 }, (_, i) => k * Math.sin(i / 9))
+    const lanes = { aside: [wave(3), wave(-5)], ahead: [wave(11), wave(0)] }
+    const back = await unpackLanes(packLanes(lanes, '0123abcd').buffer, 2, 500)
+    expect(back!.stamp).toBe('0123abcd')
+    lanes.ahead[0].forEach((v, i) => expect(Math.abs(back!.lanes.ahead[0][i] - v)).toBeLessThan(0.0051))
+    expect(await unpackLanes(packLanes(lanes, '0123abcd').buffer, 3, 500)).toBeNull()
+  })
+
+  it.each(raceIndex().map((r) => r.id))('are up to date for %s', async (id) => {
+    const read = (name: string) => (existsSync(name) ? new Uint8Array(readFileSync(name)) : new Uint8Array())
+    const meta = JSON.parse(readFileSync(`public/data/${id}.json`, 'utf8'))
+    const file = await unpackLanes(read(`public/data/${id}.lanes`).buffer as ArrayBuffer, meta.drivers.length, meta.samples)
+    // If this fails, run: node scripts/build_traffic.mjs
+    expect(file?.stamp).toBe(stampOf(read(`public/data/${id}.race`), read(`public/data/circuits/${circuitSlug(meta.circuit)}.json`)))
+  })
+})

@@ -1,14 +1,15 @@
-import type { Circuit } from './circuit'
+import type { Circuit, Surroundings } from './circuit'
 import type { Replay } from './replay'
+import { EARLY, type Lanes, lanes, MARGIN, racingLine, spline, untangle } from './traffic'
 
 /** Metres between one grid place and the next. */
 export const GRID_GAP = 8
 /** Half the width of the road in metres, where it has not been measured. */
 export const ROAD = 6
-/** Cars closer than this along the track are drawn side by side. */
-const ALONGSIDE = 13
 /** Metres between the points used to measure distances and heights. */
 const FINE = 5
+/** The land follows the track up to this many metres from it, and the real hills from the second number on. */
+const [NEAR, FAR] = [35, 170]
 /** Points taken together when they are far away, to save time. */
 const GROUP = 6
 
@@ -45,8 +46,17 @@ export class Course {
   private readonly fine: { x: Float64Array; y: Float64Array; z: Float64Array }
 
   private sides?: number[]
+  private from?: number[]
+  /** Metres to the right of the centre at each track point, for the quickest way round. */
+  private readonly ideal: Float64Array
+  /** How far each car is from that line at each sample, to keep clear of the others. */
+  private lanes?: Lanes
+
+  /** The real land further out, where it is known. */
+  private readonly relief?: Surroundings
 
   constructor(readonly replay: Replay, circuit: Circuit | null = null) {
+    this.relief = circuit?.far
     const { track } = replay.meta
     this.points = circuit ? surveyed(circuit) : track.map(([x, y]) => [x / 10, 0, -y / 10, ROAD, ROAD])
     this.length = this.points.reduce((sum, [x, , z], i) => {
@@ -54,6 +64,8 @@ export class Course {
       return sum + Math.hypot(nx - x, nz - z)
     }, 0)
 
+    // An outline made from GPS has a small step where the lap closes, so there cars keep to the middle.
+    this.ideal = circuit ? racingLine(this.points) : new Float64Array(this.points.length)
     const n = Math.round(this.length / FINE)
     this.fine = { x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n) }
     for (let i = 0; i < n; i++) {
@@ -90,6 +102,16 @@ export class Course {
     return { left: b[3] + (c[3] - b[3]) * u, right: b[4] + (c[4] - b[4]) * u }
   }
 
+  /** The racing line: metres to the right of the centre. */
+  line(progress: number): number {
+    const n = this.ideal.length
+    const f = (progress - Math.floor(progress)) * n
+    const i = Math.min(Math.floor(f), n - 1)
+    const u = f - i
+    const [a, b, c, d] = [n - 1, 0, 1, 2].map((k) => this.ideal[(i + k) % n])
+    return b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)))
+  }
+
   /** Turn rate in 1/metres. Positive bends right. */
   bend(progress: number): number {
     const step = 8 / this.length
@@ -120,7 +142,22 @@ export class Course {
       if (d2 > 120 ** 2) add(m, d2, GROUP)
       else for (let k = i; k < Math.min(i + GROUP, x.length); k++) add(k, (x[k] - px) ** 2 + (z[k] - pz) ** 2, 1)
     }
-    return { y: sum / weight, away: Math.sqrt(best), progress: at / x.length }
+    const away = Math.sqrt(best)
+    let height = sum / weight
+    if (this.relief && away > NEAR) {
+      const u = Math.min(1, (away - NEAR) / (FAR - NEAR))
+      height += (this.land(this.relief, px, pz) - height) * u * u * (3 - 2 * u)
+    }
+    return { y: height, away, progress: at / x.length }
+  }
+
+  private land({ middle, half, grid, heights }: Surroundings, px: number, pz: number): number {
+    const f = (v: number) => Math.max(0, Math.min(grid - 1.001, ((v + half) / (2 * half)) * (grid - 1)))
+    const [u, v] = [f(px - middle[0] / 10), f(pz + middle[1] / 10)]
+    const [i, j] = [Math.floor(u), Math.floor(v)]
+    const at = (a: number, b: number) => heights[(j + b) * grid + i + a] / 10
+    const top = at(0, 0) + (at(1, 0) - at(0, 0)) * (u - i)
+    return top + (at(0, 1) + (at(1, 1) - at(0, 1)) * (u - i) - top) * (v - j)
   }
 
   /** The lowest road within `radius` metres. Land follows it where one road passes under another. */
@@ -196,29 +233,51 @@ export class Course {
     return d.finish !== null ? t > d.finish + 1 : d.retired !== null && t >= d.retired
   }
 
+  /** Works out where all cars are across the road. Slow: normally it comes with the race, see lanes-file.ts. */
+  traffic(): Lanes {
+    const { drivers } = this.replay.meta
+    const busy = (car: number, at: number) => at <= this.lastSeen(car) && !drivers[car].pits.some(([a, b]) => at > a + 1.5 && at < b - EARLY)
+    const found = lanes(this.replay, this, (car, k) => this.alone(car, this.replay.cars[car].progress[k]), busy)
+    // Moving cars in one scene can bring them close to others just after it, so look again.
+    for (let i = 0; i < 7 && untangle(this.replay, this, (car, p) => this.alone(car, p), busy, found, i); i++);
+    return found
+  }
+
   /** Every car at time t. */
   poses(t: number): Pose[] {
     const { drivers } = this.replay.meta
     const times = drivers.map((_, car) => Math.min(t, this.lastSeen(car)))
-    const progress = drivers.map((_, car) => this.progress(car, times[car]))
-    const gone = drivers.map((_, car) => this.isGone(car, t))
+    this.lanes ??= this.replay.lanes ?? this.traffic()
+    const place = (car: number, when: number) => {
+      const k = when / this.replay.meta.dt
+      const p = this.progress(car, when) + spline(this.lanes!.ahead[car], k) / this.length
+      const { left, right } = this.edges(p)
+      const across = this.alone(car, p) + spline(this.lanes!.aside[car], k)
+      return { along: p * this.length, across: Math.max(Math.min(0, MARGIN - left), Math.min(Math.max(0, right - MARGIN), across)) }
+    }
     return drivers.map((_, car) => {
-      let offset = 0
-      for (let other = 0; other < drivers.length; other++) {
-        if (other === car || gone[other]) continue
-        const laps = progress[other] - progress[car]
-        const metres = Math.abs(laps - Math.round(laps)) * this.length
-        if (metres < ALONGSIDE) offset += (other < car ? 1 : -1) * 1.5 * (1 - (metres / ALONGSIDE) ** 2) ** 2
-      }
-      const { left, right } = this.edges(progress[car])
-      // Cars leave from their grid places, then drift to the middle of the road.
-      this.sides ??= this.gridSides()
-      const driven = (progress[car] - this.progress(car, 0)) * this.length
-      const hold = Math.max(0, 1 - driven / 250) ** 2 * (this.sides[car] ? 1 : 0)
-      offset = offset * (1 - hold) + this.sides[car] * Math.min(left, right) * 0.45 * hold
-      const road = this.at(progress[car], Math.max(1.3 - left, Math.min(right - 1.3, offset)))
-      return this.inPit(car, times[car], road)
+      const at = times[car]
+      const { along, across } = place(car, at)
+      const road = this.at(along / this.length, across)
+      // Turn the car the way it moves, which is not quite the way the road goes.
+      const [a, b] = [place(car, at - 0.15), place(car, at + 0.15)]
+      const turn = Math.max(-0.25, Math.min(0.25, (b.across - a.across) / Math.max(b.along - a.along, 4)))
+      const len = Math.hypot(1, turn)
+      const [dx, dz] = [(road.dx - road.dz * turn) / len, (road.dz + road.dx * turn) / len]
+      return this.inPit(car, at, { ...road, dx, dz })
     })
+  }
+
+  /** Where across the road a car would be with nobody near: its grid place at first, then the racing line. */
+  private alone(car: number, progress: number): number {
+    this.sides ??= this.gridSides()
+    this.from ??= this.replay.cars.map((_, c) => this.progress(c, 0))
+    const side = this.sides[car]
+    const driven = (progress - this.from[car]) * this.length
+    if (!side || driven > 250) return this.line(progress)
+    const { left, right } = this.edges(progress)
+    const hold = Math.max(0, 1 - driven / 250) ** 2
+    return this.line(progress) * (1 - hold) + side * Math.min(left, right) * 0.45 * hold
   }
 
   /** In the pits a car leaves the centre line, so there GPS is the better guide. */
@@ -244,22 +303,31 @@ export class Course {
 /** The surveyed road: its real centre line, height and width. Point i is lap fraction i / n. */
 function surveyed({ track, z, left, right }: Circuit): number[][] {
   const smooth = (v: number[]) => v.map((_, i) => (v[(i + v.length - 1) % v.length] + 2 * v[i] + v[(i + 1) % v.length]) / 4)
-  const [height, l, r] = [smooth(smooth(z)), smooth(left), smooth(right)]
+  const often = (v: number[], times: number) => Array.from({ length: times }).reduce<number[]>(smooth, v)
+  const height = smooth(smooth(z))
+  const [l, r] = [smooth(left), smooth(right)]
+  // White lines run dead straight along a straight. The survey wavers by some decimetres, which a long lens
+  // shows as a zigzag, so there the lines themselves are drawn out over a long way. The centre stays put.
+  const n = track.length
+  const [xs, zs] = [track.map(([x]) => x / 10), track.map(([, y]) => -y / 10)]
+  const way = xs.map((_, i) => {
+    const [a, b] = [(i + n - 2) % n, (i + 2) % n]
+    const long = Math.hypot(xs[b] - xs[a], zs[b] - zs[a]) || 1
+    return [(xs[b] - xs[a]) / long, (zs[b] - zs[a]) / long]
+  })
+  const wide = [often(xs, 40), often(zs, 40)]
+  const bend = xs.map((_, i) => {
+    const [[ax, az], [bx, bz], [cx, cz]] = [i + n - 6, i, i + 6].map((k) => [wide[0][k % n], wide[1][k % n]])
+    const [p, q] = [Math.hypot(bx - ax, bz - az) || 1, Math.hypot(cx - bx, cz - bz) || 1]
+    return Math.abs((bx - ax) * (cz - bz) - (bz - az) * (cx - bx)) / (p * q * ((p + q) / 2))
+  })
+  const straight = often(bend.map((k) => Math.min(1, Math.max(0, (1 / 450 - k) / (1 / 450 - 1 / 1400)))), 6)
+  for (const [side, off] of [[-1, l], [1, r]] as const) {
+    const line = [xs.map((x, i) => x - way[i][1] * side * off[i]), zs.map((v, i) => v + way[i][0] * side * off[i])].map((v) => often(v, 60))
+    off.forEach((d, i) => {
+      const drawn = side * ((line[0][i] - xs[i]) * -way[i][1] + (line[1][i] - zs[i]) * way[i][0])
+      off[i] = d + (drawn - d) * straight[i]
+    })
+  }
   return track.map(([x, y], i) => [x / 10, height[i], -y / 10, l[i], r[i]])
-}
-
-/** Uniform cubic B-spline through evenly spaced samples. */
-function spline(v: Float32Array | Float64Array, at: number): number {
-  const last = v.length - 1
-  const f = Math.max(0, Math.min(at, last))
-  const i = Math.min(Math.floor(f), last)
-  const u = f - i
-  const get = (k: number) => v[Math.max(0, Math.min(k, last))]
-  const w = 1 - u
-  return (
-    (w * w * w * get(i - 1) +
-      (3 * u * u * u - 6 * u * u + 4) * get(i) +
-      (-3 * u * u * u + 3 * u * u + 3 * u + 1) * get(i + 1) +
-      u * u * u * get(i + 2)) / 6
-  )
 }

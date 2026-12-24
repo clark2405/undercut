@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { circuitSlug } from '../engine/circuit'
 import type { Driver } from '../engine/types'
 import { type Livery, liveryFor } from './liveries'
 import { Kit, type Vec3, worn } from './pit-kit'
@@ -41,6 +42,46 @@ export function teamLook(raceId: string, driver: Driver): TeamLook {
 }
 
 /** A frame at a spot in the pits: x along the lane, y up and z towards the garages. */
+/** How far to the side a post at `u` can stand without being on the race track. Tries what is asked for first. */
+export function postAt(layout: PitLayout, u: number, out: number): number {
+  const { course } = layout
+  const free = (o: number) => {
+    const p = layout.at(u, o)
+    const { away, progress } = course.survey(p.x, p.z)
+    const { left, right } = course.edges(progress)
+    return away > Math.max(left, right) + 1
+  }
+  for (const more of [0, 1.5, 3, 5, 8, 12]) {
+    for (const side of [1, -1]) {
+      const o = side * (out + Math.sign(out) * more)
+      if (free(o)) return o
+    }
+  }
+  return out
+}
+
+/** Where the post with the exit lights stands. */
+export const exitPost = (layout: PitLayout) => postAt(layout, layout.exit, layout.exit > layout.to + 9 ? 4.4 : layout.front - 0.4)
+
+/** The part between two lines across the lane that is not on the race track itself. */
+export function offRoad(layout: PitLayout, u: number, near: number, far: number): [number, number] {
+  const { course } = layout
+  const n = 24
+  const free = Array.from({ length: n + 1 }, (_, i) => {
+    const p = layout.at(u, near + ((far - near) * i) / n)
+    const s = course.survey(p.x, p.z)
+    const c = course.at(s.progress)
+    const { left, right } = course.edges(s.progress)
+    return s.away > ((p.x - c.x) * -c.dz + (p.z - c.z) * c.dx < 0 ? left : right)
+  })
+  let [from, to] = [0, -1]
+  for (let i = 0, start = 0; i <= n; i++) {
+    if (!free[i]) start = i + 1
+    else if (i - start > to - from) [from, to] = [start, i]
+  }
+  return to < from ? [near, near] : [near + ((far - near) * from) / n, near + ((far - near) * to) / n]
+}
+
 export function frameAt(layout: PitLayout, u: number, out: number, up = 0): THREE.Matrix4 {
   const p = layout.at(u, out)
   // Turned round when the garages are on the left, so that nothing comes out mirrored.
@@ -140,9 +181,9 @@ export class PitBuilding {
           const q = layout.at(u0 + (u1 - u0) * x, out)
           return [q.x, q.y - x * 0.02, q.z]
         }
-        const four: [Vec3, Vec3, Vec3, Vec3] = [
-          p(f, line(f, wall - 0.3, -3.6)), p(g, line(g, wall - 0.3, -3.6)), p(g, line(g, front, 3.6)), p(f, line(f, front, 3.6)),
-        ]
+        const [[f0, f1], [g0, g1]] = [f, g].map((x) => offRoad(layout, u0 + (u1 - u0) * x, line(x, wall - 0.3, -3.6), line(x, front, 3.6)))
+        if (f1 - f0 + g1 - g0 < 0.2) continue
+        const four: [Vec3, Vec3, Vec3, Vec3] = [p(f, f0), p(g, g0), p(g, g1), p(f, f1)]
         const up = (u1 > u0) === (layout.side < 0)
         kit.patch(up ? four : (four.reverse() as typeof four), TAR)
       }
@@ -157,7 +198,11 @@ export class PitBuilding {
     line(a, b, wall + 1.7, 0.12, LINE)
     line(a, b, front - 0.7, 0.1, LINE)
     // Where the speed limit starts and ends.
-    for (const u of [entry, exit]) {
+    for (const gate of [entry, exit]) {
+      // On this side of the road, where the lane still has its full width.
+      let u = gate
+      const clear = () => { const [n, f] = offRoad(layout, u, -3.2, 3.2); return f - n > 6.3 }
+      for (let k = 0; k < 40 && !(u > a && u < b) && !clear(); k++) u += u < a ? 2 : -2
       const inRow = u > a && u < b
       const [n, f] = inRow ? [wall + 1.7, front - 0.7] : [-3.2, 3.2]
       slab(paint, layout, u - 0.25, u + 0.25, n, f, up, LINE)
@@ -366,6 +411,7 @@ export class PitBuilding {
     const roof = top + 0.45
     const middle = (front + back) / 2
     const deep = back - front
+    if (circuitSlug(layout.replay.meta.circuit) === 'silverstone') return this.wing(shell, top)
     shell.in(new THREE.Matrix4())
     const sheets = ['#666b6d', '#5a5f61', '#626769', '#6c7173']
     for (let u = from, i = 0; u + 7.5 <= to; u += 7.5, i++) slab(shell, layout, u + 0.08, u + 7.42, front - 1.9, back - 0.4, roof + 0.03, sheets[(i * 7 + (i >> 2)) % 4], step)
@@ -388,6 +434,44 @@ export class PitBuilding {
       }
     }
     shell.in(new THREE.Matrix4())
+  }
+
+  /** The Silverstone Wing: a thin roof folded in shallow peaks, which reaches over the lane and ends in a point. */
+  private wing(shell: Kit, top: number) {
+    const { layout } = this
+    const { front, back, from, to } = layout
+    const [near, far] = [front - 6, back + 3]
+    const folds = Math.max(4, Math.round((to - from) / 34))
+    const p = (u: number, out: number, up: number): Vec3 => {
+      const q = layout.at(u, out)
+      return [q.x, q.y + top + up, q.z]
+    }
+    /** Both faces of a plate, and the light edge along its front. */
+    const thick = (v: Vec3): Vec3 => [v[0], v[1] - 0.5, v[2]]
+    const plate = (a: Vec3, b: Vec3, c: Vec3, d: Vec3, color: string) => {
+      shell.patch([a, b, c, d], color).patch([thick(d), thick(c), thick(b), thick(a)], '#7d8386')
+    }
+    shell.in(new THREE.Matrix4())
+    for (let i = 0; i < folds; i++) {
+      const [u0, u1] = [i, i + 1].map((k) => from - 4 + ((to - from + 8) * k) / folds)
+      const mid = (u0 + u1) / 2
+      // Each fold climbs towards the track to a peak, and drops into a valley before the next one.
+      const [low, high] = [0.9, 5.2]
+      const [a, peak, b] = [p(u0, near, low), p(mid, near - 1.5, high), p(u1, near, low)]
+      const [c, crest, d] = [p(u0, far, low), p(mid, far, 2.2), p(u1, far, low)]
+      plate(a, peak, crest, c, '#5b6165')
+      plate(peak, b, d, crest, '#6b7175')
+      plate(a, thick(a), thick(peak), peak, '#d5d8d8')
+      plate(peak, thick(peak), thick(b), b, '#d5d8d8')
+      // Glass and wall fill the gap under it.
+      plate(p(u0, front + 1.9, 0), p(mid, front + 1.9, 0), p(mid, front + 1.9, 4), p(u0, front + 1.9, 0.6), '#2b363f')
+      plate(p(mid, front + 1.9, 0), p(u1, front + 1.9, 0), p(u1, front + 1.9, 0.6), p(mid, front + 1.9, 4), '#2b363f')
+    }
+    // The prow at the Club end.
+    const tip = p(from - 34, near + 4, 7)
+    const [root, rear] = [p(from - 4, near, 0.9), p(from - 4, far, 0.9)]
+    plate(tip, root, rear, tip, '#5b6165')
+    plate(tip, thick(tip), thick(root), root, '#d5d8d8')
   }
 
   /** The wall between the pits and the track, with each team's stand on it. */
@@ -460,11 +544,11 @@ export class PitBuilding {
     const { layout } = this
     const { exit, entry, limit } = layout
     shell.in(frameAt(layout, exit, 0))
-    const z = layout.exit > layout.to + 9 ? 4.4 : layout.front - 0.4
+    const z = exitPost(layout)
     shell.box([0, 1.5, z], [0.12, 3, 0.12], FRAME).box([0, 2.75, z], [0.22, 0.95, 0.5], '#0d0e10')
     if (limit) {
       for (const side of [-1, 1]) {
-        const at = frameAt(layout, entry, side * 4.4)
+        const at = frameAt(layout, entry, postAt(layout, entry, side * 4.4))
         small.in(at).box([0, 1, 0], [0.07, 2, 0.07], '#7b8084')
       }
     }
@@ -492,7 +576,7 @@ export class PitBuilding {
       for (const side of [-1, 1]) {
         // Boards face the cars coming in.
         const face = new THREE.Matrix4().makeRotationY((-Math.PI / 2) * layout.side).setPosition(-0.06 * layout.side, 2.05, 0)
-        signs.push({ text: String(layout.limit), frame: frameAt(layout, layout.entry, side * 4.4).multiply(face), wide: 0.95, tall: 0.95, round: true, ink: '#111' })
+        signs.push({ text: String(layout.limit), frame: frameAt(layout, layout.entry, postAt(layout, layout.entry, side * 4.4)).multiply(face), wide: 0.95, tall: 0.95, round: true, ink: '#111' })
       }
     }
     const [across, cell] = [8, 128]

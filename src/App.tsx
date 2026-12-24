@@ -1,18 +1,22 @@
-import { type CSSProperties, lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Clock, useTime } from './clock'
 import { About } from './components/About'
 import { PlayButton, RaceTime, Speed } from './components/Controls'
 import { DriverPanel } from './components/DriverPanel'
 import { LapComparison } from './components/LapComparison'
 import { Leaderboard } from './components/Leaderboard'
+import { Paddock } from './components/Paddock'
 import { RaceHud } from './components/RaceHud'
 import { RacePicker } from './components/RacePicker'
+import { Sound, soundForStart } from './components/Sound'
+import { StartLights } from './components/StartLights'
 import { Timeline } from './components/Timeline'
 import { TrackMap } from './components/TrackMap'
 import { ViewBar, VIEWS } from './components/ViewBar'
 import type { Replay } from './engine/replay'
 import type { RaceEvent, RaceSummary } from './engine/types'
 import { eventText, NEUTRAL_NAME, surname } from './format'
+import { Countdown, filmOf, type Phase, Rerun, startKind } from './start'
 import type { View } from './three/cameras'
 import { useRace, useRaceIndex } from './useRace'
 
@@ -29,10 +33,23 @@ function Failed({ what, message }: { what: string; message: string }) {
   return <p className="message">The {what} could not be loaded: {message}. Reload to try again.</p>
 }
 
-/** The race lives in the URL hash, so any race can be linked to. */
+const VIEW_KEY = 'undercut-view'
+/** The view someone chose last time, if any. */
+function savedView(): View | null {
+  try {
+    return VIEWS.find((v) => v.id === localStorage.getItem(VIEW_KEY))?.id ?? null
+  } catch {
+    return null
+  }
+}
+
+/** The race lives in the URL hash, so any race can be linked to. Each one opens in its paddock. */
 function Races({ races }: { races: RaceSummary[] }) {
   const [hash, setHash] = useState(location.hash.slice(1))
-  const [view, setView] = useState<View>('map')
+  const [chosen, setChosen] = useState(savedView)
+  /** True when this browser turned out not to draw in 3D. */
+  const [flat, setFlat] = useState(false)
+  const [now, setNow] = useState<{ id: string; phase: Phase; ready: boolean }>({ id: '', phase: 'paddock', ready: false })
   useEffect(() => {
     const onHash = () => setHash(location.hash.slice(1))
     addEventListener('hashchange', onHash)
@@ -45,19 +62,59 @@ function Races({ races }: { races: RaceSummary[] }) {
     document.title = `${current.race} ${current.season} replay | Undercut`
   }, [current])
 
+  const { id } = current
+  const { phase, ready } = now.id === id ? now : { phase: 'paddock' as const, ready: false }
+  const setPhase = useCallback((phase: Phase) => {
+    setNow((n) => ({ id, phase, ready: n.id === id && n.ready }))
+    if (phase !== 'race') scrollTo(0, 0)
+  }, [id])
+  const onReady = useCallback((drawn: boolean) => {
+    setNow((n) => ({ id, phase: n.id === id ? n.phase : 'paddock', ready: true }))
+    if (!drawn) setFlat(true)
+  }, [id])
+  const view = chosen ?? (flat ? 'map' : 'tv')
+  const setView = (view: View) => {
+    setChosen(view)
+    try {
+      localStorage.setItem(VIEW_KEY, view)
+    } catch { /* Private windows may refuse. The choice then lasts until the page is closed. */ }
+  }
+  const pick = (id: string) => (location.hash = id)
+
+  const opening = phase === 'paddock'
+  const in3D = opening ? !flat : view !== 'map'
+  const views = <ViewBar view={view} onView={setView} />
   return (
-    <div className={view === 'map' ? 'shell' : 'shell in3d'}>
+    <div className={['shell', in3D && 'in3d', opening && 'opening'].filter(Boolean).join(' ')}>
       <header className="top">
         <div className="brand">
-          <b>Undercut</b>
-          <RacePicker races={races} current={current} onPick={(id) => (location.hash = id)} />
+          {opening ? <b>Undercut</b> : (
+            <>
+              <button id="to-paddock" className="home" aria-label="Undercut, back to the paddock" title="Back to the paddock" onClick={() => setPhase('paddock')}>
+                <svg viewBox="0 0 24 24" width="20" height="20" className="line-icon" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5" /></svg>
+                <b>Undercut</b>
+              </button>
+              <RacePicker races={races} current={current} onPick={pick} />
+            </>
+          )}
         </div>
-        <ViewBar view={view} onView={setView} />
+        {!opening && views}
         <About race={current} />
       </header>
-      {race.status === 'loading' && <p className="message">Loading the {current.race}…</p>}
       {race.status === 'error' && <Failed what="race" message={race.message} />}
-      {race.status === 'ready' && <Viewer key={current.id} replay={race.value} view={view} onView={setView} />}
+      {race.status !== 'error' && opening && (
+        <Paddock
+          race={current} replay={race.status === 'ready' ? race.value : null} ready={race.status === 'ready' && (ready || flat)}
+          picker={<RacePicker races={races} current={current} label="Choose another race" onPick={pick} />} views={views}
+          onStart={() => {
+            soundForStart()
+            setPhase('lights')
+          }}
+        />
+      )}
+      {race.status === 'ready' && (
+        <Viewer key={id} replay={race.value} view={view} onView={setView} phase={phase} onPhase={setPhase} flat={flat} onReady={onReady} />
+      )}
     </div>
   )
 }
@@ -81,7 +138,7 @@ function Headline({ replay, clock }: { replay: Replay; clock: Clock }) {
   )
 }
 
-function Moments({ replay, clock }: { replay: Replay; clock: Clock }) {
+function Moments({ replay, clock, onStart }: { replay: Replay; clock: Clock; onStart: () => void }) {
   const { meta } = replay
   const jump = (t: number) => {
     clock.seek(t)
@@ -91,7 +148,7 @@ function Moments({ replay, clock }: { replay: Replay; clock: Clock }) {
   const color = (e: RaceEvent) => meta.drivers.find((d) => d.code === e.code)?.color
   return (
     <nav className="moments" aria-label="Key moments">
-      <button id="m-start" onClick={() => jump(0)}><small>L1</small>Start</button>
+      <button id="m-start" onClick={onStart}><small>L1</small>Start</button>
       {meta.events.map((e, i) => (
         <button key={i} id={`m-${i}`} onClick={() => jump(e.t - (e.kind === 'lead' ? 15 : 5))}>
           <i className={e.kind} style={{ '--team': color(e) } as CSSProperties} /><small>L{e.lap}</small>{eventText(e, meta)}
@@ -117,11 +174,24 @@ function unhurried(clock: Clock): Clock {
   })
 }
 
-function Viewer({ replay, view, onView }: { replay: Replay; view: View; onView: (view: View) => void }) {
+interface ViewerProps {
+  replay: Replay
+  view: View
+  onView: (view: View) => void
+  phase: Phase
+  onPhase: (phase: Phase) => void
+  flat: boolean
+  onReady: (drawn: boolean) => void
+}
+
+function Viewer({ replay, view, onView, phase, onPhase, flat, onReady }: ViewerProps) {
   const clock = useMemo(() => new Clock(replay.duration), [replay])
   const slowClock = useMemo(() => unhurried(clock), [clock])
   const [selected, setSelected] = useState<number | null>(null)
-  const in3D = view !== 'map'
+  const opening = phase === 'paddock'
+  const in3D = opening ? !flat : view !== 'map'
+  const [countdown, setCountdown] = useState<Countdown | null>(null)
+  const [rerun, setRerun] = useState<Rerun | null>(null)
   const followed = selected ?? replay.standings(clock.time)[0].car
   const [rival, setRival] = useState<number | null>(null)
   const comparing = selected !== null && rival !== null
@@ -144,16 +214,43 @@ function Viewer({ replay, view, onView }: { replay: Replay; view: View; onView: 
   }, [in3D, clock])
 
   useEffect(() => {
-    if (in3D) setSelected((car) => car ?? replay.standings(clock.time)[0].car)
-  }, [in3D, replay, clock])
+    if (in3D && !opening) setSelected((car) => car ?? replay.standings(clock.time)[0].car)
+  }, [in3D, opening, replay, clock])
 
+  useEffect(() => clock.pause, [clock])
+
+  // The clock stands still at 0 until the lights go out.
   useEffect(() => {
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) clock.play()
-    return clock.pause
-  }, [clock])
+    if (phase === 'race') return
+    clock.pause()
+    clock.seek(0)
+    setRerun(null)
+    if (opening) {
+      setSelected(null)
+      setRival(null)
+      return setCountdown(null)
+    }
+    const lights = new Countdown(startKind(replay.meta))
+    setCountdown(lights)
+    // Someone who presses play or picks another moment does not want to wait for them.
+    return clock.subscribe(() => {
+      if (!clock.playing && clock.time === 0) return
+      lights.skip()
+      onPhase('race')
+    })
+  }, [phase, opening, clock, replay, onPhase])
+
+  const go = () => {
+    onPhase('race')
+    clock.setSpeed(1)
+    clock.play()
+    const film = filmOf(replay)
+    setRerun(film && new Rerun(film))
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (opening) return
       const key = e.key.toLowerCase()
       const typing = e.target instanceof HTMLElement && e.target.closest('select, dialog')
       if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -179,30 +276,42 @@ function Viewer({ replay, view, onView }: { replay: Replay; view: View; onView: 
   }
 
   return (
-    <div className={['app', comparing && 'comparing', selected !== null && 'following'].filter(Boolean).join(' ')}>
+    <div className={['app', opening && 'waiting', comparing && 'comparing', selected !== null && 'following'].filter(Boolean).join(' ')}>
       <main className="stage">
         {in3D ? (
           <>
             <Suspense fallback={<p className="race3d">Loading the 3D view…</p>}>
-              <Race3D replay={replay} clock={clock} view={view} car={followed} onSelect={select} onMap={() => onView('map')} />
+              <Race3D
+                replay={replay} clock={clock} view={view === 'map' ? 'tv' : view} car={followed} onSelect={select} onMap={() => onView('map')}
+                waiting={phase === 'race' ? null : opening ? 'paddock' : startKind(replay.meta) === 'pit-lane' ? null : 'grid'} rerun={rerun} countdown={countdown} onReady={onReady}
+              />
             </Suspense>
-            <div className="minimap">
-              <TrackMap mini replay={replay} clock={slowClock} selected={followed} onSelect={(car) => car !== null && select(car)} />
-            </div>
-            <RaceHud replay={replay} clock={clock} car={followed} onStep={step} />
+            {!opening && (
+              <>
+                <div className="minimap">
+                  <TrackMap mini replay={replay} clock={slowClock} selected={followed} onSelect={(car) => car !== null && select(car)} />
+                </div>
+                <RaceHud replay={replay} clock={clock} car={followed} onStep={step} />
+              </>
+            )}
           </>
         ) : (
           <TrackMap replay={replay} clock={clock} selected={selected} onSelect={select} tight={comparing} />
         )}
-        <Headline replay={replay} clock={clock} />
+        {countdown && <StartLights countdown={countdown} onGo={go} />}
+        {phase === 'race' && <Headline replay={replay} clock={clock} />}
       </main>
       <div className="deck">
         <PlayButton clock={clock} />
         <RaceTime clock={clock} />
         <Timeline replay={replay} clock={clock} />
+        <Sound replay={replay} clock={clock} view={view} car={in3D ? followed : selected} countdown={countdown} />
         <Speed clock={clock} />
       </div>
-      <Moments replay={replay} clock={clock} />
+      <Moments replay={replay} clock={clock} onStart={() => {
+        soundForStart()
+        onPhase('lights')
+      }} />
       {comparing && (
         <LapComparison key={`${selected}-${rival}`} replay={replay} car={selected} rival={rival} onClose={() => setRival(null)} />
       )}

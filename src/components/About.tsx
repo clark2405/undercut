@@ -19,7 +19,8 @@ export function About({ race }: { race: RaceSummary }) {
           © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, through Overture Maps.
         </p>
         <p>An unofficial fan project, not connected with Formula 1 or any team. The sponsors on the cars are made up.</p>
-        <p>Keys: space to play, arrows to skip 10 seconds, V for the next view, W and S for the car ahead or behind.</p>
+        <p>Keys: space to play, arrows to skip 10 seconds, V for the next view, W and S for the car ahead or behind, M for sound.</p>
+        <p>The sounds are made by the page from each car's speed, gear and throttle. None of them is a recording.</p>
       </div>
     </div>
   )

@@ -1,6 +1,9 @@
 import type { Replay } from './replay'
 import type { Lap, Tyre } from './types'
 
+/** Metres from one position to the next that no car can cover. */
+const JUMP = 60
+
 /** Slowest speed that still counts as moving, in km/h. The feed steps by 2 and creeps near zero. */
 const STILL = 4
 /** Metres between the points that make up the lane. */
@@ -139,6 +142,21 @@ export class LanePath {
  * Rounds off corners tighter than a car can take. Cars are up to 30 m apart in the samples, so
  * the way in and out of the pits comes out as a few straight lines with corners between them.
  */
+/** Without a first or last few metres that point back the way the lane came. */
+function unhooked(line: [number, number][]): [number, number][] {
+  const back = (pts: [number, number][]) => {
+    const [a, b, c, d] = [0, 1, 5, 15].map((i) => pts[Math.min(i, pts.length - 1)])
+    return (b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1]) < 0
+  }
+  const cut = (pts: [number, number][]) => {
+    let n = 0
+    while (n < 10 && back(pts.slice(n))) n++
+    // Many bad points in a row are a real hairpin.
+    return n < 10 ? pts.slice(n) : pts
+  }
+  return cut(cut(line).reverse()).reverse()
+}
+
 function eased(line: [number, number][]): [number, number][] {
   let now = line
   const sharp = (i: number) => {
@@ -193,7 +211,8 @@ export class PitStops {
 
   /** Races without car data have speeds worked out from lap times, which know nothing of the pits. */
   private hasSpeed(): boolean {
-    const { drivers, dt } = this.replay.meta
+    const { drivers, dt, borrowed } = this.replay.meta
+    if (borrowed) return false
     let slow = 0
     let all = 0
     drivers.forEach((d, car) => {
@@ -272,7 +291,7 @@ export class PitStops {
   /** The middle of every car's GPS trace through the pits, from a little before to a little after. */
   private trace(): LanePath | null {
     const { dt, samples } = this.replay.meta
-    const traces = this.ordinary().map(({ car, enter, exit }) => {
+    const trace = (trim: boolean) => this.ordinary().map(({ car, enter, exit }) => {
       const { x, y } = this.replay.cars[car]
       const [first, last] = [Math.ceil(enter / dt), Math.floor(exit! / dt)]
       const pts: [number, number][] = []
@@ -280,14 +299,23 @@ export class PitStops {
         const p: [number, number] = [x[i] / 10, -y[i] / 10]
         const q = pts[pts.length - 1]
         // Standing cars jitter on the spot, which is not a path.
-        if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 3) pts.push(p)
+        const step = q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : Infinity
+        if (trim && q && step > JUMP) {
+          // Where the timing jumps on the road outside, only the piece through the lane counts.
+          if (i > (first + last) / 2) break
+          pts.length = 0
+        }
+        if (step > 3) pts.push(p)
       }
       return pts
     })
     // Without car positions the points sit on the track line and jump, or never move at all.
     const long = (t: [number, number][]) => t.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - t[i][0], p[1] - t[i][1]), 0)
-    const good = traces.filter((t) => t.length > 12 && t.slice(1).every((p, i) => Math.hypot(p[0] - t[i][0], p[1] - t[i][1]) < 60))
-    if (good.length < 4 || this.replay.meta.estimated > 0.5) return KNOWN(this.replay.meta.circuit)
+    const whole = (t: [number, number][]) => t.length > 12 && t.slice(1).every((p, i) => Math.hypot(p[0] - t[i][0], p[1] - t[i][1]) < JUMP)
+    let good = trace(false).filter(whole)
+    const known = KNOWN(this.replay.meta.circuit)
+    if (good.length < 4 && !known) good = trace(true).filter(whole)
+    if (good.length < 4 || this.replay.meta.estimated > 0.5) return known
     const middle = median(good.map(long))
     let line = even([...good].sort((a, b) => Math.abs(long(a) - middle) - Math.abs(long(b) - middle))[0])
     for (let pass = 0; pass < 3; pass++) {
@@ -308,7 +336,7 @@ export class PitStops {
         return [p.x, p.z]
       }), 2))
     }
-    return new LanePath(even(eased(line)))
+    return new LanePath(unhooked(even(eased(line))))
   }
 
   /** Where along the lane a car stood. */
@@ -523,6 +551,17 @@ const SURVEYED: Record<string, { line: number[]; boxes: [number, number] }> = {
       -550.3, -313.3, -565.8, -326, -580.5, -339.5, -591.4, -351.2,
     ],
     boxes: [345, 565],
+  },
+  Spielberg: {
+    line: [
+      414.8, -52, 418.7, -32.5, 419.1, -12.5, 415.9, 7.1, 404.3, 23.3, 388.3, 35.1, 370.8, 31.1, 359.6, 17.7,
+      341.6, 26.2, 324.4, 36.2, 306.9, 46, 289, 54.9, 270.3, 62, 251.1, 67.5, 231.8, 72.7, 212.5, 77.8,
+      193.1, 82.7, 173.7, 87.5, 154.3, 92.5, 134.9, 97.5, 115.6, 102.6, 96.3, 107.8, 76.9, 113, 57.6, 118.1,
+      38.3, 123.3, 19, 128.5, -0.3, 133.7, -19.6, 138.9, -38.9, 144.1, -58.3, 149.2, -77.6, 154.4, -96.9, 159.6,
+      -116, 165.4, -135.2, 171.1, -154.4, 176.6, -173.6, 182.2, -192.9, 187.6, -212.2, 192.9, -231.4, 198.3, -250.7, 203.6,
+      -270, 208.8, -289.8, 211.6, -307.7, 203.7,
+    ],
+    boxes: [438, 627],
   },
 }
 

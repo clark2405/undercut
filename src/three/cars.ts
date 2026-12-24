@@ -63,8 +63,8 @@ export function carDimensions(season: number) {
 // ---------------------------------------------------------------- paint
 
 const SINGLE = [
-  'carbon', 'inlet', 'foam', 'suit', 'glove', 'metal', 'mirror', 'light', 'visor', 'helmet', 'helmetTrim', 'camera', 'screen', 'rim',
-  'noseTip', 'nose', 'noseStripe', 'frontWing', 'frontWingEnds', 'halo', 'airbox', 'rearWing', 'rearWingEnds', 'floorEdge',
+  'carbon', 'inlet', 'foam', 'suit', 'glove', 'metal', 'mirror', 'light', 'visor', 'helmet', 'helmetTrim', 'camera', 'screen', 'rim', 'hook', 'lip',
+  'seam', 'noseTip', 'nose', 'noseStripe', 'frontWing', 'frontWingEnds', 'halo', 'airbox', 'rearWing', 'rearWingEnds', 'floorEdge',
 ] as const
 /** Areas that can differ between the left and right of the car. Each takes two places in the palette. */
 const SIDED = ['chassis', 'cover', 'coverLow', 'fin', 'sidepod', 'sidepodRear'] as const
@@ -76,7 +76,7 @@ const zoneId = (zone: Zone) => {
 }
 
 /** How each surface takes the light. The order matches SURFACES in the shader. */
-const SURFACE = { matt: 0, gloss: 1, metallic: 2, chrome: 3, pearl: 4, carbon: 5, cloth: 6, metal: 7, glass: 8, light: 9 }
+const SURFACE = { matt: 0, gloss: 1, metallic: 2, chrome: 3, pearl: 4, carbon: 5, cloth: 6, metal: 7, glass: 8, light: 9, glazed: 10 }
 const PATTERNS = { plain: 0, fade: 1, speckle: 2, check: 3, lines: 4 }
 const BARE = '#17181b'
 
@@ -93,11 +93,16 @@ function coatsFor(livery: Livery, second = false): Coat[] {
   const single: Record<(typeof SINGLE)[number], Coat> = {
     carbon: { paint: BARE }, inlet: { paint: '#050506', surface: 'cloth' }, foam: { paint: '#141518', surface: 'cloth' },
     suit: { paint: main, surface: 'cloth' }, glove: { paint: trim, surface: 'cloth' }, metal: { paint: '#8a8d90', surface: 'metal' },
-    mirror: { paint: '#cfd8e0', surface: 'chrome' }, light: { paint: '#5a0508', surface: 'light' }, visor: { paint: '#0b0d12', surface: 'glass' },
+    mirror: { paint: { a: '#9fb4c6', b: '#2b3138', pattern: 'plain' }, surface: 'glazed' }, light: { paint: '#5a0508', surface: 'light' }, visor: { paint: '#0b0d12', surface: 'glass' },
     helmet: { paint: second ? '#f3f3f0' : main, surface: 'gloss' }, helmetTrim: { paint: second ? main : trim === main ? BARE : trim, surface: 'gloss' },
     // The two cars of a team carry different coloured camera pods.
     camera: { paint: second ? '#e6e800' : '#0c0c0e', surface: 'matt' }, screen: { paint: '#0f3040', surface: 'light' },
+    // Worn or bare trailing edges, which draw the outline of dark parts against each other.
+    lip: { paint: '#a3a9af', surface: 'matt' },
+    hook: { paint: '#e8372a', surface: 'matt' },
     rim: { paint: livery.rim ?? (livery.wheel === 'spokes' ? SPOKES : DISC), surface: 'matt' },
+    // The bare trailing edge of a wing flap. It shows where one flap ends and the next begins.
+    seam: { paint: plain(livery.frontWing ?? base) === BARE ? '#565b61' : BARE, surface: 'matt' },
     noseTip: { paint: livery.noseTip ?? livery.nose ?? base }, nose: { paint: livery.nose ?? base }, noseStripe: { paint: livery.noseStripe ?? livery.nose ?? base },
     frontWing: { paint: livery.frontWing ?? base }, frontWingEnds: { paint: livery.frontWingEnds ?? base }, halo: { paint: livery.halo ?? base },
     airbox: { paint: livery.airbox ?? base }, rearWing: { paint: livery.rearWing ?? base }, rearWingEnds: { paint: livery.rearWingEnds ?? base },
@@ -496,6 +501,21 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
     parts.skin([rimAt(0.024, lip - 0.01), rimAt(0.03, lip - 0.16), rimAt(0.08, lip - 0.34)], { zones: ['foam'] }, { inside: true })
   }
 
+  if (!far) {
+    // Camera pods on short stalks beside the nose.
+    parts.pair(() => {
+      const [y, z] = [0.468, front + 0.17]
+      parts.arm([0.12, y - 0.02, z - 0.02], [0.186, y, z], 0.045, 0.012, carbon, thin)
+      parts.egg([0.192, y, z], [0.021, 0.019, 0.05], pick(10, 6, 5), { zones: ['camera'] })
+    })
+  }
+  if (near) {
+    // The tube that measures air speed, with an aerial on each side behind it.
+    parts.arm([0, 0.625, front - 0.52], [0, 0.72, front - 0.5], 0.018, 0.006, carbon, 6)
+    parts.tube([[0, 0.72, front - 0.515], [0, 0.721, front - 0.43]], () => [0.0045, 0.0045], 6, { zones: ['metal'] })
+    parts.pair(() => parts.arm([0.085, 0.63, front - 0.74], [0.085, 0.672, front - 0.755], 0.016, 0.004, carbon, 6))
+  }
+
   // The driver.
   const head: V3 = [0, 0.755, front - 1.83]
   parts.egg(head, [0.122, 0.138, 0.15], pick(22, 12, 8), { zones: ['helmet', 'helmetTrim', 'visor'], mark: 'helmet' }, ([x, y, z]) => {
@@ -510,7 +530,10 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
       parts.tube(curve([[0.18, 0.56, head[2] + 0.02], [0.2, 0.5, head[2] + 0.2], hands], pick(5, 3, 2)), (t) => [lerp(0.058, 0.036, t), lerp(0.058, 0.036, t)], pick(8, 5, 4), { zones: ['suit'] })
       parts.egg(hands, [0.036, 0.046, 0.05], pick(8, 6, 6), { zones: ['glove'] })
     })
-    parts.sheet(pick(6, 2, 1), 2, 0.024, (u, v) => [lerp(-0.13, 0.13, u), 0.55 + v * 0.13 - Math.abs(u - 0.5) * 0.03, hands[2] + 0.035 - v * 0.03], carbon)
+    parts.sheet(pick(6, 2, 1), 2, 0.024, (u, v) => [lerp(-0.13, 0.13, u), 0.55 + v * 0.13 - Math.abs(u - 0.5) * 0.03, hands[2] + 0.035 - v * 0.03], { zones: ['carbon'], mark: small('dash') })
+    // A padded collar round the back of the helmet, and the shoulder belts.
+    parts.tube(curve([[0.178, 0.69, head[2] + 0.13], [0.176, 0.715, head[2] - 0.04], [0.11, 0.735, head[2] - 0.17], [0, 0.74, head[2] - 0.195], [-0.11, 0.735, head[2] - 0.17], [-0.176, 0.715, head[2] - 0.04], [-0.178, 0.69, head[2] + 0.13]], pick(16, 8, 4)), () => [0.036, 0.045], pick(10, 6, 4), { zones: ['foam'] })
+    if (near) parts.pair(() => parts.sheet(5, 1, 0.006, (u, v) => [0.055 + 0.055 * v + 0.012 * u, 0.655 - 0.055 * u * u + 0.006 * Math.sin(u * 3), head[2] + 0.02 + u * 0.11], { zones: ['helmetTrim'] }))
     parts.sheet(1, 1, 0.004, (u, v) => [lerp(0.045, -0.045, u), 0.605 + v * 0.05, hands[2] + 0.01 - v * 0.012], { zones: ['screen'] })
   }
 
@@ -532,6 +555,12 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
   const hoop: V3[] = [[0.17, 0.72, front - 2.26], [0.262, 0.8, front - 2.13], [0.318, 0.868, front - 1.92], [0.312, 0.893, front - 1.68], [0.235, 0.893, front - 1.46], [0.12, 0.886, front - 1.35], [0, 0.882, front - 1.32]]
   parts.tube(curve([...hoop, ...hoop.slice(0, -1).reverse().map(([x, y, z]): V3 => [-x, y, z])], pick(28, 20, 12)), () => [0.028, 0.021], bar, { zones: ['halo'], mark: small('halo') })
   parts.tube(curve([[0, 0.885, front - 1.335], [0, 0.8, front - 1.25], [0, 0.71, front - 1.13], [0, 0.63, front - 1.0]], pick(8, 4, 2)), (t) => [0.013, lerp(0.024, 0.044, t)], bar, { zones: ['halo'] }, [0, 0, 1])
+
+  if (near) parts.pair(() => parts.sheet(6, 1, 0.005, (u, v) => {
+    // Small vanes that lift the air off the top of the halo.
+    const a = lerp(0.35, 1.15, u)
+    return [0.318 * Math.sin(a) * (1 + 0.02 * v), 0.908 + 0.02 * v - 0.004 * u, front - 1.66 + 0.33 * Math.cos(a) - v * 0.035]
+  }, { zones: ['halo'] }))
 
   // Airbox and engine cover. The first sections go back inside, which makes the intake hollow.
   const taper = (t: number) => lerp(intake - 0.3, rear + 0.28, t)
@@ -560,7 +589,7 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
     const z = lerp(intake - 0.42, rear - 0.1, u)
     const top = old ? lerp(0.955, 0.87, u ** 1.6) - 0.14 * smooth((u - 0.86) / 0.14) : lerp(0.95, 0.8, u ** 1.5) - 0.12 * smooth((u - 0.8) / 0.2)
     return [0, lerp(lerp(0.9, 0.5, u), Math.max(top, lerp(0.9, 0.5, u) + 0.01), v), z - v * u * 0.06]
-  }, { zones: ['fin'] })
+  }, { zones: ['fin'], mark: small('fin') })
   // Camera pod on top of the airbox.
   if (!far) {
     parts.tube(curve([[-0.105, 0.996, intake - 0.16], [0, 0.99, intake - 0.15], [0.105, 0.996, intake - 0.16]], 6), (t) => {
@@ -568,6 +597,12 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
       return [0.046 * s, 0.018 * s]
     }, pick(12, 8, 4), { zones: ['camera'] })
     parts.arm([0, 0.94, intake - 0.16], [0, 0.99, intake - 0.16], 0.075, 0.034, { zones: ['camera'] }, 6)
+    if (near) {
+      parts.pair(() => parts.egg([0.062, 0.994, intake - 0.112], [0.012, 0.01, 0.008], 8, { zones: ['visor'] }))
+      parts.arm([0, 0.955, intake - 0.36], [0, 1.012, intake - 0.385], 0.034, 0.005, carbon, 6)
+      // A divider inside the intake.
+      parts.sheet(1, 1, 0.007, (u, v) => [0, lerp(0.79, 0.94, v), intake - 0.01 - u * 0.12], carbon)
+    }
   }
 
   // Sidepods. The 2022 cars slope down to the floor. The 2026 ones are slimmer with a deep undercut.
@@ -617,6 +652,11 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
       parts.arm([0.31, 0.63, glass + 0.09], [0.56, 0.72, glass + 0.04], 0.035, 0.009, carbon, thin)
       parts.arm([0.56, 0.6, glass - 0.06], [0.6, 0.71, glass + 0.03], 0.035, 0.009, carbon, thin)
     }
+    if (near) {
+      // A vane that splits the air going into the sidepod.
+      const [low, side] = old ? [0.522, 0.505] : [0.536, 0.475]
+      parts.sheet(4, 1, 0.006, (u, v) => [side + (u - 0.5) * (old ? 0.38 : 0.33), low + 0.012 * Math.sin(u * 3), mouth - (old ? 0.03 : 0.09) - v * 0.12], carbon)
+    }
   })
 
   // Floor: raised at the front corners, then flat, then narrowing between the rear wheels.
@@ -642,6 +682,14 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
         const z = lerp(lead - 0.62, rear + 0.92, v)
         return [width(z) - 0.1 + u * 0.1, 0.085 + 0.045 * u * u + 0.03 * smooth(v * 5 - 4), z]
       }, carbon)
+      if (near) {
+        // Small fins that turn the air outwards along the edge, and the wires that hold the floor up.
+        for (const k of old ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]) {
+          const z = lerp(lead - 0.8, rear + 1.05, k / (old ? 4 : 3))
+          parts.sheet(3, 1, 0.005, (u, v) => [width(z) - 0.075 + 0.06 * u, lerp(0.055, 0.1 + 0.035 * u, v), z - u * 0.13], carbon)
+        }
+        for (const z of [mouth - 0.62, rear + 0.72]) parts.tube([[width(z) - 0.05, 0.06, z], [old ? 0.6 : 0.52, 0.31, z + 0.03]], () => [0.0032, 0.0032], 5, carbon)
+      }
       if (old) {
         // Fences that split the air going under the floor.
         for (const [x, turn] of [[0.27, 0.05], [0.4, 0.09], [0.52, 0.13]]) {
@@ -658,17 +706,24 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
   }
 
   // Diffuser and its fences.
-  const kick = old ? 0.29 : 0.24
-  const ramp = (v: number) => 0.05 + kick * v ** 1.5
+  const kick = old ? 0.31 : 0.26
+  const ramp = (v: number) => 0.05 + kick * v ** 1.8
   const exit = rear - (old ? 0.36 : 0.32)
   parts.sheet(pick(10, 6, 4), pick(8, 4, 2), 0.012, (u, v) => {
     const s = u * 2 - 1
     return [s * lerp(0.53, 0.51, v), ramp(v) - 0.05 * v * s ** 6, lerp(tail + 0.02, exit, v)]
     // A worn metal lip along the trailing edge.
-  }, { zones: ['carbon', 'metal'], edges: (_x, _y, z) => [exit + 0.014 - z] })
+  }, { zones: ['carbon', 'lip'], edges: (_x, _y, z) => [exit + 0.02 - z] })
   parts.pair(() => {
-    for (const x of far ? [0.51] : [0.515, 0.34, 0.17]) {
-      parts.sheet(pick(8, 4, 1), 1, 0.009, (u, v) => [x, lerp(Math.max(0.035, ramp(u) - (x > 0.5 ? 0.17 : 0.085)), ramp(u) - (x > 0.5 ? 0.045 * u : 0), v), lerp(tail, exit + (x > 0.5 ? 0 : 0.05), u)], carbon)
+    // The outer wall, then strakes that stick out behind the roof, with a worn edge that catches the light.
+    for (const x of far ? [0.51] : near ? [0.515, 0.41, 0.3, 0.19, 0.08] : [0.515, 0.3, 0.12]) {
+      const wall = x > 0.5
+      const end = exit - (wall ? 0.02 : 0.055)
+      parts.sheet(pick(8, 4, 1), 1, wall ? 0.012 : 0.009, (u, v) => [x * lerp(1, wall ? 1 : 1.04, u), lerp(Math.max(0.035, ramp(u) - (wall ? 0.21 : 0.15)), ramp(u) - (wall ? 0.045 * u : 0.004), v), lerp(tail, end, u) + 0.03 * (1 - v) * u], { zones: ['carbon', 'lip'], edges: (_x, _y, z) => [far ? -1 : end + 0.02 - z] })
+    }
+    if (near) {
+      // A lip across the top of the exit, held off the roof.
+      parts.sheet(8, 1, 0.007, (u, v) => [0.09 + 0.41 * u, ramp(1) + 0.03 + 0.022 * v - 0.045 * u ** 6, exit - 0.004 - 0.028 * v], { zones: ['carbon', 'lip'], edges: (_x, y) => [y - ramp(1) - 0.044] })
     }
   })
 
@@ -681,15 +736,23 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
     : [[0, 0, 0.255, 0.05], [0.198, 0.044, 0.185, 0.3], [0.334, 0.102, 0.165, 0.5]]
   elements.forEach(([back, lift, chord, pitch], e) => {
     if (far && e % 2) return
+    const sweepBack = (out: number) => (old ? 0.24 : 0.19) * out ** 1.9
+    const deep = (out: number) => chord * lerp(1.12, 0.84, out) * (far ? 1.6 : 1)
     parts.wing(across.map((u) => {
       const out = Math.abs(u)
       const middle = 1 - smooth((out - 0.1) / 0.3)
       return {
-        x: u * (span - 0.026 - (old ? 0.16 * lift : 0)), z: nose - back - (old ? 0.24 : 0.19) * out ** 1.9,
+        x: u * (span - 0.026 - (old ? 0.16 * lift : 0)), z: nose - back - sweepBack(out),
         y: 0.082 + lift * (1 - 0.18 * out) + middle * 0.05 + 0.012 * out + (old ? 0.022 * e * out ** 3 : 0),
-        chord: chord * lerp(1.12, 0.84, out) * (far ? 1.6 : 1), pitch: pitch * lerp(1, 0.82, out),
+        chord: deep(out), pitch: pitch * lerp(1, 0.82, out),
       }
-    }), pick(5, 3, 2), { zones: ['frontWing', 'frontWingEnds'], mark: e === 1 ? small('frontWing') : 'none', edges: (x, _, z) => [Math.abs(x) - span * 0.7 + (z - nose + 0.3) * 0.35] })
+    }), pick(5, 3, 2), {
+      zones: ['frontWing', 'frontWingEnds', 'seam'], mark: e === 1 ? small('frontWing') : 'none',
+      edges: (x, _, z) => {
+        const out = Math.min(1, Math.abs(x) / (span - 0.026))
+        return [Math.abs(x) - span * 0.7 + (z - nose + 0.3) * 0.35, far ? -1 : nose - back - sweepBack(out) - z - deep(out) * Math.cos(pitch * lerp(1, 0.82, out)) + 0.0055]
+      },
+    })
   })
   parts.pair(() => {
     const [a, b] = [nose - (old ? 0.2 : 0.17), nose - (old ? 0.66 : 0.63)]
@@ -699,7 +762,15 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
     if (!far) {
       // A foot along the bottom of the endplate, and a small vane on its side.
       parts.sheet(pick(8, 4, 1), 2, 0.008, (u, v) => [span - 0.012 - v * (old ? 0.05 : 0.12), 0.047 + 0.02 * Math.sin(v * Math.PI) * u, lerp(a - 0.02, b, u)], carbon)
-      if (near) for (const x of [0.2, 0.72]) parts.sheet(4, 1, 0.005, (u, v) => [span * (x + 0.02), 0.115 + u * 0.09 + v * 0.045, nose - 0.17 - u * 0.24], carbon)
+      // A small wing on the outside of the endplate.
+      parts.sheet(pick(6, 3, 1), 1, 0.007, (u, v) => [span - 0.012 - (old ? 0.02 : 0) + v * (old ? 0.012 : 0.004) - v * 0.07 * (old ? 0 : 1) * u, 0.078 + 0.028 * u * u, lerp(a - 0.06, b + 0.05, u) - v * 0.02], { zones: ['frontWingEnds'] })
+      if (near) {
+        for (const x of [0.2, 0.72]) parts.sheet(4, 1, 0.005, (u, v) => [span * (x + 0.02), 0.115 + u * 0.09 + v * 0.045, nose - 0.17 - u * 0.24], carbon)
+        // What moves the flaps: a rod in a slim housing on each side of the nose.
+        const lie = old ? 0.36 : 0.4
+        parts.tube(curve([[0.15, 0.2, nose - lie + 0.12], [0.152, 0.225, nose - lie], [0.15, 0.255, nose - lie - 0.1]], 5), (t) => [0.013 * Math.sin(0.4 + t * 2.3), 0.016 * Math.sin(0.4 + t * 2.3)], 8, carbon)
+        for (const x of [0.34, 0.5, 0.86]) parts.egg([span * x, (old ? 0.165 : 0.17) - 0.02 * x, nose - (old ? 0.24 : 0.19) * x ** 1.9 - (old ? 0.3 : 0.34)], [0.006, 0.013, 0.026], 6, { zones: ['metal'] })
+      }
     }
   })
 
@@ -708,7 +779,7 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
   const reach = 0.5
   if (old) {
     // The blades roll over into the sides, so there is no corner at the tip.
-    for (const [back, lift, chord, pitch, bend] of [[0, 0, 0.27, 0.16, 0.11], [0.225, 0.098, 0.175, 0.62, 0.07]]) {
+    for (const [back, lift, chord, pitch, bend] of [[0, 0, 0.27, 0.16, 0.11], [0.235, 0.104, 0.19, 0.84, 0.07]]) {
       const turn = spread(0, Math.PI / 2, pick(8, 4, 2)).slice(1)
       const flat = spread(bend - reach, reach - bend, pick(7, 5, 3))
       const y = 0.762 + lift
@@ -716,25 +787,26 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
         ...[...turn].reverse().map((a) => ({ x: -(reach - bend) - bend * Math.sin(a), y: y - bend * (1 - Math.cos(a)), z: post - back, chord, pitch: pitch * Math.cos(a), roll: a })),
         ...flat.map((x) => ({ x, y: y - 0.022 * (1 - (x / reach) ** 2), z: post - back, chord, pitch })),
         ...turn.map((a) => ({ x: reach - bend + bend * Math.sin(a), y: y - bend * (1 - Math.cos(a)), z: post - back, chord, pitch: pitch * Math.cos(a), roll: -a })),
-      ], pick(6, 4, 2), { zones: ['rearWing', 'rearWingEnds'], mark: lift ? 'rearWing' : 'none', edges: (x) => [Math.abs(x) - 0.445] }, 0.1, 0.08)
+      ], pick(6, 4, 2), { zones: ['rearWing', 'rearWingEnds', 'seam'], mark: lift ? 'rearWing' : 'none', edges: (x, _, z) => [Math.abs(x) - 0.445, lift || far ? -1 : post - 0.247 - z] }, 0.1, 0.08)
     }
     parts.pair(() => parts.sheet(pick(10, 4, 1), pick(8, 4, 1), 0.012, (u, v) => {
       const y = lerp(0.3, 0.8, v)
-      return [reach - 0.05 * (1 - v) ** 2, y - 0.03 * u * (1 - v), lerp(post + 0.03 - 0.1 * (1 - v), post - lerp(0.27, 0.37, smooth(v * 1.3)), u)]
+      return [reach - 0.05 * (1 - v) ** 2, y - 0.03 * u * (1 - v), lerp(post + 0.03 - 0.1 * (1 - v), post - lerp(0.2, 0.38, smooth(v * 3.2 - 1.1)), u)]
     }, { zones: ['rearWingEnds'], mark: small('rearEnd') }))
     // The beam wing, two small blades above the gearbox.
-    for (const [back, lift] of [[0, 0], [0.1, 0.06]]) {
-      parts.wing([-1, -0.5, 0, 0.5, 1].map((u) => ({ x: u * 0.465, y: 0.365 + lift - 0.02 * (1 - u * u), z: post - 0.05 - back, chord: 0.135, pitch: 0.38 })), pick(6, 3, 2), carbon)
+    for (const [back, lift, pitch] of [[0, 0, 0.35], [0.1, 0.075, 0.72]]) {
+      const end = post - 0.05 - back - 0.15 * Math.cos(pitch)
+      parts.wing([-1, -0.5, 0, 0.5, 1].map((u) => ({ x: u * 0.468, y: 0.375 + lift - 0.02 * (1 - u * u), z: post - 0.05 - back, chord: 0.15, pitch })), pick(6, 3, 2), { zones: ['carbon', 'lip'], edges: (_x, _y, z) => [far ? -1 : end + 0.009 - z] })
     }
   } else {
     // Three straight blades between square endplates.
-    for (const [back, lift, chord, pitch] of [[0, 0, 0.215, 0.1], [0.185, 0.042, 0.17, 0.4], [0.325, 0.115, 0.14, 0.68]]) {
-      parts.wing([-1, -0.6, -0.2, 0.2, 0.6, 1].map((u) => ({ x: u * (reach - 0.004), y: 0.742 + lift - 0.015 * (1 - u * u), z: post - back, chord, pitch })), pick(8, 4, 2), { zones: ['rearWing', 'rearWingEnds'], mark: back > 0.3 ? 'rearWing' : 'none', edges: (x) => [Math.abs(x) - 0.462] }, 0.1, 0.08)
+    for (const [back, lift, chord, pitch] of [[0, 0, 0.215, 0.1], [0.185, 0.042, 0.155, 0.4], [0.33, 0.112, 0.17, 0.86]]) {
+      parts.wing([-1, -0.6, -0.2, 0.2, 0.6, 1].map((u) => ({ x: u * (reach - 0.004), y: 0.742 + lift - 0.015 * (1 - u * u), z: post - back, chord, pitch })), pick(8, 4, 2), { zones: ['rearWing', 'rearWingEnds', 'seam'], mark: back > 0.3 ? 'rearWing' : 'none', edges: (x, _, z) => [Math.abs(x) - 0.462, back > 0.3 || far ? -1 : post - back - chord * Math.cos(pitch) + 0.012 - z] }, 0.1, 0.08)
     }
     parts.pair(() => {
       parts.sheet(pick(8, 4, 1), pick(8, 4, 1), 0.012, (u, v) => {
         const y = lerp(0.42, 0.9, v)
-        return [reach, y + 0.05 * u * (1 - v), lerp(post + 0.05 - 0.05 * (1 - v), post - 0.47, u)]
+        return [reach, y + 0.05 * u * (1 - v), lerp(post + 0.05 - 0.05 * (1 - v), post - lerp(0.33, 0.47, smooth(v * 6 - 0.9)), u)]
       }, { zones: ['rearWingEnds'], mark: small('rearEnd') })
       parts.sheet(1, 1, 0.022, (u, v) => [reach - 0.003, lerp(0.56, 0.84, v), post - 0.468 - u * 0.012], { zones: ['light'], mark: 'lamp' })
     })
@@ -745,16 +817,35 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
     return [0.075, y - v * 0.02 * u, z - v * lerp(0.12, 0.075, u)]
   }, carbon))
   if (!far) parts.egg([0, 0.835, post - 0.2], [0.024, 0.03, 0.12], pick(12, 8, 4), carbon)
+  if (near) {
+    // The rod that opens the flap, and the hinges it turns on.
+    parts.tube([[0, 0.845, post - 0.24], [0, old ? 0.895 : 0.875, post - (old ? 0.31 : 0.36)]], () => [0.006, 0.006], 6, { zones: ['metal'] })
+    parts.pair(() => {
+      for (const x of old ? [0.462] : [0.2, 0.476]) parts.egg([x, old ? 0.862 : 0.86, post - (old ? 0.24 : 0.335)], [0.007, 0.016, 0.034], 8, { zones: ['metal'] })
+    })
+  }
 
   // Crash structure, rain light and exhaust.
   parts.body([
-    { z: rear - 0.1, w: 0.1, lo: 0.22, hi: 0.4 }, { z: rear - 0.4, w: 0.07, lo: 0.26, hi: 0.39, top: 3.4 }, { z: rear - 0.62, w: 0.052, lo: 0.29, hi: 0.385, top: 4, bottom: 4 },
-  ], pick(16, 10, 6), pick(0.15, 0.3, 1), carbon)
+    { z: rear + 0.12, w: 0.13, lo: 0.17, hi: 0.4, top: 3.4, bottom: 3 }, { z: rear - 0.14, w: 0.112, lo: 0.2, hi: 0.405, top: 3.6, bottom: 3 },
+    { z: rear - 0.4, w: 0.078, lo: 0.255, hi: 0.395, top: 4, bottom: 4 }, { z: rear - 0.62, w: 0.06, lo: 0.272, hi: 0.392, top: 5, bottom: 5 },
+  ], pick(16, 10, 6), pick(0.12, 0.3, 1), carbon)
+  if (near) {
+    // Where the crash structure bolts onto the gearbox, and the loop a recovery truck hooks onto.
+    parts.tube([[0, 0.303, rear - 0.128], [0, 0.303, rear - 0.15]], () => [0.121, 0.111], 16, { zones: ['metal'] })
+    parts.pair(() => parts.egg([0.093, 0.3, rear - 0.16], [0.012, 0.012, 0.018], 6, { zones: ['metal'] }))
+    parts.tube(Array.from({ length: 11 }, (_, i): V3 => [0.026 * Math.cos(Math.PI * (1 + i / 10)), 0.262 + 0.036 * Math.sin(Math.PI * (1 + i / 10)), rear - 0.6]), () => [0.006, 0.006], 6, { zones: ['hook'] }, [0, 0, 1])
+  }
   // The rain light: rows of small lamps in a dark frame.
-  parts.sheet(1, 1, 0.012, (u, v) => [lerp(-0.047, 0.047, u), lerp(0.283, 0.393, v), rear - 0.624], carbon)
-  parts.sheet(1, 1, 0.012, (u, v) => [lerp(-0.034, 0.034, u), lerp(0.294, 0.382, v), rear - 0.628], { zones: ['light'], mark: 'lamp' })
+  parts.sheet(1, 1, 0.012, (u, v) => [lerp(-0.056, 0.056, u), lerp(0.269, 0.4, v), rear - 0.624], carbon)
+  parts.sheet(1, 1, 0.012, (u, v) => [lerp(-0.0454, 0.0454, u), lerp(0.28, 0.3935, v), rear - 0.628], { zones: ['light'], mark: 'lamp' })
   if (!far) {
     parts.tube([[0, 0.45, rear - 0.28], [0, 0.462, rear - 0.44], [0, 0.468, rear - 0.52]], () => [0.054, 0.054], pick(18, 10, 6), { zones: ['metal'] })
+    // Two small pipes from the wastegate beside the big one.
+    if (near) parts.pair(() => {
+      parts.tube([[0.074, 0.43, rear - 0.3], [0.072, 0.442, rear - 0.49]], () => [0.017, 0.017], 8, { zones: ['metal'] })
+      parts.tube([[0.072, 0.442, rear - 0.488], [0.072, 0.442, rear - 0.493]], () => [0.013, 0.013], 8, { zones: ['inlet'] })
+    })
     parts.tube([[0, 0.467, rear - 0.515], [0, 0.468, rear - 0.522]], () => [0.046, 0.046], pick(18, 10, 6), { zones: ['inlet'] })
   }
 
@@ -772,12 +863,18 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
           [[root, r + low + 0.06, z + 0.24], [end, r + low, z + 0.03], 0.06], [[root + 0.02, r + low + 0.04, z - 0.3], [end, r + low, z - 0.03], 0.06],
           [[root - 0.02, r + 0.02, z + (ahead ? 0.13 : -0.2)], [end, r + 0.03, z + (ahead ? 0.11 : -0.12)], 0.04],
           [[root - 0.02, r + (ahead ? 0.13 : 0.12), z - 0.06], [end - 0.04, r + low + 0.03, z], 0.04],
-        ] as [V3, V3, number][]) parts.arm(from, to, chord, 0.015, carbon, thin)
+        ] as [V3, V3, number][]) parts.arm(from, to, chord * 1.15, 0.021, carbon, thin)
         if (!ahead) {
           parts.tube([[0.1, r - 0.01, z], [end, r, z]], () => [0.024, 0.024], thin, { zones: ['metal'] })
           // The stack of small winglets on the inside of each rear wheel.
-          for (const up of [-0.16, -0.06, 0.05, 0.16]) {
-            parts.sheet(pick(2, 1, 1), pick(2, 1, 1), 0.006, (u, v) => [end - 0.02 - u * 0.105, r + up + 0.05 * v * v + 0.015 * u, z - 0.12 - v * 0.13], carbon)
+          for (const up of near ? [-0.2, -0.12, -0.04, 0.04, 0.12, 0.2] : [-0.16, -0.06, 0.05, 0.16]) {
+            const wide = 0.135 - Math.abs(up) * 0.18
+            parts.sheet(pick(3, 1, 1), pick(3, 1, 1), 0.006, (u, v) => [end - 0.015 - u * wide, r + up + 0.06 * v * v + 0.015 * u, z - 0.13 - v * 0.14], { zones: ['carbon', 'lip'], edges: (_x, _y, zz) => [z - 0.261 - zz] })
+          }
+          // The plate that carries them, and the drum round the brake disc.
+          if (near) {
+            parts.sheet(2, 5, 0.007, (u, v) => [end - 0.01, r + lerp(-0.22, 0.26, v), z - 0.1 - u * 0.15 * Math.sin(Math.PI * lerp(0.2, 0.8, v))], carbon)
+            parts.tube([[end - 0.035, r, z], [end + 0.03, r, z]], () => [0.205, 0.205], 22, { zones: ['carbon', 'metal'], edges: (x) => [end - 0.03 - x] })
           }
         }
         // A duct that scoops air for the brakes.
@@ -900,8 +997,8 @@ export function buildWheel(generation: Generation, level: Level = 0): THREE.Buff
       }
     }
   }
-  const wall: [number, number][] = [[0.9, 0.665], [0.965, 0.7], [1, 0.79], [0.995, 0.87], [0.955, 0.94], [0.88, 0.978], [0.74, 0.995], [0.4, 1]]
-  const outer = (level === 2 ? [0, 2, 4, 6] : wall.map((_, i) => i)).map((i): [number, number] => [wall[i][0] * w, wall[i][1] * r])
+  const wall: [number, number][] = [[0.9, 0.665], [0.965, 0.7], [1, 0.79], [0.996, 0.86], [0.968, 0.918], [0.91, 0.958], [0.81, 0.983], [0.62, 0.996], [0.3, 1]]
+  const outer = (level === 2 ? [0, 2, 4, 7] : wall.map((_, i) => i)).map((i): [number, number] => [wall[i][0] * w, wall[i][1] * r])
   // The side facing the car is mostly hidden, so it gets by with fewer rings.
   const inner = [...outer].reverse().filter((_, i) => level === 2 || i % 2 === 0).reverse()
   lathe([...inner.map(([x, y]): [number, number] => [-x, y]), ...[...outer].reverse()], WHEEL.tyre)
@@ -967,7 +1064,7 @@ const NOISE = /* glsl */ `
 /** Sideways and forward places where a race number is drawn: the middle and half the size. */
 const plates = (generation: Generation) => {
   const front = GENERATIONS[generation].wheelbase / 2
-  return { nose: [0, front + 0.24, 0.092], cover: [front - 2.45, 0.84, 0.076] }
+  return { nose: [0, front + 0.24, 0.115], cover: [front - 2.44, 0.835, 0.098] }
 }
 
 function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: { ink: THREE.Texture; use: THREE.Texture; decals: Decal[] }, grid: [number, number], generation: Generation) {
@@ -997,9 +1094,9 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
         flat varying vec3 vAxisX; flat varying vec3 vAxisZ;
         ${NOISE}
         // Roughness, metalness, clearcoat and carbon weave of each kind of surface.
-        const vec4 SURFACES[10] = vec4[10](
+        const vec4 SURFACES[11] = vec4[11](
           vec4(0.5, 0.0, 0.12, 0.0), vec4(0.6, 0.0, 1.0, 0.0), vec4(0.36, 0.55, 1.0, 0.0), vec4(0.07, 1.0, 0.0, 0.0), vec4(0.32, 0.45, 1.0, 0.0),
-          vec4(0.46, 0.0, 0.3, 1.0), vec4(0.95, 0.0, 0.0, 0.0), vec4(0.36, 0.9, 0.0, 0.0), vec4(0.08, 0.4, 1.0, 0.0), vec4(0.3, 0.0, 0.6, 0.0));
+          vec4(0.52, 0.0, 0.14, 1.0), vec4(0.95, 0.0, 0.0, 0.0), vec4(0.36, 0.9, 0.0, 0.0), vec4(0.08, 0.4, 1.0, 0.0), vec4(0.3, 0.0, 0.6, 0.0), vec4(0.5, 0.0, 0.3, 0.0));
         struct Skin { vec3 color; vec4 feel; float pearl; float glow; };
         // How much of the second colour shows. Fine detail settles to its average with distance.
         float patternMix(float kind, vec3 p, float blur) {
@@ -1015,10 +1112,19 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
           if (i >= ${SINGLE.length} && vPlace.x < 0.0) i += 1;
           int row = int(vCar.x + 0.5);
           vec4 a = texelFetch(palette, ivec2(i * 2, row), 0), b = texelFetch(palette, ivec2(i * 2 + 1, row), 0);
-          return Skin(mix(a.rgb, b.rgb, patternMix(b.a, vPlace, blur)), SURFACES[int(a.a + 0.5)], a.a > 3.5 && a.a < 4.5 ? 1.0 : 0.0, a.a > 8.5 ? 1.0 : 0.0);
+          return Skin(mix(a.rgb, b.rgb, patternMix(b.a, vPlace, blur)), SURFACES[int(a.a + 0.5)], a.a > 3.5 && a.a < 4.5 ? 1.0 : 0.0, a.a > 8.5 && a.a < 9.5 ? 1.0 : 0.0);
         }
         Skin over(Skin a, Skin b, float t) { return Skin(mix(a.color, b.color, t), mix(a.feel, b.feel, t), mix(a.pearl, b.pearl, t), mix(a.glow, b.glow, t)); }
         float gap(float d, float blur) { return (1.0 - smoothstep(0.0022, 0.0022 + blur, abs(d))) * 0.004 / (0.004 + blur); }
+        /** Heads of the screws along a joint: 'off' is the distance from their line and 'along' runs down it. */
+        float screws(float off, float along, float every, float blur) {
+          return (1.0 - smoothstep(0.0034, 0.0034 + blur, length(vec2(off, (fract(along / every) - 0.5) * every)))) * clamp(1.5 - blur * 260.0, 0.0, 1.0) * 0.7;
+        }
+        /** The gap round a hatch with round corners. */
+        float hatch(vec2 at, vec2 size, float blur) {
+          vec2 d = abs(at) - size + 0.02;
+          return gap(length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.02, blur);
+        }
         float number(vec2 at) {
           if (abs(at.x) > 1.0 || abs(at.y) > 1.0) return 0.0;
           vec2 cell = vec2(mod(vCar.x, ${f(grid[0])}), floor(vCar.x / ${f(grid[0])}));
@@ -1031,10 +1137,12 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
         if (vCar.z > 2.5 && vCar.z < 3.5) {
           // The visor, and one of three designs in the trim colour.
           vec3 h = vPlace - vec3(0.0, 0.755, ${f(front - 1.83)});
-          float design = mod(vCar.x, 3.0), low = 0.011 - abs(h.y + 0.055 + h.z * 0.15);
+          float design = mod(vCar.x, 5.0), low = 0.011 - abs(h.y + 0.055 + h.z * 0.15);
           float mark = design < 0.5 ? min(0.016 - abs(abs(h.x) - 0.05), h.y - 0.035)
             : design < 1.5 ? max(0.01 - abs(h.y - 0.075 - h.z * 0.2), 0.045 - length(h.xz + vec2(0.0, 0.02)))
-            : 0.017 - abs(h.x);
+            : design < 2.5 ? 0.017 - abs(h.x)
+            : design < 3.5 ? min(0.011 - abs(fract((h.y - abs(h.x) * 0.8) * 14.0) - 0.5) * 0.05, h.y - 0.03)
+            : max(0.03 - length(vec2(h.z + 0.03, h.y - 0.05)), 0.012 - abs(abs(h.x) - 0.075 - h.z * 0.25));
           edge = vec3(max(mark, low), min(0.033 - abs(h.y - 0.004 - h.z * 0.05), h.z - 0.005), -1.0);
         }
         vec3 soft = max(fwidth(edge), vec3(1e-5));
@@ -1044,6 +1152,14 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
         if (cut.y > 0.0) skin = over(skin, skinOf(vZones.z, blur), cut.y);
         if (cut.z > 0.0) skin = over(skin, skinOf(vZones.w, blur), cut.z);
         vec3 facing = normalize(vShape);
+        if (vCar.z > 1.5 && vCar.z < 4.5 && abs(vCar.z - 3.0) > 0.5) {
+          // A thin echo of the second colour runs beside the line where the two meet.
+          float echo = smoothstep(-soft.x, soft.x, 0.007 - abs(edge.x + 0.024)) * step(-0.5, edge.x);
+          if (echo > 0.0) skin = over(skin, skinOf(vZones.y, blur), echo);
+          // Low down the paint is left off to save weight.
+          float low = vCar.z > 3.5 ? 0.15 + 0.05 * smoothstep(${f(mouth - 0.7)}, ${f(mouth - 0.1)}, vPlace.z) - vPlace.y : -1.0;
+          if (low > -0.05) skin = over(skin, skinOf(0.0, blur), smoothstep(-blur, blur, low));
+        }
         if (vCar.z > 0.5 && vCar.z < 2.5) {
           bool onNose = vCar.z < 1.5;
           vec2 plate = onNose ? vec2(vPlace.x, ${f(nose[1])} - vPlace.z) / ${f(nose[2])}
@@ -1053,8 +1169,24 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
           vec3 inkColor = texelFetch(palette, ivec2(${zoneId('camera') * 2 + 1}, int(vCar.x + 0.5)), 0).rgb;
           if (abs(dot(inkColor - skin.color, vec3(0.3, 0.6, 0.1))) < 0.16) inkColor = dot(skin.color, vec3(0.3, 0.6, 0.1)) > 0.3 ? vec3(0.01) : vec3(0.9);
           skin.color = mix(skin.color, inkColor, ink);
-          float line = onNose ? gap(vPlace.z - ${f(front - 0.03)}, blur) + gap(vPlace.z - ${f(front + 0.62)}, blur) * 0.7
-            : gap(vPlace.z - ${f(front - 2.5)} - (vPlace.y - 0.7) * 0.5, blur) + gap(vPlace.y - 0.44 - (vPlace.z + 0.6) * 0.1, blur);
+          float line, wide = abs(vPlace.x);
+          if (onNose) {
+            // Where the nose cone comes off, its tip, a cover over the pedals and one over the wiring on each side.
+            float cone = vPlace.z - ${f(front - 0.03)}, round = vPlace.y + wide;
+            line = gap(cone, blur) + gap(vPlace.z - ${f(front + 0.62)}, blur) * 0.7 + screws(cone - 0.016, round, 0.065, blur) + screws(cone + 0.016, round, 0.065, blur);
+            if (facing.y > 0.6) line += hatch(vec2(vPlace.x, vPlace.z - ${f(front - 0.72)}), vec2(0.13, 0.1), blur);
+            else if (abs(facing.x) > 0.6) line += hatch(vec2(vPlace.z - ${f(front - 0.36)}, vPlace.y - 0.44), vec2(0.13, 0.065), blur)
+              + gap(vPlace.y - 0.27 - (${f(front)} - vPlace.z) * -0.06, blur) * step(vPlace.z, ${f(front - 0.03)});
+          } else {
+            float split = vPlace.z - ${f(front - 2.6)} - (vPlace.y - 0.7) * 0.5, foot = vPlace.y - 0.44 - (vPlace.z + 0.6) * 0.1;
+            float back_ = vPlace.z - ${f(-front + 0.5)} - (vPlace.y - 0.7) * 0.35;
+            line = gap(split, blur) + gap(foot, blur) + gap(back_, blur) + screws(foot - 0.014, vPlace.z, 0.085, blur) + screws(split - 0.015, vPlace.y, 0.06, blur) + screws(back_ + 0.015, vPlace.y, 0.06, blur);
+            // Gills on both sides of the spine, for the camera that follows the car.
+            float along = (${f(-front + 0.98)} - vPlace.z) / 0.46, each = blur * 20.0;
+            float gill = fract(along * 9.0 + wide * 5.0);
+            float where = step(0.0, along) * step(along, 1.0) * smoothstep(0.012, 0.012 + blur, wide) * smoothstep(0.7, 0.72, facing.y + blur) * step(0.6, vPlace.y);
+            skin.color *= 1.0 - 0.88 * where * mix(smoothstep(0.0, each, gill) * (1.0 - smoothstep(0.45, 0.45 + each, gill)), 0.45, clamp(each - 0.4, 0.0, 1.0));
+          }
           skin.color *= 1.0 - 0.75 * min(line, 1.0);
         }
         if (vCar.z > 3.5 && vCar.z < 4.5) {
@@ -1069,12 +1201,22 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
           float bolts = (1.0 - smoothstep(0.0035, 0.0035 + blur, length(bolt))) * clamp(1.5 - blur * 300.0, 0.0, 1.0);
           skin.color *= 1.0 - 0.7 * min(gap(joint, blur) + gap(tail, blur) + bolts * 0.7, 1.0);
         }
-        if (vCar.z > 12.5) {
-          // Rows of round lamps.
-          vec2 lamp = fract(vPlace.xy / 0.0113) - 0.5;
-          float lit = mix(1.0 - smoothstep(0.3, 0.42, length(lamp)), 0.4, clamp(blur * 160.0 - 0.6, 0.0, 1.0));
-          skin.color *= mix(0.12, 1.0, lit); skin.glow *= mix(0.04, 1.6, lit);
+        if (vCar.z > 14.5) {
+          // The face of the steering wheel: coloured buttons and three dials.
+          vec2 at = vec2(vPlace.x, vPlace.y - 0.61) / 0.026, cell = floor(at);
+          float button = 1.0 - smoothstep(0.26, 0.26 + blur * 40.0, length(fract(at) - 0.5));
+          float pick_ = hash31(vec3(cell, 3.0));
+          vec3 hue = pick_ < 0.25 ? vec3(0.75, 0.04, 0.04) : pick_ < 0.45 ? vec3(0.05, 0.45, 0.12) : pick_ < 0.65 ? vec3(0.85, 0.6, 0.02) : pick_ < 0.8 ? vec3(0.04, 0.22, 0.75) : vec3(0.7);
+          skin = over(skin, Skin(hue, vec4(0.5, 0.0, 0.0, 0.0), 0.0, 0.0), button * step(1.5, abs(at.x)) * step(facing.z, 0.0));
+        } else if (vCar.z > 12.5 && vCar.z < 13.5) {
+          // Rows of square lamps with dark gaps. They are large enough to tell apart from the camera behind the car.
+          vec2 lamp = vec2(abs(vPlace.x) > 0.3 ? (abs(vPlace.x) - 0.497) / 0.0227 : fract(vPlace.x / 0.0227) - 0.5, fract((vPlace.y - 0.28) / 0.0227) - 0.5);
+          float rim = max(abs(lamp.x), abs(lamp.y)), feather = blur * 22.0;
+          float lit = mix(1.0 - smoothstep(0.34 - feather, 0.34 + feather, rim), 0.46, clamp(blur * 50.0 - 0.8, 0.0, 1.0));
+          skin.color *= mix(0.12, 1.0, lit); skin.glow *= mix(0.02, 1.7, lit);
         }
+        // Mirrors show sky above and road below.
+        if (abs(vZones.x - ${f(zoneId('mirror'))}) < 0.5) skin.color = mix(texelFetch(palette, ivec2(${zoneId('mirror') * 2 + 1}, int(vCar.x + 0.5)), 0).rgb, skin.color, smoothstep(0.732, 0.752, vPlace.y));
         decals(vCar.z);
         if (decalShow > 0.0) {
           // Where a word runs onto another colour it turns light or dark, so it can always be read.
@@ -1093,13 +1235,16 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
         vec3 lean = vec3(0.0);
         if (skin.feel.w > 0.01) {
           vec3 a = abs(facing);
-          vec2 at = (a.y > a.x && a.y > a.z ? vPlace.xz : a.x > a.z ? vPlace.zy : vPlace.xy) / 0.0032;
+          vec2 at = (a.y > a.x && a.y > a.z ? vPlace.xz : a.x > a.z ? vPlace.zy : vPlace.xy) / 0.0042;
           float show = (1.0 - smoothstep(0.2, 0.75, length(fwidth(at)))) * skin.feel.w;
           vec2 cell = floor(at), in1 = fract(at) - 0.5;
           float warp = step(1.5, mod(cell.x + cell.y, 4.0));
           float tilt = (warp > 0.5 ? in1.x : in1.y) * 0.55 * show;
           lean = a.y > a.x && a.y > a.z ? (warp > 0.5 ? vec3(tilt, 0, 0) : vec3(0, 0, tilt)) : a.x > a.z ? (warp > 0.5 ? vec3(0, 0, tilt) : vec3(0, tilt, 0)) : (warp > 0.5 ? vec3(tilt, 0, 0) : vec3(0, tilt, 0));
-          skin.color *= mix(1.0, mix(0.75, 1.3, warp), show);
+          skin.color *= mix(1.0, mix(0.72, 1.45, warp), show);
+          // The sheets it is laid up from never match exactly.
+          vec3 ply = floor(vPlace * vec3(5.0, 6.0, 3.6) + vec3(0.0, 0.0, vPlace.x * 1.5) + 20.0);
+          skin.color *= 1.0 + 0.3 * (hash31(ply) - 0.4) * skin.feel.w; skin.feel.x += (hash31(ply + 5.0) - 0.5) * 0.16 * skin.feel.w;
         }
         if (skin.pearl > 0.0) {
           float turn = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
@@ -1110,12 +1255,22 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = skin.feel.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = skin.feel.y;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + vAxisX * lean.x + cross(vAxisZ, vAxisX) * lean.y + vAxisZ * lean.z);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += (vZones.x > ' + f(zoneId('screen') - 0.5) + ' ? skin.color * 4.0 : vec3(1.0, 0.02, 0.02) * (0.12 + vCar.y * 3.5)) * skin.glow;')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.clearcoat = skin.feel.z; material.clearcoatRoughness = skin.feel.z < 0.5 ? 0.35 : 0.06;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += (vZones.x > ${f(zoneId('screen') - 0.5)} ? skin.color * 4.0 : vec3(1.0, 0.02, 0.02) * (0.12 + vCar.y * 3.5)) * skin.glow;`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        material.clearcoat = skin.feel.z; material.clearcoatRoughness = skin.feel.z < 0.5 ? 0.35 : 0.06; material.specularF90 *= 1.0 - 0.7 * skin.feel.w; material.specularColor *= 1.0 - 0.6 * skin.feel.w; material.specularColorBlended *= 1.0 - 0.6 * skin.feel.w;
+        // Plain paint, glossy or matt, keeps a tight highlight, but the broad sheen of the sky is held back so that red stays red.
+        float lacquer = (1.0 - skin.feel.y) * (1.0 - skin.feel.w);
+        material.clearcoatF90 = 1.0 - 0.85 * lacquer; material.clearcoatRoughness *= 1.0 - 0.3 * lacquer;
+        material.specularF90 *= 1.0 - 0.9 * lacquer; material.specularColor *= 1.0 - 0.6 * lacquer; material.specularColorBlended *= 1.0 - 0.6 * lacquer;`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-        float open = vEdges.w, shine = smoothstep(0.05, 0.75, open);
+        float open = vEdges.w, shine = smoothstep(0.05, 0.75, open), seat = smoothstep(0.08, 0.6, open);
+        // Deep gaps, such as the one between the sidepod and the floor, go nearly black and tie the parts together.
+        open *= mix(0.35, 1.0, seat);
+        // The back of the rear wing always faces away from the sky. Light from the road and the car behind it lifts it, so the name can be read.
+        if (vCar.z > 6.5 && vCar.z < 7.5 && facing.y < 0.0) open = 2.4;
         reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= shine; clearcoatSpecularIndirect *= shine;
-        reflectedLight.directDiffuse *= mix(0.55, 1.0, shine);`)
+        reflectedLight.directDiffuse *= mix(0.4, 1.0, shine); reflectedLight.directSpecular *= mix(0.3, 1.0, seat);`)
   }
   // Sizes are written into the shader, so the two generations cannot share one.
   material.customProgramCacheKey = () => `paint-${generation}`
@@ -1165,10 +1320,12 @@ function wheelMaterial(generation: Generation, loose?: { tyre: Tyre; rim: string
         vec3 paint; float rough = 0.5, metal = 0.0;
         if (kind < 0.5) {
           // Tread in the middle, a smoother shoulder, then the sidewall.
-          float tread = smoothstep(0.99, 0.996, far / ${r.toFixed(4)}) * (1.0 - smoothstep(0.7, 0.86, abs(across)));
+          float tread = smoothstep(0.95, 0.972, far / ${r.toFixed(4)});
+          // The middle is polished by the road and the shoulders are scrubbed grey, with a crisp line where the wear stops.
+          float off = abs(across), worn = smoothstep(0.3, 0.52, off) * (1.0 - smoothstep(0.8, 0.84, off));
           float grain = noise31(vec3(vPlace.x * 60.0, turn * 26.0 * (1.0 - smear), 1.0)) * 0.6 + noise31(vec3(vPlace.x * 210.0, turn * 300.0 * (1.0 - smear), 4.0)) * 0.4;
-          paint = mix(vec3(0.0125), mix(vec3(0.019), vec3(0.042, 0.039, 0.036), grain), tread);
-          rough = mix(0.62, 0.93, tread);
+          paint = mix(vec3(0.0125), mix(vec3(0.017), vec3(0.04, 0.0375, 0.035), grain) * (1.0 + 1.3 * worn), tread);
+          rough = mix(0.62, mix(0.6, 0.92, worn) + (grain - 0.5) * 0.12, tread);
           int compound = int(vWheel.x + 0.5);
           if (compound == 3 || compound == 4) {
             // Grooves for rain: slanted cuts, plus rings round the tyre on the full wet.
@@ -1177,11 +1334,11 @@ function wheelMaterial(generation: Generation, loose?: { tyre: Tyre; rim: string
             float groove = 1.0 - smoothstep(0.06, 0.06 + wide * 14.0, cuts);
             float rings = compound == 4 ? min(abs(abs(across) - 0.28), abs(abs(across) - 0.62)) : abs(abs(across) - 0.42);
             groove = max(groove * mix(1.0, 0.5, smear), 1.0 - smoothstep(0.025, 0.025 + wide * 8.0, rings));
-            groove *= smoothstep(0.93, 0.96, far / ${r.toFixed(4)}) * (compound == 4 ? 1.0 : 1.0 - smoothstep(0.75, 0.95, abs(across)));
+            groove *= smoothstep(0.92, 0.95, far / ${r.toFixed(4)}) * (compound == 4 ? 1.0 : 1.0 - smoothstep(0.75, 0.95, abs(across)));
             paint *= 1.0 - groove * 0.85; open -= groove * 0.7;
           }
           // Both sidewalls: the maker's name twice, a coloured band between the names and a thin line outside them.
-          float side = smoothstep(0.86, 0.9, abs(across));
+          float side = smoothstep(0.86, 0.9, abs(across)), rim_ = smoothstep(0.93, 0.945, abs(across));
           float at = far / ${r.toFixed(4)};
           float half_ = fract(turn * 2.0) - 0.5, arc = abs(half_) * 2.0;
           float arcs = mix(1.0 - smoothstep(0.46, 0.47 + wide * 2.0, arc), 0.46, smear);
@@ -1189,14 +1346,22 @@ function wheelMaterial(generation: Generation, loose?: { tyre: Tyre; rim: string
           vec2 word = vec2((half_ - sign(half_) * 0.5) * -sign(across) * 3.14159265 * 0.83 * ${r.toFixed(4)} / ${(0.036 * ASPECT).toFixed(4)}, (at - 0.834) * ${(r / 0.036).toFixed(4)});
           float name = abs(word.x) < 0.5 && abs(word.y) < 0.5 ? textureGrad(tyreInk, word + 0.5, vec2(wide * ${(1 / (0.036 * ASPECT)).toFixed(3)}, 0.0), vec2(0.0, wide * ${(1 / 0.036).toFixed(3)})).r : 0.0;
           name = mix(name, 0.16 * (1.0 - smoothstep(0.25, 0.45, abs(word.y))), smear);
-          float mark = max(max(band(at, 0.805, 0.85, soft * 3.0) * arcs, band(at, 0.9, 0.912, soft * 3.0)), name) * side;
+          float mark = max(max(band(at, 0.805, 0.85, soft * 3.0) * arcs * side, band(at, 0.904, 0.93, soft * 2.0) * rim_), name * side);
           paint = mix(paint, compounds[compound] * 0.82, mark);
           rough = mix(rough, 0.55, mark);
+          // Moulded ribs in the sidewall, and a row of small raised letters that only shows up close.
+          float ribs = band(at, 0.745, 0.775, soft * 3.0) * (0.5 + 0.5 * sin(at * ${(r * 2100).toFixed(1)})) * clamp(1.3 - wide * 500.0, 0.0, 1.0);
+          float tiny = band(at, 0.872, 0.886, soft * 3.0) * step(0.35, hash31(vec3(floor(turn * 420.0), 1.0, 2.0))) * step(abs(fract(turn * 4.0) - 0.5), 0.3) * clamp(1.3 - wide * 500.0, 0.0, 1.0);
+          paint += (ribs * 0.02 + tiny * 0.09) * side * (1.0 - smear);
         } else if (kind < 1.5) {
           // Real spokes, with the drum in the dark behind them.
           paint = vRim; rough = 0.34; metal = 0.55;
           open *= smoothstep(0.1, 0.8, across);
-        } else if (kind < 2.5) { paint = vec3(0.5); rough = 0.3; metal = 0.9; }
+        } else if (kind < 2.5) {
+          paint = vec3(0.5); rough = 0.3; metal = 0.9;
+          // The nut: six flats round a red anodised collar.
+          if (far < 0.04) paint = far > 0.021 ? vec3(0.55, 0.03, 0.02) * (0.75 + 0.5 * step(0.5, fract(turn * 6.0 * (1.0 - smear)))) : vec3(0.35);
+        }
         else if (kind < 3.5) { paint = vec3(0.006); rough = 0.9; open = 0.35; }
         else if (kind < 4.5) {
           float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -1274,9 +1439,14 @@ function numberTexture(numbers: string[], across: number, rows: number): THREE.T
   if (!canvas || !ctx) return new THREE.DataTexture(new Uint8Array(4), 1, 1)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.font = 'italic 700 92px "Archivo Variable", sans-serif'
+  if ('fontStretch' in ctx) ctx.fontStretch = 'semi-expanded'
+  ctx.font = '900 88px "Archivo Variable", sans-serif'
   ctx.fillStyle = '#fff'
-  numbers.forEach((text, i) => ctx.fillText(text, ((i % across) + 0.5) * cell, (Math.floor(i / across) + 0.54) * cell, cell - 6))
+  numbers.forEach((text, i) => {
+    // Square on its feet with a slight lean, so it reads at a glance.
+    ctx.setTransform(1, 0, -0.14, 1, ((i % across) + 0.5) * cell, (Math.floor(i / across) + 0.54) * cell)
+    ctx.fillText(text, 0, 0, cell - 18)
+  })
   const map = new THREE.CanvasTexture(canvas)
   map.anisotropy = 8
   return map

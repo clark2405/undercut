@@ -13,6 +13,8 @@ export interface Place {
   kerb: string[]
   /** Tree species and their share. */
   trees: [Species, number][]
+  /** The two colours tarmac run-off is painted in, where it is. */
+  runoff?: [string, string]
   /** Wall styles for low, middling and tall buildings, and the colours they are painted. */
   walls: { low: Layer[]; middle: Layer[]; tall: Layer[] }
   paint: string[]
@@ -20,6 +22,10 @@ export interface Place {
   tiles: string | null
   /** Hills on the horizon: compass bearing they peak at, how wide in degrees, metres high. */
   hills: [bearing: number, wide: number, high: number][]
+  /** Water meets the land at upright walls. */
+  quay?: boolean
+  /** Colour of a building the road runs under. */
+  over?: string
   /** Colour of far hills. */
   far: string
   /** How much of the country beyond the map is forest, from 0 to 1. */
@@ -103,31 +109,32 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   'mexico-city': { like: PARK, ground: '#5b6a36', walls: { low: ['house', 'office', 'shed'], middle: ['office', 'suite'], tall: ['glass', 'office'] }, hills: [[0, 360, 60], [225, 120, 300]] },
   // The one circuit here whose kerbs are known to be white, green and yellow.
   interlagos: { like: PARK, wooded: 0.2, kerb: ['#e9e9e6', '#1f7a3d', '#e8c21a'], walls: { low: ['house', 'office'], middle: ['balcony', 'office'], tall: ['balcony', 'glass'] }, paint: ITALY.paint, tiles: '#9a5638', hills: [[0, 360, 55]], trees: [['broadleaf', 0.8], ['palm', 0.2]] },
-  austin: { like: PARK, wooded: 0.3, ground: '#6d6d3e', verge: '#6b7040', hills: [[0, 360, 25]] },
+  austin: { like: PARK, runoff: ['#27468c', '#b0302c'], wooded: 0.3, ground: '#6d6d3e', verge: '#6b7040', hills: [[0, 360, 25]] },
   shanghai: { like: PARK, ground: '#55692f', hills: [[0, 360, 4]] },
   sepang: { like: PARK, wooded: 0.5, ground: '#4a6a28', verge: '#50712d', trees: [['palm', 0.55], ['broadleaf', 0.45]], hills: [[0, 360, 30], [60, 120, 90]], far: '#35502c' },
   // An island park in the St Lawrence, with the city centre and Mount Royal across the water.
   montreal: { like: PARK, wooded: 0.15, ground: '#4e652d', verge: '#55702f', hills: [[0, 360, 6], [295, 36, 150]], skyline: [285, 34, 2900, 200, 70] },
   // Steep hills behind the town, open sea in front.
   'monte-carlo': {
+    quay: true,
     like: CITY, trees: [['broadleaf', 0.4], ['palm', 0.35], ['pine', 0.25]], ground: '#66635c', verge: '#525456',
     walls: { low: ['house', 'balcony', 'stone'], middle: ['balcony', 'house', 'balcony'], tall: ['balcony', 'balcony', 'office'] },
     paint: ['#e6cfa4', '#ecdcc0', '#e2bd95', '#f0e8d8', '#dcae8a', '#e9d8b5'], tiles: '#b0623f', hills: [[0, 360, 20], [315, 170, 480]], far: '#5b6347',
   },
   // Pale limestone fronts in the centre.
-  baku: {
+  baku: { quay: true,
     like: CITY, trees: [['broadleaf', 0.7], ['pine', 0.3]], ground: '#6a665c', walls: { low: ['stone', 'stone', 'house'], middle: ['stone'], tall: ['glass', 'balcony'] },
     paint: ['#dccba6', '#e3d6b9', '#cfba92', '#d8c8a8'], hills: [[0, 360, 25], [250, 110, 110]], far: '#7d7458',
   },
-  singapore: { like: CITY, trees: [['broadleaf', 0.75], ['palm', 0.25]], ground: '#4c5150', walls: { low: ['office', 'glass'], middle: ['glass', 'office'], tall: ['glass'] }, hills: [[0, 360, 5]], skyline: [225, 70, 1500, 270, 70] },
+  singapore: { like: CITY, quay: true, trees: [['broadleaf', 0.75], ['palm', 0.25]], ground: '#4c5150', walls: { low: ['office', 'glass'], middle: ['glass', 'office'], tall: ['glass'] }, hills: [[0, 360, 5]], skyline: [225, 70, 1500, 270, 70] },
   // A flat desert valley ringed by bare mountains.
   'las-vegas': { like: CITY, trees: [['palm', 1]], ground: '#54524e', walls: { low: ['office', 'shed', 'suite'], middle: ['office', 'glass'], tall: ['glass', 'balcony', 'glass'] }, hills: [[0, 360, 40], [280, 130, 420], [90, 110, 260]], far: '#6b5a48' },
-  miami: { like: CITY, land: 'grass', trees: [['palm', 0.8], ['broadleaf', 0.2]], ground: '#5a6e36', verge: '#566a38', hills: [[0, 360, 3]] },
+  miami: { like: CITY, land: 'grass', runoff: ['#1f8f98', '#d8dcd8'], trees: [['palm', 0.8], ['broadleaf', 0.2]], ground: '#5a6e36', verge: '#566a38', hills: [[0, 360, 3]] },
   madring: { like: CITY, ground: '#77715e', verge: '#5d5c57', trees: [['pine', 0.5], ['broadleaf', 0.5]], hills: [[0, 360, 20], [330, 100, 120]] },
   jeddah: { like: DESERT, verge: '#5b5a57', hills: [[0, 360, 4]] },
   sakhir: { like: DESERT },
   lusail: { like: DESERT },
-  'yas-marina-circuit': { like: DESERT, hills: [[0, 360, 4]] },
+  'yas-marina-circuit': { quay: true, like: DESERT, runoff: ['#1c5f96', '#5d8fb0'], hills: [[0, 360, 4]] },
 }
 
 export function placeOf(slug: string, theme: Theme): Place {

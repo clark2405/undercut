@@ -4,7 +4,7 @@ import type { Course } from '../engine/course'
 import type { Block } from './env-buildings'
 import type { StandPlan } from './env-stands'
 import { beside, type Point, STEP, type Strip } from './env-road'
-import { BOARD, boardCell, DISTANCES, fenceTexture, layerOf } from './env-textures'
+import { AD_COUNT, adCell, BOARD, boardCell, DISTANCES, fenceTexture, layerOf } from './env-textures'
 import { type Builder, inside, outline } from './mesh'
 import { random } from './textures'
 import type { Theme } from './theme'
@@ -13,6 +13,8 @@ import type { Theme } from './theme'
 export type Barriers = Float32Array
 
 const FURTHEST = 70
+/** Sections in one run of boards: 36 m, or eight boards. */
+const BOARD_RUN = 12
 const slot = (i: number, side: number) => i * 2 + (side > 0 ? 1 : 0)
 
 /** Puts the barrier behind any gravel or tarmac run-off, and in front of stands and buildings. */
@@ -63,6 +65,12 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
       }
     }
   }
+  // Every few metres, since the timing only has a point here and there.
+  const way = lane.flatMap((p, i) => {
+    const q = lane[Math.min(i + 1, lane.length - 1)]
+    const n = Math.max(1, Math.ceil(p.distanceTo(q) / 3))
+    return Array.from({ length: n }, (_, k) => new THREE.Vector2().lerpVectors(p, q, k / n))
+  })
   const near = new THREE.Box2().setFromPoints(lane.length ? lane : [new THREE.Vector2(1e9, 1e9)]).expandByScalar(20)
   strip.all.forEach((s, i) => {
     for (const side of [-1, 1]) {
@@ -70,7 +78,7 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
       if (Number.isNaN(out[k])) continue
       const [x, , z] = beside(s, strip.edge(i, side) + out[k] * side)
       if (!near.containsPoint(at.set(x, z))) continue
-      if (lane.some((q) => Math.hypot(q.x - x, q.y - z) < 7)) out[k] = NaN
+      if (way.some((q) => Math.hypot(q.x - x, q.y - z) < 7)) out[k] = NaN
     }
   })
   return out
@@ -95,34 +103,63 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
     const [x, , z] = beside(all[i], strip.edge(i, side) + (d + 9) * side)
     return stands.some((b) => x > b.box.min.x - 22 && x < b.box.max.x + 22 && z > b.box.min.y - 22 && z < b.box.max.y + 22)
   }
+  // Elsewhere they stand along the outside of corners, and here and there on straights.
+  const fenced = (i: number, side: -1 | 1, d: number) =>
+    d < 45 && (all[i].bend * side < -1 / 400 || random(Math.floor(i / 60) * 2 + (side > 0 ? 1 : 0) + 900)() < 0.3)
+  // Boards come in runs of one name. They line the start, and stretches all round the lap.
+  const banner = (i: number, side: number, d: number): number | null => {
+    const run = Math.floor(i / BOARD_RUN)
+    const roll = random(run * 2 + (side > 0 ? 1 : 0) + 700)
+    const m = Math.abs(((i * STEP - start + (n * STEP) / 2) % (n * STEP) + n * STEP) % (n * STEP) - (n * STEP) / 2)
+    const share = m < 320 ? 1 : d > 32 ? 0.2 : theme.walls ? 0.6 : 0.4
+    return roll() < share ? Math.floor(roll() * AD_COUNT) : null
+  }
+  const board = new THREE.Color('#ffffff').multiplyScalar(0.82)
+  const pad = new THREE.Color('#e0641a').multiplyScalar(0.8)
+  const gaps = new Set(postSpots(n * STEP, all).map(({ i, side }) => ((i + 2) % n) * side))
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n
     for (const side of [-1, 1] as const) {
-      const [a, b] = [barriers[slot(i, side)], barriers[slot(j, side)]]
+      let [a, b] = [barriers[slot(i, side)], barriers[slot(j, side)]]
       if (Number.isNaN(a) || Number.isNaN(b) || Math.abs(a - b) > 3.5) continue
+      if (!theme.walls && gaps.has(i * side)) {
+        // A way through for marshals: this length of rail stands back, with orange pads at both ends.
+        out.kind = layerOf('plain')
+        for (const [k, d] of [[i, a], [j, b]]) {
+          const [x, y, z] = strip.ground(k, side, d + 0.45)
+          out.box(x, y, z, 1.1, 1.12, 0.22, all[k].pose.dx, all[k].pose.dz, pad)
+        }
+        a += 1
+        b += 1
+      }
       const m = (i * STEP) / 4
       const uv = (low: number, high: number) => [m, low, m + STEP / 4, low, m + STEP / 4, high, m, high]
+      const tyres = all[i].bend * side < -1 / 150 && !theme.walls && a > 6
+      const ad = tyres ? null : banner(i, side, a)
+      // The names read left to right from the road, whichever side they are on.
+      const [layer, base] = adCell(ad ?? 0)
+      const [from, to] = side < 0 ? [i / 1.5, (i + 1) / 1.5] : [-i / 1.5, -(i + 1) / 1.5]
+      const adUv = (low: number) => [from, base + low / 2, to, base + low / 2, to, base + 0.496, from, base + 0.496]
       if (theme.walls) {
-        out.kind = layerOf('concrete')
-        out.quad(foot(i, side, a, -0.6), foot(j, side, b, -0.6), foot(j, side, b, 1.05), foot(i, side, a, 1.05), paint, uv(-0.5, 1))
+        out.kind = ad === null ? layerOf('concrete') : layer
+        out.quad(foot(i, side, a, -0.6), foot(j, side, b, -0.6), foot(j, side, b, 1.05), foot(i, side, a, 1.05), ad === null ? paint : board, ad === null ? uv(-0.5, 1) : adUv(-0.57))
         out.kind = layerOf('plain')
         out.quad(foot(i, side, a, 1.05), foot(j, side, b, 1.05), foot(j, side, b + 0.35, 1.05), foot(i, side, a + 0.35, 1.05), grey)
         out.quad(foot(i, side, a + 0.35, -0.6), foot(j, side, b + 0.35, -0.6), foot(j, side, b + 0.35, 1.05), foot(i, side, a + 0.35, 1.05), grey)
       } else {
-        out.kind = layerOf('armco')
-        out.quad(foot(i, side, a, 0.08), foot(j, side, b, 0.08), foot(j, side, b, 1.02), foot(i, side, a, 1.02), white, uv(0, 1))
+        out.kind = ad === null ? layerOf('armco') : layer
+        out.quad(foot(i, side, a, 0.08), foot(j, side, b, 0.08), foot(j, side, b, 1.02), foot(i, side, a, 1.02), ad === null ? white : board, ad === null ? uv(0, 1) : adUv(0.008))
         out.kind = layerOf('plain')
         out.quad(foot(i, side, a, -0.9), foot(j, side, b, -0.9), foot(j, side, b, 0.08), foot(i, side, a, 0.08), new THREE.Color('#4a4d47'))
       }
-      const bend = all[i].bend * side
-      if (bend < -1 / 115 && !theme.walls && a > 6) {
+      if (tyres) {
         // Tyres on the outside of slow corners.
         out.kind = layerOf('tyres')
         out.quad(foot(i, side, a - 0.95, -0.3), foot(j, side, b - 0.95, -0.3), foot(j, side, b - 0.95, 1.05), foot(i, side, a - 0.95, 1.05), tyre, uv(-0.28, 1).map((v, k) => (k % 2 ? v : v * 1.6)))
         out.kind = layerOf('plain')
         out.quad(foot(i, side, a - 0.95, 1.05), foot(j, side, b - 0.95, 1.05), foot(j, side, b, 1.05), foot(i, side, a, 1.05), new THREE.Color('#1a1b1c'))
       }
-      if (theme.walls || watched(i, side, a)) {
+      if (theme.walls || watched(i, side, a) || fenced(i, side, a)) {
         const back = theme.walls ? 0.2 : 0.7
         const [low, high] = [theme.walls ? 1.05 : 0, theme.walls ? 4.1 : 4]
         wire.quad(foot(i, side, a + back, low), foot(j, side, b + back, low), foot(j, side, b + back, high), foot(i, side, a + back, high), white, uv(0, 1))
@@ -137,6 +174,11 @@ export function fenceMesh(wire: Builder, theme: Theme) {
   const material = new THREE.MeshStandardMaterial({
     map: fenceTexture(), side: THREE.DoubleSide, transparent: true, depthWrite: false, roughness: 0.6, color: theme.sky === 'night' ? '#8a8f92' : '#aab0b3',
   })
+  // A fence right in front of the lens goes soft and out of the way, as it does on television.
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= smoothstep(4.0, 12.0, length(vViewPosition));')
+  }
+  material.customProgramCacheKey = () => 'fence'
   const mesh = new THREE.Mesh(wire.build(), material)
   // Before the labels and the rain, which are see-through as well.
   mesh.renderOrder = -0.5
@@ -195,20 +237,33 @@ export function addBoards(site: Site, faces: Builder, posts: Builder) {
   })
 }
 
+/** Where marshals stand: about every 200 m, on the outside of the road. */
+export function postSpots(length: number, all: { bend: number }[]): { i: number; side: -1 | 1 }[] {
+  const count = Math.round(length / 200)
+  return Array.from({ length: count }, (_, k) => {
+    const i = Math.floor(((k + 0.5) / count) * all.length)
+    return { i, side: all[i].bend > 0 ? -1 : 1 }
+  })
+}
+
 /** Marshal posts, big screens, flags, tents, lorries and, at night races, the floodlight masts. */
-export function addFurniture(site: Site, out: Builder, lamps: Builder, stands: { block: Block; plan: StandPlan }[], clear: (x: number, z: number, gap: number) => boolean, paddock: THREE.Vector2[]) {
+export function addFurniture(site: Site, out: Builder, lamps: Builder, stands: { block: Block; plan: StandPlan }[], clear: (x: number, z: number, gap: number) => boolean, paddock: THREE.Vector2[]): THREE.Vector2[] {
+  const posts: THREE.Vector2[] = []
   const { course, strip, theme } = site
   const n = strip.all.length
   const next = random(91)
   const plain = layerOf('plain')
   const c = (hex: string, k = 0.8) => new THREE.Color(hex).multiplyScalar(k)
   const [white, orange, steel, dark] = [c('#ffffff', 0.85), c('#d8611a'), c('#9ba2a6', 0.7), c('#24282c')]
+  const [yellow, navy, skin, glass] = [c('#e0b21e'), c('#262f42'), c('#b98a68'), c('#2c3840')]
 
-  // A post about every 300 m, behind the barrier: a hut on legs with a light panel.
-  const posts = Math.round(course.length / 300)
-  for (let k = 0; k < posts; k++) {
-    const i = Math.floor(((k + 0.5) / posts) * n)
-    const side = strip.all[i].bend > 0 ? -1 : 1
+  const person = (x: number, y: number, z: number, dx: number, dz: number, coat: THREE.Color) => {
+    out.box(x, y, z, 0.34, 0.8, 0.26, dx, dz, navy)
+    out.box(x, y + 0.8, z, 0.5, 0.64, 0.3, dx, dz, coat)
+    out.box(x, y + 1.46, z, 0.2, 0.26, 0.22, dx, dz, skin)
+  }
+  // Posts behind the barrier: a hut on legs with a light panel, and marshals in orange.
+  for (const { i, side } of postSpots(course.length, strip.all)) {
     const wall = barrierAt(site, i, side)
     if (Number.isNaN(wall) || strip.room(i, side) < (theme.walls ? 2 : 10)) continue
     const [x, y, z] = strip.ground(i, side, wall + (theme.walls ? 1.6 : 2.4))
@@ -219,6 +274,78 @@ export function addFurniture(site: Site, out: Builder, lamps: Builder, stands: {
     for (const [a, b] of [[-0.75, -1], [0.75, -1], [0.75, 1], [-0.75, 1]]) out.box(x - dz * a + dx * b, y + 1, z + dx * a + dz * b, 0.08, 2.1, 0.08, dx, dz, steel)
     out.box(x, y + 3.1, z, 2.1, 0.14, 2.6, dx, dz, orange)
     out.box(x - dx * 1.6, y + 1.6, z - dz * 1.6, 1.05, 0.8, 0.14, dx, dz, dark)
+    person(x + dx * 2.1, y, z + dz * 2.1, dx, dz, orange)
+    if (next() < 0.6) person(x + dx * 3 - dz * 0.5, y, z + dz * 3 + dx * 0.5, dx, dz, orange)
+    if (theme.walls) continue
+    // The light panel by the rail, on a pole with a yellow and black edge.
+    const [px, py, pz] = strip.ground(i, side, wall + 0.7)
+    const [bx, bz] = [px - dx * 5, pz - dz * 5]
+    out.box(bx, py - 0.5, bz, 0.12, 2.6, 0.12, dx, dz, steel)
+    out.box(bx, py + 1.9, bz, 1.5, 1.1, 0.12, dx, dz, yellow)
+    out.box(bx - dx * 0.06, py + 2, bz - dz * 0.06, 1.3, 0.9, 0.08, dx, dz, dark)
+  }
+
+  if (!theme.walls) {
+    // Camera towers on the outside of every second corner or so.
+    let last = -1e9
+    for (let i = 0; i < n; i++) {
+      const { bend, pose, bridge } = strip.all[i]
+      if (bridge || Math.abs(bend) < 1 / 140 || (i - last) * STEP < 420) continue
+      const side = bend > 0 ? -1 : 1
+      const wall = barrierAt(site, i, side)
+      if (Number.isNaN(wall)) continue
+      const [x, y, z] = strip.ground(i, side, wall + 4.5)
+      if (!clear(x, z, 2)) continue
+      last = i
+      const { dx, dz } = pose
+      const high = 4.5 + next() * 2.5
+      out.kind = plain
+      for (const [a, b] of [[-0.9, -0.9], [0.9, -0.9], [0.9, 0.9], [-0.9, 0.9]]) {
+        const [lx, lz] = [x - dz * a + dx * b, z + dx * a + dz * b]
+        out.box(lx, y - 1, lz, 0.08, high + 2, 0.08, dx, dz, steel)
+      }
+      for (let h = 1; h < high; h += 1.6) for (const k of [-0.9, 0.9]) {
+        out.box(x + dx * k, y + h, z + dz * k, 1.8, 0.06, 0.06, dx, dz, steel)
+        out.box(x - dz * k, y + h + 0.8, z + dx * k, 0.06, 0.06, 1.8, dx, dz, steel)
+      }
+      out.box(x, y + high - 0.1, z, 2, 0.12, 2, dx, dz, dark)
+      for (const k of [-0.9, 0.9]) out.box(x + dx * k, y + high + 0.95, z + dz * k, 1.8, 0.06, 0.06, dx, dz, steel)
+      person(x - dz * side * 0.4, y + high, z + dx * side * 0.4, dx, dz, navy)
+      // The camera looks back up the road.
+      const [cx, cz] = [x + dz * side * 0.4 - dx * 0.2, z - dx * side * 0.4 - dz * 0.2]
+      out.box(cx, y + high, cz, 0.12, 1.2, 0.12, dx, dz, dark)
+      out.box(cx, y + high + 1.2, cz, 0.34, 0.36, 0.9, dx, dz, dark)
+    }
+    // Cars, vans and tractors that stand ready behind the rail.
+    for (let m = 210; m < course.length; m += 520) {
+      const i = Math.floor(((m + next() * 160) / course.length) * n) % n
+      const side = strip.all[i].bend > 0 ? -1 : 1
+      const wall = barrierAt(site, i, side)
+      if (Number.isNaN(wall) || strip.all[i].bridge) continue
+      const [x, y, z] = strip.ground(i, side, wall + 5)
+      if (!clear(x, z, 3)) continue
+      const { dx, dz } = strip.all[i].pose
+      const part = (f: number, up: number, wide: number, tall: number, long: number, color: THREE.Color) => out.box(x + dx * f, y + up, z + dz * f, wide, tall, long, dx, dz, color)
+      const sort = next()
+      out.kind = plain
+      if (sort < 0.4) {
+        // A tractor with a lifting arm, to take cars away.
+        part(-0.2, 0.7, 1.9, 1, 4.2, yellow)
+        part(-0.5, 1.7, 1.4, 1.2, 1.5, glass)
+        part(-0.5, 2.9, 1.6, 0.12, 1.7, yellow)
+        part(2.6, 2.4, 0.3, 0.3, 4.4, dark)
+        for (const f of [-1.5, 1.2]) part(f, 0, 2.3, 1.2, 1.2, dark)
+      } else {
+        const van = sort > 0.7
+        const paint = van ? white : c('#b3bcc2')
+        part(0, 0.35, 1.9, van ? 1.2 : 0.65, van ? 5.4 : 4.5, paint)
+        part(van ? -0.5 : -0.3, van ? 1.55 : 1, 1.7, van ? 0.85 : 0.5, van ? 4.2 : 2.4, van ? paint : glass)
+        part(van ? 1.75 : -0.3, van ? 1.5 : 1.5, 1.66, van ? 0.6 : 0.05, van ? 0.5 : 2, van ? glass : paint)
+        part(-0.4, van ? 2.4 : 1.55, 1.2, 0.14, 0.3, orange)
+        part(0, 0.7, 1.93, 0.16, van ? 5 : 4.2, orange)
+        for (const f of [-1.5, 1.5]) part(f, 0, 1.94, 0.66, 0.66, dark)
+      }
+    }
   }
 
   for (const { block, plan } of stands) {
@@ -299,6 +426,7 @@ export function addFurniture(site: Site, out: Builder, lamps: Builder, stands: {
       const { dx, dz } = strip.all[i].pose
       out.kind = plain
       out.box(x, y - 1, z, 0.34, 15.5, 0.34, dx, dz, steel)
+      posts.push(new THREE.Vector2(x, z))
       const [ix, iz] = [dz * side, -dx * side]
       out.box(x + ix * 1.1, y + 14, z + iz * 1.1, 2.6, 0.2, 0.3, dx, dz, steel)
       for (const k of [-1.3, 0, 1.3]) {
@@ -308,6 +436,7 @@ export function addFurniture(site: Site, out: Builder, lamps: Builder, stands: {
       }
     }
   }
+  return posts
 }
 
 function tent(out: Builder, x: number, y: number, z: number, wide: number, dx: number, dz: number, color: THREE.Color) {
@@ -323,8 +452,9 @@ function tent(out: Builder, x: number, y: number, z: number, wide: number, dx: n
   })
 }
 
-/** The start lights, on a truss across the road just past the start line. */
-export function addGantry(course: Course, out: Builder, lamps: Builder) {
+/** The start lights, on a truss across the road just past the start line. Returns where the lamps are, two for each light. */
+export function addGantry(course: Course, out: Builder, lamps: Builder): THREE.Matrix4[] {
+  const places: THREE.Matrix4[] = []
   const line = (course.startLine() + 12) / course.length
   const p = course.at(line)
   const { left, right } = course.edges(line)
@@ -345,7 +475,6 @@ export function addGantry(course: Course, out: Builder, lamps: Builder) {
       out.box(x, p.y + h, z, 0.8, 0.07, 0.07, p.dx, p.dz, steel)
     }
   }
-  const [mx, mz] = at((from + to) / 2)
   for (const up of [6.7, 7.8]) for (const b of [-0.4, 0.4]) {
     const [x, z] = at((from + to) / 2, b)
     out.box(x, p.y + up, z, to - from + 0.8, 0.12, 0.12, p.dx, p.dz, steel)
@@ -354,11 +483,13 @@ export function addGantry(course: Course, out: Builder, lamps: Builder) {
     const [x, z] = at(off, b)
     out.box(x, p.y + 6.7, z, 0.06, 1.1, 0.06, p.dx, p.dz, steel)
   }
-  void mx
-  void mz
   for (let i = -2; i <= 2; i++) {
     const [x, z] = at((right - left) / 2 + i * 1.3)
     out.box(x, p.y + 5.2, z, 0.8, 1.5, 0.4, p.dx, p.dz, dark)
-    for (const h of [5.4, 6]) lamps.box(x - p.dx * 0.22, p.y + h, z - p.dz * 0.22, 0.5, 0.45, 0.1, p.dx, p.dz, red)
+    for (const h of [5.4, 6]) {
+      lamps.box(x - p.dx * 0.22, p.y + h, z - p.dz * 0.22, 0.5, 0.45, 0.1, p.dx, p.dz, red)
+      places.push(new THREE.Matrix4().makeRotationY(Math.atan2(-p.dx, -p.dz)).setPosition(x - p.dx * 0.29, p.y + h + 0.22, z - p.dz * 0.29))
+    }
   }
+  return places
 }

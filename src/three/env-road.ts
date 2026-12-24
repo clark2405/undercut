@@ -97,11 +97,12 @@ export function joined(course: Course, lane: THREE.Vector2[]): THREE.Vector2[] {
   if (lane.length < 2) return lane
   const end = (from: THREE.Vector2, before: THREE.Vector2) => {
     const s = course.survey(from.x, from.y)
+    if (s.away < 9) return []
     const c = course.at(s.progress)
     const side = (from.x - c.x) * -c.dz + (from.y - c.z) * c.dx
     const way = (from.x - before.x) * c.dx + (from.y - before.y) * c.dz > 0 ? 1 : -1
     const e = course.edges(s.progress)
-    const target = Math.sign(side) * ((side < 0 ? e.left : e.right) - 2)
+    const target = Math.sign(side) * ((side < 0 ? e.left : e.right) - 3.7)
     const long = Math.min(140, Math.max(30, Math.abs(side - target) * 7))
     return Array.from({ length: 12 }, (_, i) => {
       const f = (i + 1) / 12
@@ -124,12 +125,12 @@ class Surface {
   private index: number[] = []
 
   /** `road` is metres right of the centre line, metres along, then the road's width to each side. */
-  point(p: Point, road: [number, number, number, number], kind: number, brake = 0, color = WHITE) {
+  point(p: Point, road: [number, number, number, number], kind: number, brake = 0, color = WHITE, line = 0) {
     this.position.push(...p)
     this.road.push(...road)
-    this.kind.push(kind, brake)
+    this.kind.push(kind, brake, line)
     this.color.push(color.r, color.g, color.b)
-    return this.kind.length / 2 - 1
+    return this.kind.length / 3 - 1
   }
 
   face(a: number, b: number, c: number, d: number) {
@@ -146,7 +147,7 @@ class Surface {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3))
     g.setAttribute('road', new THREE.Float32BufferAttribute(this.road, 4))
-    g.setAttribute('kind', new THREE.Float32BufferAttribute(this.kind, 2))
+    g.setAttribute('kind', new THREE.Float32BufferAttribute(this.kind, 3))
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3))
     g.setIndex(this.index)
     g.computeVertexNormals()
@@ -155,7 +156,6 @@ class Surface {
 }
 
 const WHITE = new THREE.Color('#ffffff')
-const mix = (a: Point, b: Point, f: number): Point => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
 
 /** The point `off` metres to the right of the centre line, `up` metres above the road. */
 export const beside = (s: Section, off: number, up = 0): Point =>
@@ -164,9 +164,12 @@ export const beside = (s: Section, off: number, up = 0): Point =>
 /** Height of the ground `off` metres to the side, on the strip or on the open land beyond it. */
 export class Strip {
   private outer: Float32Array
+  /** How far across the strip it stays level beside the road before a steep bank starts, from 0 to 1. */
+  private shelf: Float32Array
 
   constructor(private course: Course, readonly all: Section[]) {
     this.outer = new Float32Array(all.length * 2)
+    this.shelf = new Float32Array(all.length * 2).fill(1 / 3)
     all.forEach((s, i) => {
       if (s.bridge) return
       for (const side of [-1, 1] as const) {
@@ -179,6 +182,32 @@ export class Strip {
   edge = (i: number, side: number) => (side < 0 ? -this.all[i].left : this.all[i].right)
   room = (i: number, side: number) => (side < 0 ? this.all[i].roomLeft : this.all[i].roomRight)
 
+  /** Keeps the ground level as far as the barriers, which stand `walls` metres beyond the edges of the road. */
+  shelve(walls: ArrayLike<number>) {
+    this.shelf = this.shelf.map((f, k) => {
+      const room = this.room(k >> 1, k % 2 ? 1 : -1)
+      return walls[k] >= 0 && room > 1 ? Math.max(0.2, Math.min(0.85, (walls[k] + 1) / room)) : f
+    })
+  }
+
+  /** Where the slope across the strip changes, as shares of its width. */
+  folds(i: number, side: -1 | 1) {
+    const s = this.shelf[i * 2 + (side > 0 ? 1 : 0)]
+    return [0, s, (1 + s) / 2, 1]
+  }
+
+  /** Height of the ground at a place, on the strip or beyond it. */
+  top(x: number, z: number): number {
+    const s = this.course.survey(x, z)
+    const n = this.all.length
+    const i = Math.floor((((s.progress % 1) + 1) % 1) * n)
+    const { pose } = this.all[i]
+    const off = (x - pose.x) * -pose.dz + (z - pose.z) * pose.dx
+    const side = off < 0 ? -1 : 1
+    const d = Math.abs(off) - Math.abs(this.edge(i, side))
+    return d < 0 || d > this.room(i, side) ? s.y : Math.max(s.y, this.ground(i, side, d)[1])
+  }
+
   /** `d` is metres beyond the edge of the road. */
   ground(i: number, side: -1 | 1, d: number): Point {
     const s = this.all[i]
@@ -186,9 +215,15 @@ export class Strip {
     const [x, , z] = beside(s, this.edge(i, side) + d * side)
     if (d > room) return [x, this.course.survey(x, z).y, z]
     const inner = s.pose.y - 0.02
-    return [x, inner + (this.outer[i * 2 + (side > 0 ? 1 : 0)] - inner) * (d / Math.max(room, 0.1)), z]
+    const k = i * 2 + (side > 0 ? 1 : 0)
+    const [rise, t, flat] = [this.outer[k] - inner, d / Math.max(room, 0.1), this.shelf[k]]
+    const gentle = Math.max(-0.08 * room, Math.min(0.08 * room, rise))
+    return [x, inner + gentle * t + (rise - gentle) * Math.max(0, (t - flat) / (1 - flat)), z]
   }
 }
+
+/** Metres right of the middle of the road where cars run, if the course knows. */
+const racingLine = (course: Course & { line?: (progress: number) => number }, progress: number) => course.line?.(progress) ?? 0
 
 /** The road with its kerbs, painted lines and pit lane, and the strip of land on either side. */
 export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]) {
@@ -199,10 +234,10 @@ export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]
   for (let i = 0; i <= n; i++) {
     const s = all[i % n]
     const along = (i / n) * course.length
-    rows.push([-s.left, 0, s.right].map((off) => road.point(beside(s, off), [off, along, s.left, s.right], KIND.road, s.brake)))
+    rows.push([-s.left, 0, s.right].map((off) => road.point(beside(s, off), [off, along, s.left, s.right], KIND.road, s.brake, WHITE, racingLine(course, i / n))))
   }
   const deck = new THREE.Color('#8b8f92')
-  const verge = { position: [] as number[], away: [] as number[], index: [] as number[] }
+  const verge = { position: [] as number[], away: [] as number[], brink: [] as number[], index: [] as number[] }
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n
     const [a, b] = [all[i], all[j]]
@@ -229,14 +264,16 @@ export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]
       const [wa, wb] = [strip.room(i, side), strip.room(j, side)]
       const row = (k: number, w: number, e: number) => {
         const s = all[k]
-        const outer = strip.ground(k, side, w)
         const low = strip.ground(k, side, w + 5)
-        const points = [0, 0.33, 0.66, 1].map((f) => mix(beside(s, e * side, -0.02), outer, f))
+        const folds = strip.folds(k, side)
+        const points = folds.map((f) => strip.ground(k, side, w * f))
         points.push([low[0], low[1] - 2, low[2]])
         const first = verge.away.length
         points.forEach((v, f) => {
           verge.position.push(...v)
-          verge.away.push(e + (w * Math.min(f, 3)) / 3)
+          const d = w * (folds[f] ?? 1)
+          verge.away.push(e + d)
+          verge.brink.push(1 - (d - 1.45 * (side < 0 ? s.kerbLeft : s.kerbRight)) / 5)
         })
         return first
       }
@@ -248,11 +285,12 @@ export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]
     }
   }
   startLine(course, road)
-  pitRoad(course, gpsLane, road)
+  pitRoad(course, strip, gpsLane, road)
 
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(verge.position, 3))
   g.setAttribute('away', new THREE.Float32BufferAttribute(verge.away, 1))
+  g.setAttribute('brink', new THREE.Float32BufferAttribute(verge.brink, 1))
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(verge.position.length).fill(1), 3))
   g.setIndex(verge.index)
   g.computeVertexNormals()
@@ -287,50 +325,87 @@ function startLine(course: Course, road: Surface) {
   })
 }
 
-function pitRoad(course: Course, lane: THREE.Vector2[], road: Surface) {
+function pitRoad(course: Course, strip: Strip, lane: THREE.Vector2[], road: Surface) {
   const tar = new THREE.Color('#585b5f')
   const line = new THREE.Color('#dfe2e0')
   const rows = lane.map((p, i) => {
     const [a, b] = [lane[Math.max(i - 1, 0)], lane[Math.min(i + 1, lane.length - 1)]]
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
     const [dx, dz] = [(b.x - a.x) / len, (b.y - a.y) / len]
-    const y = course.survey(p.x, p.y).y + 0.07
+    // Above the grass all the way across, which slopes there and may belong to two roads.
+    const y = Math.max(...[-3.6, 0, 3.6].map((off) => strip.top(p.x - dz * off, p.y + dx * off))) + 0.07
     return (off: number, up = 0): Point => [p.x - dz * off, y + up, p.y + dx * off]
   })
   // The ends run into the road itself, where the lane has no lines of its own.
   const away = lane.map((p) => course.survey(p.x, p.y).away)
+  // How far across it reaches to each side: it stops at the edge of the road instead of lying on top of it.
+  const across = lane.map((p, i): [number, number] => {
+    const s = course.survey(p.x, p.y)
+    const c = course.at(s.progress)
+    const e = course.edges(s.progress)
+    const side = (p.x - c.x) * -c.dz + (p.y - c.z) * c.dx
+    const beside = strip.all[Math.floor((((s.progress % 1) + 1) % 1) * strip.all.length)]
+    const kerb = 1.45 * (side < 0 ? beside.kerbLeft : beside.kerbRight)
+    const short = (side < 0 ? e.left : e.right) + kerb - 0.05 - Math.abs(side)
+    if (short <= -3.6) return [-3.6, 3.6]
+    const edge = Math.min(3.6, short)
+    const [q, r] = [rows[i](0), rows[i](1)]
+    const outward = ((r[0] - q[0]) * -c.dz + (r[2] - q[2]) * c.dx) * (side < 0 ? -1 : 1) > 0
+    return outward ? [edge, 3.6] : [-3.6, -edge]
+  })
+  // Where it runs along the road for its last metres only a ragged strip would be left. It narrows to a point before that.
+  for (const order of [across, [...across].reverse()]) {
+    const wide = order.findIndex(([n, f]) => f - n > 2.6)
+    order.slice(0, Math.max(wide, 0)).forEach((a) => (Math.abs(a[0]) < 3.6 ? (a[0] = a[1]) : (a[1] = a[0])))
+  }
   for (let i = 0; i + 1 < rows.length; i++) {
     const near = Math.min(away[i], away[i + 1])
-    if (near < 5) continue
     const [a, b] = [rows[i], rows[i + 1]]
-    road.patch([a(-3.6), a(3.6), b(3.6), b(-3.6)], KIND.plain, tar)
+    const [[a0, a1], [b0, b1]] = [across[i], across[i + 1]]
+    if (a1 - a0 + b1 - b0 < 0.1) continue
+    road.patch([a(a0), a(a1), b(b1), b(b0)], KIND.plain, tar)
     if (near > 11) {
       for (const s of [-3.6, 3.45]) road.patch([a(s, 0.03), a(s + 0.15, 0.03), b(s + 0.15, 0.03), b(s, 0.03)], KIND.paint, line)
     }
   }
 }
 
-export function roadMaterial(look: GroundLook, place: Place, theme: Theme) {
+export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunnels: THREE.Vector2[] = []) {
   const kerb = [0, 1, 2, 3].map((i) => new THREE.Color(place.kerb[i % place.kerb.length]))
   const uniforms = {
     kerbs: { value: kerb },
     tints: { value: place.kerb.length },
     // City streets are older and lighter than race tracks.
-    tar: { value: new THREE.Color(theme.walls ? '#504d49' : '#484643') },
+    glow: { value: theme.walls && theme.sky === 'night' ? 0.035 : 0 },
+    /** Where the road runs under lamps, in metres of the lap. */
+    tubes: { value: [0, 1].map((i) => tunnels[i] ?? new THREE.Vector2(-9, -9)) },
+    tar: { value: new THREE.Color(theme.walls ? '#58585a' : '#575656') },
   }
   return groundMaterial(look, 'road', {
-    vertexHead: 'attribute vec4 road;\nattribute vec2 kind;\nvarying vec4 vRoad;\nvarying vec2 vKind;',
+    vertexHead: 'attribute vec4 road;\nattribute vec3 kind;\nvarying vec4 vRoad;\nvarying vec3 vKind;',
     vertex: 'vRoad = road;\nvKind = kind;',
     head: `
       varying vec4 vRoad;
-      varying vec2 vKind;
+      varying vec3 vKind;
       uniform vec3 kerbs[4];
       uniform float tints;
       uniform vec3 tar;
+      uniform float glow;
+      uniform vec2 tubes[2];
+      vec3 neon(float i) { return 0.5 + 0.5 * cos(6.2832 * (fract(sin(i * 12.989) * 43758.5) + vec3(0.0, 0.33, 0.67))); }
       float chance(float n) { return fract(sin(n * 91.345) * 47453.5453); }
       // How much of this pixel a painted line covers.
       float stripe(float at, float middle, float wide, float px) {
         return clamp((wide * 0.5 + px * 0.5 - abs(at - middle)) / px, 0.0, 1.0) * min(1.0, wide / px + 0.15);
+      }
+      // A pair of skid marks in each length of road, somewhere across it and never quite straight.
+      float skid(float lane, float along, float every, float seed, float px) {
+        float lot = floor(along / every) + seed * 57.0;
+        float f = fract(along / every);
+        float from = 0.05 + 0.4 * chance(lot);
+        float to = from + 0.2 + 0.32 * chance(lot + 0.31);
+        float shift = (chance(lot + 0.57) - 0.5) * 3.4 + (f - from) * (chance(lot + 0.83) - 0.5) * 2.2;
+        return smoothstep(from, from + 0.12, f) * smoothstep(to, to - 0.05, f) * stripe(abs(lane - shift), 0.8, 0.27, px) * (0.4 + 0.6 * chance(lot + 0.11));
       }
       vec3 tooth(float i) { return kerbs[int(mod(i, tints) + 0.5)]; }`,
     paint: `
@@ -341,46 +416,72 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme) {
       float broad = texture2D(tone, at / 43.0).a;
       // Pale stones in the tar, seen only from close by.
       float stone = texture2D(tone, at.yx / 0.62 + 0.17).r;
-      vec3 face = tar * (0.34 + 0.78 * near1.r + 0.36 * stone + 0.35 * smoothstep(0.78, 0.95, stone)) * (0.86 + 0.28 * near2.a) * (0.84 + 0.32 * broad);
-      slopes = (texture2D(bump, at / 1.35).rg * 2.0 - 1.0) * 0.55;
-      gloss = 0.9 - 0.12 * near1.r;
+      // Bigger grain that still shows from the chase camera, turned so that its repeats do not line up.
+      vec2 askew = mat2(0.788, -0.616, 0.616, 0.788) * at;
+      float grain = texture2D(tone, askew / 2.3).b;
+      float worn2 = texture2D(tone, askew / 3.7 + 0.4).a;
+      vec3 face = tar * (0.2 + 0.62 * near1.r + 0.34 * stone + 0.4 * grain + 0.4 * smoothstep(0.78, 0.95, stone)) * (0.8 + 0.22 * near2.a + 0.18 * worn2) * (0.82 + 0.36 * broad);
+      slopes = (texture2D(bump, at / 1.35).rg * 2.0 - 1.0) * 0.6 + (texture2D(bump, askew / 2.3).ba * 2.0 - 1.0) * 0.4;
+      gloss = 0.88 - 0.16 * near1.r;
       float dry = 1.0;
       if (vKind.x < 0.5) {
         float brake = vKind.y;
-        // Rubber: a broad dark band where the cars run, darker again under the wheels.
-        float wheels = exp(-pow((abs(off) - 0.82) / 0.42, 2.0));
-        float band = exp(-pow(off / (2.3 + broad), 4.0));
-        float rubber = band * 0.3 + wheels * 0.24 * band + brake * band * 0.16;
+        float px = max(fwidth(off), 0.0005);
+        // Rubber: a dark track under each wheel, over a fainter band where the cars spread out.
+        float lane = off - vKind.z + (texture2D(tone, vec2(0.37, along / 390.0)).a - 0.5) * 0.7;
+        float beside = abs(lane) - 0.86;
+        float wheels = exp(-pow(beside / 0.33, 2.0));
+        float band = exp(-pow(lane / (1.9 + broad), 4.0));
+        // Long streaks left by single cars break up both.
+        float streak = texture2D(tone, vec2(off / 3.1, along / 160.0)).a;
+        float thin = texture2D(tone, vec2(off / 0.9 + 0.2, along / 71.0)).a;
+        float rubber = band * (0.12 + 0.2 * streak) + wheels * (0.26 + 0.2 * thin) + brake * band * 0.12;
+        face *= 0.9 + 0.2 * thin;
+        // Dust settles where nobody drives.
+        float dusty = smoothstep(2.6, 5.4, abs(lane)) * (0.5 + 0.5 * near2.a);
+        face *= mix(vec3(1.0), vec3(1.2, 1.17, 1.1), dusty);
         // Tyre marks where cars brake, long and thin.
-        float mark = texture2D(tone, vec2(off / 5.3, along / 210.0)).a;
-        float mark2 = texture2D(tone, vec2(off / 2.1 + 0.37, along / 95.0)).a;
-        rubber += smoothstep(0.55, 0.8, mark * 0.5 + mark2 * 0.5) * brake * 0.42 * exp(-pow(off / 3.4, 4.0));
-        face *= 1.0 - min(rubber, 0.68);
-        gloss -= rubber * 0.3;
+        float mark = texture2D(tone, vec2(lane / 5.3, along / 210.0)).a;
+        float mark2 = texture2D(tone, vec2(lane / 2.1 + 0.37, along / 95.0)).a;
+        float hard = smoothstep(0.12, 0.6, brake);
+        rubber += smoothstep(0.55, 0.8, mark * 0.5 + mark2 * 0.5) * brake * 0.3 * exp(-pow(lane / 3.4, 4.0));
+        rubber += (skid(lane, along, 47.0, 1.0, px) + skid(lane, along + 19.0, 71.0, 2.0, px) + skid(lane, along + 7.0, 33.0, 3.0, px)) * (0.04 + 0.42 * hard);
+        face *= 1.0 - min(rubber, 0.72);
+        // Rubber fills the gaps between the stones, so the line is smoother and shines a little.
+        gloss -= min(rubber, 0.7) * 0.12;
+        slopes *= 1.0 - 0.45 * min(rubber, 0.7);
         dry = 1.0 - band * 0.75 * smoothstep(1.0, 0.35, wet);
         // Bits of rubber thrown off line.
-        float litter = smoothstep(2.4, 3.2, abs(off)) * smoothstep(5.6, 4.2, abs(off));
-        face *= 1.0 - 0.55 * litter * step(0.7, texture2D(tone, at / 0.93).b * texture2D(tone, at / 1.37).b * 1.35) * smoothstep(40.0, 12.0, length(vViewPosition));
+        float litter = smoothstep(2.4, 3.2, abs(lane)) * smoothstep(5.6, 4.2, abs(lane));
+        face *= 1.0 - 0.45 * litter * step(0.7, texture2D(tone, at / 0.93).b * texture2D(tone, at / 1.37).b * 1.35) * smoothstep(40.0, 12.0, length(vViewPosition));
         // Joints between the strips the road was laid in, and across it where work stopped.
-        float px = max(fwidth(off), 0.0005);
         float seam = stripe(off, 1.9 - vRoad.z * 0.5 + 1.0, 0.035, px) + stripe(off, vRoad.w * 0.5 + 0.7, 0.035, px);
         float day = floor(along / 173.0);
         float line = fract(along / 173.0) * 173.0;
         seam += stripe(line, 40.0 + 90.0 * chance(day), 0.05, max(fwidth(along), 0.0005));
-        face *= 1.0 - 0.2 * min(seam, 1.0);
-        face *= 0.94 + 0.12 * chance(day + 7.0);
+        face *= 1.0 - 0.34 * min(seam, 1.0);
+        // Each strip was laid on its own day, and a third of the lap has been laid again since.
+        float strip2 = floor((off + 60.0) / 3.7);
+        face *= 0.95 + 0.1 * chance(day * 3.0 + strip2);
+        float fresh = step(line, 40.0 + 90.0 * chance(day)) * step(0.62, chance(day + 7.0));
+        face *= 1.0 - 0.17 * fresh;
         // A few repaired patches with sealed edges.
         float lot = floor(along / 61.0);
-        if (chance(lot + 3.0) > 0.72) {
+        if (chance(lot + 3.0) > 0.58) {
           vec2 mid = vec2((chance(lot) - 0.5) * 7.0, 61.0 * (0.3 + 0.4 * chance(lot + 1.0)));
           vec2 half2 = vec2(0.8 + 1.3 * chance(lot + 2.0), 2.0 + 9.0 * chance(lot + 4.0));
           vec2 gap = half2 - abs(vec2(off, fract(along / 61.0) * 61.0) - mid);
           float inner = min(gap.x, gap.y);
-          face *= 1.0 - 0.16 * step(0.0, inner) - 0.3 * stripe(inner, 0.0, 0.05, max(fwidth(inner), 0.0005));
+          float patch2 = clamp(inner / max(fwidth(inner), 0.0005) + 0.5, 0.0, 1.0);
+          float sealed2 = stripe(inner, 0.0, 0.07 + 0.05 * near2.a, max(fwidth(inner), 0.0005));
+          face *= 1.0 - (chance(lot + 5.0) > 0.35 ? 0.22 : -0.14) * patch2 - 0.42 * sealed2;
+          gloss += 0.08 * sealed2;
         }
         // White lines at both edges.
         float rim = min(off + vRoad.z, vRoad.w - off);
-        float paint2 = stripe(rim, 0.09, 0.17, px) * (0.9 - 0.45 * smoothstep(0.55, 0.85, near2.a));
+        // Scuffed, and nearly gone where the line runs over them.
+        float scuff = smoothstep(0.42, 0.72, worn2 * 0.5 + near1.r * 0.3 + 0.3 * exp(-pow(lane / 2.6, 2.0)));
+        float paint2 = stripe(rim, 0.09, 0.17, px) * (0.94 - 0.62 * scuff);
         face = mix(face, vec3(0.78, 0.79, 0.77) * (0.8 + 0.25 * near1.r), paint2);
         gloss = mix(gloss, 0.62, paint2);
       } else if (vKind.x < 1.5) {
@@ -393,7 +494,12 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme) {
         block = mix(block, blend, smoothstep(0.6, 1.6, soft));
         float worn = 0.62 + 0.3 * near1.r + 0.2 * near2.a;
         float black = exp(-pow((off - 0.45) / 0.5, 2.0)) * (0.3 + 0.4 * smoothstep(0.35, 0.75, broad));
+        // Paint chips down to the concrete, most of all along the edge the tyres hit.
+        float chip = smoothstep(0.66, 0.78, near2.a * 0.55 + near1.r * 0.3 + 0.3 * smoothstep(0.5, 0.0, off));
+        block = mix(block, vec3(0.3, 0.29, 0.27), chip * 0.7);
         face = block * worn * (1.0 - black);
+        // The far side drops into the grass and stays dirty.
+        face *= mix(vec3(1.0), vec3(0.52, 0.47, 0.36), smoothstep(1.02, 1.3, off));
         slopes = vec2(0.0);
         if (soft < 0.16) face *= 0.86 + 0.14 * smoothstep(0.1, 0.35, abs(fract(along / 0.25) - 0.5) * 2.0);
         gloss = 0.72;
@@ -406,9 +512,23 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme) {
       }
       // Wet tarmac is darker and shines, and stands in puddles off the racing line.
       face *= 1.0 - 0.45 * wet * mix(1.0, dry, 0.5);
+      // Signs and lit fronts spill colour on city streets at night.
+      if (glow > 0.0 && vKind.x < 0.5) {
+        float sign2 = along / 90.0;
+        vec3 spill = mix(neon(floor(sign2)), neon(floor(sign2) + 1.0), smoothstep(0.2, 0.8, fract(sign2)));
+        totalEmissiveRadiance += spill * glow * (0.35 + 0.65 * grain) * smoothstep(0.0, 1.0, abs(off) / max(vRoad.z, 1.0)) * (1.0 + 1.5 * wet);
+      }
       gloss = mix(gloss, 0.3, wet * mix(0.75, 1.0, dry));
       slopes *= 1.0 - 0.6 * wet;
       still = pools(dry);
+      // Warm lamps in a tunnel, in two rows, that shine a little on the polished line.
+      float tube = max(smoothstep(-2.0, 14.0, along - tubes[0].x) * smoothstep(-2.0, 14.0, tubes[0].y - along), smoothstep(-2.0, 14.0, along - tubes[1].x) * smoothstep(-2.0, 14.0, tubes[1].y - along));
+      if (tube > 0.0 && vKind.x < 1.5) {
+        float rows = exp(-pow((off + vRoad.z - 1.4) / 1.5, 2.0)) + exp(-pow((vRoad.w - 1.4 - off) / 1.5, 2.0));
+        totalEmissiveRadiance += face * vec3(1.0, 0.74, 0.42) * tube * (1.5 + 0.9 * rows);
+        face *= 1.0 - 0.55 * tube;
+        still *= 1.0 - tube;
+      }
       diffuseColor.rgb = face;`,
   }, uniforms, { vertexColors: true })
 }

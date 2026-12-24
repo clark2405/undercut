@@ -53,7 +53,7 @@ describe('car models', () => {
 
   it.each(generations)('%i cars stay within the triangle budget, wheels included', (generation) => {
     const total = (level: Level) => triangles(buildCar(generation, level)) + 4 * triangles(buildWheel(generation, level))
-    expect(total(0)).toBeLessThan(25000)
+    expect(total(0)).toBeLessThan(33000)
     expect(total(1)).toBeLessThan(14000)
     expect(total(2)).toBeLessThan(4000)
   })

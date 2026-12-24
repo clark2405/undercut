@@ -1,0 +1,106 @@
+/* The opening: the paddock fills the window, with one panel over it */
+.waiting > :not(.stage) { display: none; }
+.waiting .stage { grid-row: 1 / -1; --left: 468px; --right: 24px; --top: 72px; --bottom: 24px; }
+.home { display: flex; align-items: center; gap: 8px; height: 38px; margin-left: -12px; padding: 0 12px 0 8px; border-radius: 999px; }
+.home:hover { background: var(--fill); }
+.home b { font-size: 17px; font-weight: 800; font-stretch: 118%; letter-spacing: -.02em; }
+.opening .top .brand { padding-right: 18px; }
+.opening .top .about { grid-column: 3; }
+
+.paddock { position: absolute; z-index: 2; left: 24px; top: 84px; bottom: 24px; width: 420px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+.paddock > * { pointer-events: auto; background: var(--panel); }
+.paddock-text { padding: 24px 24px 4px; border-radius: 22px 22px 0 0; overflow: hidden auto; scrollbar-width: thin; }
+.paddock header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.paddock header p { color: var(--soft); font-weight: 550; }
+.paddock h1 { margin-top: 2px; font-size: 36px; line-height: 1.02; font-weight: 800; font-stretch: 114%; letter-spacing: -.03em; text-wrap: balance; }
+.paddock header .outline { flex: none; width: 92px; height: 92px; }
+.paddock .race-name { width: 100%; height: 46px; margin-top: 16px; padding: 0 16px; }
+.paddock .race-name span { margin-right: auto; font-weight: 600; }
+.paddock dl { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; margin: 20px 0 16px; }
+.paddock dt { font-size: 13px; color: var(--soft); }
+.paddock dd { font-size: 16px; font-weight: 650; line-height: 1.3; }
+.paddock dd small { font-weight: 450; }
+.specials { padding: 14px 0 12px; border-top: 1px solid var(--line); }
+.specials h2 { font-size: 14px; font-weight: 650; }
+.specials ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; }
+.specials li { position: relative; padding: 3px 0 3px 14px; }
+.specials li::before { content: ''; position: absolute; left: 0; top: 7px; bottom: 7px; width: 4px; border-radius: 2px; background: var(--team, var(--soft)); }
+.paddock footer { padding: 14px 24px 24px; border-radius: 0 0 22px 22px; }
+.from > span { display: block; margin-bottom: 6px; font-size: 13px; color: var(--soft); }
+.from .views { box-shadow: none; background: var(--fill); padding: 3px; }
+.from .views button { min-height: 34px; padding: 0 6px; font-size: 13.5px; }
+.start { width: 100%; height: 58px; margin-top: 16px; border-radius: 16px; background: #e10f1f; color: #fff; font-size: 20px; font-weight: 780; font-stretch: 112%; letter-spacing: -.01em; transition: background .15s, transform .12s; }
+.start:hover:enabled { background: #f3202f; }
+.start:active:enabled { transform: scale(.985); }
+.start:disabled { opacity: 1; background: var(--fill); color: var(--soft); font-size: 16px; font-weight: 600; font-stretch: 100%; }
+
+@media (max-width: 1080px) {
+  .waiting .stage { --left: 412px; --right: 24px; }
+  .paddock { width: 372px; left: 16px; bottom: 16px; }
+  .home b { display: none; }
+  .home { padding: 0 10px; margin: 0; }
+  .opening .top .brand { padding-left: 18px; }
+  .opening .top .brand > b { display: block; }
+}
+@media (max-height: 700px) and (min-width: 861px) {
+  .paddock { top: 72px; bottom: 12px; }
+  .paddock-text { padding-top: 16px; }
+  .paddock header .outline { width: 64px; height: 64px; }
+  .paddock h1 { font-size: 28px; }
+  .paddock .race-name { margin-top: 10px; }
+  .paddock dl { margin: 12px 0; gap: 8px 20px; }
+  .start { height: 50px; margin-top: 12px; }
+}
+/* Phones: the picture above, the panel below it, and the button always in reach */
+@media (max-width: 860px) {
+  .home b { display: block; }
+  .home { height: 44px; margin-left: -8px; padding: 0 8px; }
+  .opening .top .brand { padding-left: 4px; }
+  .opening .top .about { grid-column: auto; }
+  .waiting .stage { --left: 0px; --right: 0px; --top: 0px; --bottom: 0px; height: min(38dvh, 340px); }
+  .opening { display: flex; flex-direction: column; min-height: 100dvh; }
+  .opening .paddock { order: 1; }
+  .paddock { position: static; display: block; width: auto; }
+  .paddock > * { background: none; border-radius: 0; }
+  .paddock-text { padding: 18px 16px 0; overflow: visible; }
+  .paddock h1 { font-size: 30px; }
+  .paddock header .outline { width: 72px; height: 72px; }
+  .paddock footer { padding: 12px 16px 96px; }
+  .from .views button { min-height: 42px; }
+  .start { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: calc(14px + env(safe-area-inset-bottom)); width: auto; box-shadow: 0 0 0 14px var(--page); border-radius: 16px; }
+  .start:disabled { background: var(--raised); }
+}
+
+/* The five lights: small and above the cars, as on television, so the grid stays in full view */
+.lights { --lamp: 17px; position: absolute; z-index: 2; top: 72px; left: var(--left); right: var(--right); display: flex; justify-content: center; align-items: center; gap: 8px; pointer-events: none; }
+.lights > * { pointer-events: auto; }
+.gantry { display: flex; gap: 5px; padding: 6px; border-radius: 12px; background: #0a0c0ce6; }
+.gantry i { display: grid; gap: 4px; padding: 4px; border-radius: 7px; background: #1d2121; }
+.gantry i::before, .gantry i::after { content: ''; width: var(--lamp); height: var(--lamp); border-radius: 50%; background: #3a1516; }
+.gantry i.lit::before, .gantry i.lit::after { background: radial-gradient(circle at 50% 42%, #ff6a5c, #ff1d1d 46%, #d90612); box-shadow: 0 0 12px #ff1c1ccc; }
+.lights .words { padding: 14px 22px 15px; border-radius: 16px; background: #0a0c0ce6; color: #fff; text-align: center; font-size: 20px; font-weight: 750; }
+.lights .words small { display: block; margin-top: 2px; font-size: 14px; font-weight: 450; color: #c3cac7; }
+.lights button { min-height: 44px; padding: 0 18px; border-radius: 999px; background: #0a0c0ce6; color: #fff; font-weight: 600; }
+.lights button:hover { background: #2a2f2e; }
+.lights.gone { animation: gone .5s .7s both; }
+@keyframes gone { to { opacity: 0; } }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The start again, on a small screen over the race */
+.again { position: absolute; z-index: 2; top: var(--top); left: 0; right: 0; margin: 0 auto; width: 320px; border-radius: 14px; overflow: hidden; background: #0a0c0c; box-shadow: 0 0 0 2px #ffffffd9, 0 12px 32px #0009; animation: drop .4s cubic-bezier(.2, .8, .3, 1); }
+.again[hidden] { display: none; }
+.again canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
+.again span { position: absolute; left: 10px; top: 10px; padding: 2px 9px 3px; border-radius: 6px; background: #0a0c0cd9; color: #fff; font-size: 13px; font-weight: 700; }
+.again button { position: absolute; right: 4px; top: 4px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: #fff; }
+.again button::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: #0a0c0cd9; }
+.again button:hover::before { background: #2a2f2e; }
+.again svg { position: relative; }
+@keyframes drop { from { transform: translateY(calc(-100% - var(--top))); } }
+@media (max-width: 860px) {
+  .lights { --lamp: 14px; top: 10px; }
+  .again { left: auto; right: 10px; width: 176px; }
+  .again button { width: 44px; height: 44px; right: 0; top: 0; }
+}
+/* Phones held sideways have no room for it above the driver's card at full size. */
+@media (max-width: 860px) and (max-height: 500px) { .again { top: 8px; width: 144px; } .again span { left: 6px; top: 6px; padding: 1px 7px 2px; font-size: 12px; } }
+@media (prefers-reduced-motion: reduce) { .again, .lights.gone { animation-duration: .01s; } }

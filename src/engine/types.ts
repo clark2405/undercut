@@ -53,6 +53,8 @@ export interface RaceMeta {
   corners: { n: number; x: number; y: number }[]
   /** Share of laps with no position data, placed from speed and sector times. */
   estimated: number
+  /** The season whose race here lent its usual speeds, gears and pedals, where this race's own are unusable. */
+  borrowed?: number
   rain: [from: number, to: number][]
   neutral: { kind: Neutral; from: number; to: number }[]
   events: RaceEvent[]
