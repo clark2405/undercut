@@ -4,6 +4,7 @@ import type { Course } from '../engine/course'
 import { addBuilding, addSkyline, type Block, builtMaterial, carved, fit, sphereMesh, untangled } from './env-buildings'
 import { asMap, ownOf, paintTexture, type Planted } from './circuits/own'
 import { buildCrossings, crossings, narrowed } from './env-bridge'
+import { Fronts } from './facades'
 import { addBridges, addTown, farArea, farLand, type Span, wetAt } from './env-far'
 import { type Area, groundLook, type GroundLook, horizon, type Lake, landMaterial, nightFade, planTexture, sunAt, terrain, waterMesh } from './env-ground'
 import { type Place, placeOf } from './env-places'
@@ -17,7 +18,7 @@ import { Tunnels } from './env-tunnel'
 import { addFootbridges, addLandmarks, type Deck, mooringsOf, type Placed, placeLandmarks, unwanted } from './landmarks'
 import { Builder, inside, nearLine, outline } from './mesh'
 import { raceStands } from './race-stands'
-import { addRoadside, inWall, lower, wallSpans } from './roadside'
+import { addRoadside, lower } from './roadside'
 import { random } from './textures'
 import type { Theme } from './theme'
 
@@ -128,13 +129,15 @@ export class World {
     }))
     for (const { block } of stands) if (!this.blocks.includes(block)) this.blocks.push(block)
     lower(slug, all, marks.find((m) => m.kind === 'shell')?.pts)
+    const fronts = Fronts.of(slug, course, theme)
+    fronts?.claim(all)
     // A landmark takes the place of the plain buildings the map has there.
     const under = (x: number, z: number) => sights.some((s) => inside(s.pts, x, z))
     this.sights = sights
     const holes = sights.filter((s) => s.stand.h > 2).map((s) => s.pts)
     const houses = untangled(all, stands.map((s) => s.block), (x, z) => !!pits?.(x, z, 0)).filter((b) => {
       const middle = b.box.getCenter(new THREE.Vector2())
-      return b.from !== undefined || (!under(middle.x, middle.y) && !inWall(slug, course, b.pts))
+      return b.from !== undefined || !under(middle.x, middle.y)
     }).flatMap((b) => {
       const parts = b.from === undefined ? carved(b.pts, holes) : [b.pts]
       if (parts[0] === b.pts) return [b]
@@ -146,7 +149,7 @@ export class World {
     }
     this.blocks.push(...(own?.solids?.(course) ?? []))
     const over = crossings(course, this.strip)
-    this.barriers = placeBarriers(course, this.strip, scenery, this.blocks, lane, theme, narrowed(this.strip, over), !!own)
+    this.barriers = placeBarriers(course, this.strip, scenery, this.blocks, lane, theme, narrowed(this.strip, over), !!own, asMap(course, own?.tarmac))
     if (pits) {
       this.barriers.forEach((off, k) => {
         const [i, side] = [k >> 1, k % 2 ? 1 : -1] as const
@@ -204,8 +207,9 @@ export class World {
     for (const house of houses) {
       if (slug === 'las-vegas' && house.h === 112 && fit(house.pts).long > 150) landmark = sphereMesh(house, this.clock)
       else if (house.from !== undefined) this.tunnels.addOver(near, house, new THREE.Color(this.place.over ?? '#dcdad4').multiplyScalar(theme.sky === 'night' ? 0.35 : 0.62))
-      else if (!own?.house?.(plot, house)) addBuilding(town, lamps, house, this.place, theme, next)
+      else if (!own?.house?.(plot, house) && !fronts?.add(house, houses)) addBuilding(town, lamps, house, this.place, theme, next)
     }
+    fronts?.addWalls()
     if (own?.build) this.spans.push(...own.build(plot))
 
     this.tunnels.build(near, lamps, this.strip, night)
@@ -220,13 +224,14 @@ export class World {
     this.spans.push(...addYachts(town, lamps, this.water, course, mooringsOf(slug), bright, night, stands.map((s) => s.block.pts)))
     for (const pts of (far?.pools ?? []).map(outline)) if (pts.length > 2 && !under(pts[0].x, pts[0].y)) this.pool(town, pts, bright)
 
-    this.spans.push(...wallSpans(slug, course))
     const square = far ? farArea(far) : area
     const beyond = horizon(course, square, this.water, this.place)
     const wet = wetAt(this.water)
     if (far) {
       const taken = [...this.blocks]
-      addTown(town, far, course, this.place, theme, (x, z) => !pits?.(x, z, 0) && !taken.some((b) => b.box.containsPoint(new THREE.Vector2(x, z)) && inside(b.pts, x, z)), (pts) => carved(pts, holes))
+      const open = (x: number, z: number) => !pits?.(x, z, 0) && !taken.some((b) => b.box.containsPoint(new THREE.Vector2(x, z)) && inside(b.pts, x, z))
+      fronts?.addFar(far, open)
+      addTown(town, far, course, this.place, theme, (x, z) => open(x, z) && !fronts?.has(x, z), (pts) => carved(pts, holes))
       this.spans.push(...addBridges(town, far, course, (p) => this.tunnels.cover(p, 30) > 0, (x, z, gap) => !pits?.(x, z, gap) && !taken.some((b) => b.box.distanceToPoint(new THREE.Vector2(x, z)) < gap), (x, z) => wet(x, z) !== null))
     }
     const trees = this.trees(scenery, own?.trees?.(course))
@@ -257,7 +262,7 @@ export class World {
     if (bank) this.add(bank, land, false)
     if (far) this.add(farLand(course, far, area, wet), land, false)
     this.add(beyond.geometry, land, false)
-    this.add(road, roadMaterial(this.look, this.place, theme, this.tunnels.list.map((t) => new THREE.Vector2(t.from, t.to).multiplyScalar(course.length))), false)
+    this.add(road, roadMaterial(this.look, this.place, theme, this.tunnels.list.map((t) => new THREE.Vector2(t.from, t.to).multiplyScalar(course.length)), (this.place.lanes ?? []).map((l) => new THREE.Vector2(...l).multiplyScalar(course.length))), false)
     const sea = waterMesh(this.water, beyond.sea, square, this.look, theme, this.clock, this.place.water)
     if (sea) this.put(sea, false)
 
@@ -267,6 +272,9 @@ export class World {
     this.add(town, built.material)
     this.add(seats, crowdMaterial(theme))
     if (landmark) this.put(landmark, false)
+    const dressed = fronts?.meshes(this.look.wet)
+    // Railings are too thin for their shadows to be missed.
+    dressed?.meshes.forEach((mesh, i) => this.put(mesh, i === 0))
     this.add(lamps, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), false)
     this.add(signs, new THREE.MeshStandardMaterial({ map: signTexture(course.replay.meta.corners.map((c) => c.n)), roughness: 0.6 }), false)
     if (!wire.empty) this.put(fenceMesh(wire, theme), false)
@@ -293,7 +301,7 @@ export class World {
 
     // The scene only knows about colour maps, so the other textures go when the land does.
     ground.geometry.addEventListener('dispose', () => {
-      for (const t of [this.look.tone.value, this.look.bump.value, this.look.turf.value, this.look.photo.value, plan, built.texture, map, coat?.texture]) t?.dispose()
+      for (const t of [this.look.tone.value, this.look.bump.value, this.look.turf.value, this.look.photo.value, plan, built.texture, map, coat?.texture, dressed?.texture]) t?.dispose()
     })
   }
 

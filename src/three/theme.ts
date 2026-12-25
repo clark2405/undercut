@@ -8,8 +8,8 @@ export interface Theme {
   sky: 'day' | 'dusk' | 'night'
   trees: string
   palms?: boolean
-  /** Weather of the season, where it differs from a usual day. */
-  air?: Partial<Record<'haze' | 'mie' | 'clouds' | 'veil', number>>
+  /** Weather of the season, and where the sun stands during the race, where they differ from a usual day. */
+  air?: Partial<Record<'haze' | 'mie' | 'clouds' | 'veil' | 'turn' | 'high', number>>
 }
 
 const GRASS: Theme = { ground: '#536b32', verge: '#5b7538', walls: false, sky: 'day', trees: '#33502a' }
@@ -23,7 +23,8 @@ const THEMES: Record<string, Theme> = {
   lusail: { ...DESERT, sky: 'night' },
   'yas-marina-circuit': { ...DESERT, verge: '#7f8486', sky: 'dusk' },
   'monte-carlo': CITY,
-  baku: CITY,
+  // Three in the afternoon in late September: the sun stands in the south west.
+  baku: { ...CITY, air: { turn: 303, high: 34 } },
   singapore: { ...CITY, sky: 'night' },
   'las-vegas': { ...CITY, sky: 'night' },
   miami: { ...CITY, ground: '#66784a', palms: true },

@@ -6,6 +6,7 @@ import type { Species } from '../env-places'
 import type { StandPlan } from '../env-stands'
 import type { Builder } from '../mesh'
 import type { PitTools } from '../pit-building'
+import { BAKU } from './baku'
 import { SHANGHAI } from './shanghai'
 import { SPIELBERG } from './spielberg'
 
@@ -65,7 +66,7 @@ export interface Own {
   pits?(tools: PitTools): void
 }
 
-const OWN: Record<string, Own> = { shanghai: SHANGHAI, spielberg: SPIELBERG }
+const OWN: Record<string, Own> = { baku: BAKU, shanghai: SHANGHAI, spielberg: SPIELBERG }
 
 export const ownOf = (slug: string): Own | undefined => OWN[slug]
 

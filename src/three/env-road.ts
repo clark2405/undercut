@@ -405,7 +405,7 @@ function pitRoad(course: Course, strip: Strip, lane: THREE.Vector2[], road: Surf
   }
 }
 
-export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunnels: THREE.Vector2[] = []) {
+export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunnels: THREE.Vector2[] = [], lanes: THREE.Vector2[] = []) {
   const kerb = [0, 1, 2, 3].map((i) => new THREE.Color(place.kerb[i % place.kerb.length]))
   const uniforms = {
     kerbs: { value: kerb },
@@ -414,6 +414,8 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
     glow: { value: theme.walls && theme.sky === 'night' ? 0.035 : 0 },
     /** Where the road runs under lamps, in metres of the lap. */
     tubes: { value: [0, 1].map((i) => tunnels[i] ?? new THREE.Vector2(-9, -9)) },
+    /** Where the road has the lane lines of every day, in metres of the lap. */
+    lanes: { value: [0, 1, 2, 3].map((i) => lanes[i] ?? new THREE.Vector2(-9, -9)) },
     tar: { value: new THREE.Color(place.tar ?? (theme.walls ? '#58585a' : '#575656')) },
   }
   return groundMaterial(look, 'road', {
@@ -427,6 +429,7 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
       uniform vec3 tar;
       uniform float glow;
       uniform vec2 tubes[2];
+      uniform vec2 lanes[4];
       vec3 neon(float i) { return 0.5 + 0.5 * cos(6.2832 * (fract(sin(i * 12.989) * 43758.5) + vec3(0.0, 0.33, 0.67))); }
       float chance(float n) { return fract(sin(n * 91.345) * 47453.5453); }
       // How much of this pixel a painted line covers.
@@ -519,6 +522,18 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
         float paint2 = stripe(rim, 0.09, 0.17, px) * (0.94 - 0.62 * scuff);
         face = mix(face, vec3(0.78, 0.79, 0.77) * (0.8 + 0.25 * near1.r), paint2);
         gloss = mix(gloss, 0.62, paint2);
+        // Lane lines: three metres of paint and six without, at each third of the road.
+        float street = 0.0;
+        for (int i = 0; i < 4; i++) street += step(lanes[i].x, along) * step(along, lanes[i].y);
+        if (street > 0.0) {
+          float lots = along / 9.0;
+          float soft2 = max(fwidth(lots), 0.001);
+          float dash = smoothstep(0.0, soft2, fract(lots)) * smoothstep(0.333 + soft2, 0.333, fract(lots));
+          dash = mix(dash, 0.33, smoothstep(0.3, 1.0, soft2));
+          float third = (vRoad.z + vRoad.w) / 3.0;
+          float white = (stripe(off, third - vRoad.z, 0.15, px) + stripe(off, third * 2.0 - vRoad.z, 0.15, px)) * dash * (0.8 - 0.5 * scuff);
+          face = mix(face, vec3(0.62, 0.62, 0.59) * (0.8 + 0.25 * near1.r), white);
+        }
       } else if (vKind.x < 1.5) {
         // Kerb: blocks of colour with ribs across them, dirty where the tyres climb on.
         float count = along / 1.5;

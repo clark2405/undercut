@@ -233,23 +233,33 @@ const pipes: Shape = (k) => {
   }
 }
 
-/** Three towers shaped like flames. */
-const flames: Shape = (k, [glass = '#5f8fb4']) => {
+/** Three towers shaped like flames: blades with one side almost upright, and the other bent right over to meet it at the tip. */
+const flames: Shape = (k, [glass = '#6f9fcb', pale = '#bcd8ef']) => {
   const { w, d, h } = k.s
-  const spots = [[-0.32, -0.1, 1, 0], [0.3, -0.24, 0.93, 2.1], [0.08, 0.34, 0.86, 4.2]]
+  const spots = [[-0.32, -0.1, 1, 0.3], [0.3, -0.24, 0.93, 2.5], [0.08, 0.34, 0.86, 4.4]]
+  const floors = 30
+  const [low, high] = [new THREE.Color(glass), new THREE.Color(pale)]
   for (const [x, z, f, turn] of spots) {
     const t = k.part(x * w, 0, z * d, turn)
     const ring = (g: number): [number, number][] => {
-      // Widest a third of the way up, then drawn out to a tip that leans over.
-      const r = w * 0.16 * (1 + 0.16 * Math.sin(Math.min(g * 1.6, 1) * Math.PI)) * (1 - g ** 1.7) ** 0.85 + 0.2
-      return oval(0, g ** 2.4 * w * 0.13, r * 2, r * 1.2, 18)
+      const outer = 28 + 9 * Math.sin(Math.min(1, g * 1.3) * Math.PI) - 50 * g ** 2.7
+      const inner = -27 - 3 * Math.sin(g * Math.PI) + 4 * g
+      const deep = 17 * (1 + 0.12 * Math.sin(g * Math.PI)) * (1 - g ** 3) ** 0.8 + 0.3
+      // Round on the outside and sharp along the inner edge, like a leaf.
+      return Array.from({ length: 12 }, (_, i) => {
+        const a = (i / 12) * Math.PI * 2
+        const c = Math.cos(a)
+        return [(outer + inner) / 2 + (c * (outer - inner)) / 2, Math.sin(a) * deep * (c < 0 ? 1 + c * 0.35 : 1)]
+      })
     }
-    for (let i = 0; i < 14; i++) {
-      const [a, b] = [i / 14, (i + 1) / 14]
-      t.prism(ring(a), a * h * f + 0.01, (h * f) / 14, glass, 'glass', 'none', ring(b))
-      if (k.night) for (let q = 0; q < 18; q += 3) {
-        const [p0, p1] = [ring(a)[q], ring(b)[q]]
-        t.beam([p0[0] * 1.02, a * h * f, p0[1] * 1.02], [p1[0] * 1.02, b * h * f, p1[1] * 1.02], 0.9, ['#ff7a1e', '#ffb03a', '#ff4a1a'][q % 3], 'light')
+    for (let i = 0; i < floors; i++) {
+      const [a, b] = [i / floors, (i + 1) / floors]
+      // Every second band of floors shows as a darker line round the glass.
+      const color = low.clone().lerp(high, THREE.MathUtils.smoothstep(a, 0.35, 0.95)).multiplyScalar(i % 2 ? 1 : 0.84)
+      t.prism(ring(a), a * h * f + 0.01, (h * f) / floors, `#${color.getHexString()}`, 'plain', 'none', ring(b))
+      if (k.night && i % 3 === 0) for (let q = 0; q < 12; q += 2) {
+        const [p0, p1] = [ring(a)[q], ring(b + 2 / floors > 1 ? 1 : b + 2 / floors)[q]]
+        t.beam([p0[0] * 1.02, a * h * f, p0[1] * 1.02], [p1[0] * 1.02, Math.min(1, b + 2 / floors) * h * f, p1[1] * 1.02], 0.9, ['#ff7a1e', '#ffb03a', '#ff4a1a'][(q >> 1) % 3], 'light')
       }
     }
   }

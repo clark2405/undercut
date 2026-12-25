@@ -171,7 +171,7 @@ export function groundTextures() {
 
 /** What each layer of the building texture is. The order matches PAINT below. */
 export const LAYERS = [
-  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5',
+  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5', 'ads6',
 ] as const
 export type Layer = (typeof LAYERS)[number]
 export const layerOf = (l: Layer) => LAYERS.indexOf(l)
@@ -194,15 +194,17 @@ const ADS: [name: string, back: string, ink: string, accent: string][] = [
   [PARTNERS.gliskane.name.toUpperCase(), '#00a650', '#ffffff', '#00a650'],
   [PARTNERS.barnaquay.name.toUpperCase(), '#0a5fc4', '#ffffff', '#0a5fc4'],
   ['SHANGHAI', '#111215', '#ffffff', '#c81e2b'],
+  [PARTNERS.quillmoor.name.toUpperCase(), '#7a1f45', '#ffffff', '#7a1f45'],
 ]
 /** How many boards the usual mix draws from. */
 export const AD_COUNT = 8
 /** Boards in one colour from end to end. */
-export const AD = { red: 3, yellow: 8, green: 9, blue: 10, black: 11 }
+export const AD = { white: 2, red: 3, navy: 4, yellow: 8, green: 9, blue: 10, black: 11, maroon: 12, brick: 13 }
 /** The layer a board is on, and how far up that layer it starts. */
 export const adCell = (i: number): [layer: number, low: number] => [layerOf('ads0') + (i >> 1), i % 2 ? 0 : 0.5]
 const ads = (first: number) => (ctx: CanvasRenderingContext2D) => {
   for (const k of [0, 1]) {
+    if (!ADS[first + k]) continue
     const [name, back, ink, accent] = ADS[first + k]
     const y = k * 128
     box(ctx, back, 0, y, 256, 128)
@@ -449,6 +451,14 @@ const PAINT: Record<Layer, (ctx: CanvasRenderingContext2D, pane: Pane, next: () 
   ads3: ads(6),
   ads4: ads(8),
   ads5: ads(10),
+  ads6: (ctx, _pane, next) => {
+    ads(12)(ctx)
+    // The lower half is no board but a low wall of red brick, with a cap of pale stone.
+    box(ctx, '#6d4a3c', 0, 128, 256, 128)
+    for (let y = 0; y < 9; y++) for (let x = -1; x < 17; x++) box(ctx, ['#8a5a46', '#93624c', '#7f513f', '#9a6b54'][Math.floor(next() * 4)], x * 16 + (y % 2) * 8 + 1, 146 + y * 12.4, 14.5, 10.6)
+    box(ctx, '#b9a27f', 0, 128, 256, 17)
+    box(ctx, 'rgba(0,0,0,.35)', 0, 145, 256, 3)
+  },
   // Steps of a stand: concrete with a dark edge under each seat row.
   planks: (ctx) => {
     fill(ctx, '#c9ccce')

@@ -7,7 +7,7 @@ import { hillAt } from './env-places'
 import { Builder, inside, outline } from './mesh'
 import type { Painted } from './circuits/own'
 import { random } from './textures'
-import { SKY, type Theme } from './theme'
+import { skyOf, type Theme } from './theme'
 
 export interface Area {
   x0: number
@@ -49,7 +49,7 @@ export interface GroundLook {
 
 /** The way the sun or main floodlights shine, as light.ts sets it. */
 export function sunAt(theme: Theme) {
-  const { turn, high } = SKY[theme.sky]
+  const { turn, high } = skyOf(theme)
   const [a, h] = [THREE.MathUtils.degToRad(turn), THREE.MathUtils.degToRad(high)]
   return new THREE.Vector3(Math.cos(h) * Math.sin(a), Math.sin(h), Math.cos(h) * Math.cos(a))
 }

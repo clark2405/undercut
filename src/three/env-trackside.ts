@@ -22,13 +22,15 @@ const slot = (i: number, side: number) => i * 2 + (side > 0 ? 1 : 0)
 
 /**
  * Puts the barrier behind any gravel or tarmac run-off, and in front of stands and buildings.
- * `most` has the furthest it may stand near a bridge, by section and side.
+ * `most` has the furthest it may stand near a bridge, by section and side. On city streets it stands
+ * right by the road, except behind the outlines in `escapes`.
  */
-export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, blocks: Block[], lane: THREE.Vector2[], theme: Theme, most: Map<number, number> = new Map(), fan = false): Barriers {
+export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, blocks: Block[], lane: THREE.Vector2[], theme: Theme, most: Map<number, number> = new Map(), fan = false, escapes: number[][] = []): Barriers {
   const n = strip.all.length
   const raw = new Float32Array(n * 2).fill(NaN)
   const beds = [...scenery.sand, ...(theme.walls ? [] : scenery.paved)].map(outline).filter((p) => p.length > 2)
     .map((pts) => ({ pts, box: new THREE.Box2().setFromPoints(pts) }))
+  const ways = theme.walls ? escapes.map(outline).filter((p) => p.length > 2).map((pts) => ({ pts, box: new THREE.Box2().setFromPoints(pts) })) : []
   const at = new THREE.Vector2()
   strip.all.forEach((s, i) => {
     if (s.bridge) return
@@ -37,9 +39,15 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
       if (theme.walls) {
         let off = Math.min(1.8, room - 0.5)
         if (off < 0.6) continue
+        for (let d = off; d < 40; d += 0.5) {
+          const [x, , z] = beside(s, edge + d * side)
+          at.set(x, z)
+          if (!ways.some((b) => b.box.containsPoint(at) && inside(b.pts, x, z))) break
+          off = d
+        }
         // In narrow streets the houses begin right behind it, so it moves up to leave them room for its fence.
         const [ax, , az] = beside(s, edge)
-        const close = blocks.filter((b) => b.box.distanceToPoint(at.set(ax, az)) < 3)
+        const close = blocks.filter((b) => b.box.distanceToPoint(at.set(ax, az)) < off + 1.2)
         for (let d = 0.8; close.length && d < off + BEHIND; d += 0.1) {
           const [x, , z] = beside(s, edge + d * side)
           if (!close.some((b) => inside(b.pts, x, z))) continue

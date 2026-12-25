@@ -30,6 +30,8 @@ export interface Place {
   quay?: boolean
   /** Palms in rows beside the road and along the water, as on a seafront boulevard, this many metres apart. */
   avenue?: number
+  /** Between which places on the lap, from 0 to 1, the lane lines of the public road still show. */
+  lanes?: [from: number, to: number][]
   /** Colour of a building the road runs under. */
   over?: string
   /** Colour of far hills. */
@@ -130,7 +132,8 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   // Pale limestone fronts in the centre.
   baku: { quay: true,
     like: CITY, trees: [['broadleaf', 0.7], ['pine', 0.3]], ground: '#6a665c', walls: { low: ['stone', 'stone', 'house'], middle: ['stone'], tall: ['glass', 'balcony'] },
-    paint: ['#dccba6', '#e3d6b9', '#cfba92', '#d8c8a8'], hills: [[0, 360, 25], [250, 110, 110]], far: '#7d7458',
+    lanes: [[0, 0.05], [0.11, 0.25], [0.75, 1]], tar: '#414246',
+    paint: ['#dccba6', '#e8e4d8', '#cfba92', '#e3d6b9', '#efece4', '#c9c3b6', '#d8c8a8'], hills: [[0, 360, 25], [250, 110, 110]], far: '#6c6b58',
   },
   singapore: { like: CITY, quay: true, trees: [['broadleaf', 0.75], ['palm', 0.25]], ground: '#4c5150', walls: { low: ['office', 'glass'], middle: ['glass', 'office'], tall: ['glass'] }, hills: [[0, 360, 5]], skyline: [225, 70, 1500, 270, 70] },
   // A flat desert valley ringed by bare mountains.
