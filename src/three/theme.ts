@@ -50,7 +50,7 @@ export const themeOf = (slug: string): Theme => THEMES[slug] ?? GRASS
  */
 export const SKY = {
   day: { turn: 55, high: 38, key: '#ffe6c6', strength: 9.6, dimmed: 0.9, ambient: 0.4, bounce: 1.4, haze: 0.00022, exposure: 0.55, rayleigh: 0.8, mie: 0.006, clouds: 0.33, veil: 20 },
-  dusk: { turn: 250, high: 9, key: '#ffc48f', strength: 6.5, dimmed: 0.8, ambient: 0.9, bounce: 0.5, haze: 0.0003, exposure: 0.95, rayleigh: 2, mie: 0.006, clouds: 0.3, veil: 20 },
+  dusk: { turn: 247, high: 6, key: '#ffb173', strength: 6.8, dimmed: 0.8, ambient: 0.9, bounce: 0.5, haze: 0.0003, exposure: 0.95, rayleigh: 2.6, mie: 0.014, clouds: 0.3, veil: 20 },
   night: { turn: 35, high: 62, key: '#f4f6ff', strength: 3.9, dimmed: 0.3, ambient: 0.8, bounce: 0.12, haze: 0.0005, exposure: 0.9, rayleigh: 0, mie: 0, clouds: 0, veil: 20 },
 }
 

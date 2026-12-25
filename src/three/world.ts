@@ -214,7 +214,7 @@ export class World {
 
     this.tunnels.build(near, lamps, this.strip, night)
     addLandmarks(town, lamps, sights, bright, night)
-    addRoadside(town, lamps, slug, course, marks, bright, theme.sky, houses)
+    addRoadside(town, lamps, slug, course, marks, bright, theme.sky, houses, !!own?.build)
     const crossed = (p: number) => (far?.bridges ?? []).some(([, ...line]) => {
       const c = course.at(p)
       return line.some((_, i) => i % 2 === 0 && Math.hypot(line[i] / 10 - c.x, -line[i + 1] / 10 - c.z) < 45)

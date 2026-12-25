@@ -1,0 +1,487 @@
+import * as THREE from 'three'
+import type { Course } from '../../engine/course'
+import type { Block } from '../env-buildings'
+import type { Span } from '../env-far'
+import type { Slice } from '../env-stands'
+import type { P3 } from '../landmark-kit'
+import { frameAt, type PitTools } from '../pit-building'
+import type { Grandstand, Own, Paint, Planted, Site } from './own'
+import { at, band, frame, front, grandstand, groundName, kitAt, L, type Pair, patches, planting, plot, R, ring, shed, write } from './parts'
+import { behind, facing, low, peaks, pitHouse, screen, sheet, solid, sown, suite, yacht } from './pieces'
+import type { Tier } from './terrace'
+
+/** Abu Dhabi. Places come from the map and a satellite picture, colours and heights from photographs of race weeks. */
+
+const [TEAL, DEEP, RED, TAR] = ['#1f9d9a', '#187f80', '#c23a48', '#4a4b4e']
+/** What cloth looks like from below, over sand. */
+const [LINING, GLOW] = ['#e9e6e2', 4.6]
+const [LAWN, SAND, STONE, FABRIC] = ['#55803a', '#c9b28a', '#d8cdb8', '#f1ebde']
+
+/** Wide run-off of tarmac, with broad stripes of teal along the way of the road. */
+const ZONES = [
+  // Outside the first corner and up the hill to the second.
+  { side: R, rows: [[5.8, 9], [6.6, 26], [7.4, 42], [8.6, 34], [10, 22], [11.2, 16], [11.8, 9]] },
+  { side: R, rows: [[12.2, 9], [12.9, 34], [13.8, 40], [14.6, 26], [15.4, 9]] },
+  { side: L, rows: [[17.6, 9], [18.4, 34], [19.5, 62], [20.6, 58], [21.6, 24], [22.2, 9]] },
+  // The hairpin, outside and in.
+  { side: R, rows: [[24.2, 9], [25.2, 20], [26.2, 46], [27, 62], [27.8, 54], [28.6, 34], [29.6, 18], [30.4, 9]] },
+  { side: L, rows: [[23.2, 9], [24, 12], [25, 24], [25.8, 22]] },
+  { side: R, rows: [[48.2, 9], [49, 22], [49.8, 62], [50.4, 74], [51, 58], [51.7, 24], [52.4, 9]] },
+  { side: L, rows: [[54, 9], [54.8, 18], [56, 20], [57, 9]] },
+  // Round the outside of the banked corner.
+  { side: R, rows: [[67, 9], [68, 26], [69.2, 46], [70.4, 44], [72, 36], [73.4, 24], [74.8, 18], [76, 9]] },
+  { side: L, rows: [[79.2, 9], [80, 34], [81, 42], [82, 38], [82.6, 18], [83.4, 14], [84.2, 9]] },
+  { side: L, rows: [[90.8, 9], [91.6, 34], [92.4, 42], [93.2, 24], [94, 9]] },
+  { side: L, rows: [[94.8, 9], [95.6, 22], [96.4, 34], [97.2, 24], [98, 9]] },
+] as const
+const BEDS = ZONES.map(({ side, rows }) => band(side, ...rows.map(([lap, far]) => [lap, 6.4, far] as [number, number, number])))
+const STRIPES = [[6.6, 12], [18, 27], [35, 44], [53, 62]]
+
+const swirl = (x: number, z: number, r: number, color: string): Paint[] => {
+  // Bands that curl round one another, in the manner of the pattern sown into these lawns.
+  const arc = (r0: number, a0: number, a1: number, wide: number, dx = 0, dz = 0, grow = 0): Paint => ({ color, wide, path: Array.from({ length: 15 }, (_, i) => {
+    const a = ((a0 + ((a1 - a0) * i) / 14) * Math.PI) / 180
+    const q = r0 + (grow * i) / 14
+    return [x + dx + Math.cos(a) * q, z + dz + Math.sin(a) * q * 0.86]
+  }).flat() })
+  return [
+    arc(r * 0.95, 0, 360, r * 0.09), arc(r * 0.2, 0, 400, r * 0.13, 0, 0, r * 0.55), arc(r * 0.2, 180, 560, r * 0.13, 0, 0, r * 0.5),
+    ...[20, 100, 190, 280].map((a) => arc(r * 0.24, a, a + 250, r * 0.1, Math.cos((a * Math.PI) / 180) * r * 0.6, Math.sin((a * Math.PI) / 180) * r * 0.52)),
+  ]
+}
+
+const PAINT: Paint[] = [
+  { color: SAND, area: [-60, -455, 330, -470, 372, -280, 340, -300, -40, -262] },
+  { color: LAWN, area: [20, -690, 60, -700, 130, -640, 210, -480, 180, -482, 110, -500, 40, -580] },
+  { color: LAWN, area: [252, -842, 300, -850, 332, -800, 330, -640, 300, -612, 250, -640, 240, -700] },
+  { color: LAWN, area: [440, -655, 505, -655, 512, -330, 470, -330] },
+  { color: LAWN, area: [168, -1075, 218, -1078, 222, -960, 160, -920, 150, -990] },
+  { color: LAWN, area: [316, 392, 380, 384, 500, 392, 542, 420, 552, 470, 530, 505, 440, 480, 350, 440] },
+  { color: LAWN, area: [16, 90, 48, 96, 100, 178, 60, 190] },
+  { color: LAWN, area: [-60, -780, 0, -790, -20, -640, -70, -640] },
+  ...swirl(466, 440, 34, '#a5784f'), ...swirl(100, -598, 44, '#ded5c2'), ...swirl(290, -735, 28, '#ded5c2'),
+  // Paddock and quays of pale paving.
+  { color: '#b7ae9e', area: [-60, -196, 400, -170, 400, -156, 470, -50, 612, -10, 612, -290, 560, -290, 500, -120, 290, -34, 120, -14, 0, 0, -60, -60] },
+  { color: '#b7ae9e', area: [452, 262, 545, 256, 540, 60, 615, 50, 660, 300, 640, 330, 460, 330] },
+  ...([[0, 47.6], [52.6, 85.2], [88, 100]] as const).flatMap(([a, b]) => [L, R].map((side): Paint => ({ color: TAR, band: band(side, [a, 6, 13], [b, 6, 13]) }))),
+  ...BEDS.map((b): Paint => ({ color: TAR, band: b })),
+  ...ZONES.flatMap(({ side, rows }) => STRIPES.flatMap(([a, b], i): Paint[] => {
+    const wide = rows.filter(([, far]) => far > a + 1.5)
+    return wide.length < 2 ? [] : [{ color: i % 2 ? DEEP : TEAL, band: band(side, ...wide.map(([lap, far]) => [lap, a, Math.min(b, far)] as [number, number, number])) }]
+  })),
+  // Red bands at the hairpin and past the chicane, in front of the wall.
+  { color: RED, band: band(R, [25.8, 28, 34], [26.4, 45, 51], [27, 47, 53], [27.8, 45, 51], [28.4, 29, 35]) },
+  { color: RED, band: band(R, [49.4, 28, 33], [50, 46, 52], [50.6, 46, 52], [51.2, 28, 33]) },
+  { color: RED, band: band(R, [68.8, 29, 33], [70, 36, 40], [71.6, 29, 33]) },
+  // A teal line follows the road nearly everywhere.
+  ...([[0, 47.6], [52.6, 86], [88, 100]] as const).flatMap(([a, b]) => [L, R].map((side): Paint => ({ color: TEAL, band: band(side, [a, 5.6, 7], [b, 5.6, 7]) }))),
+  { color: '#c8b893', area: ring(476, -36, 10) },
+]
+
+/** Front rows on the map, and how deep each stand is. The side is where its back is, seen along the line. */
+const HAIRPIN: Pair[] = [[266, -1066], [262, -1110], [256, -1170], [249, -1224], [240, -1250], [222, -1270], [198, -1279], [176, -1276], [158, -1264], [146, -1244], [132, -1206], [114, -1158], [94, -1106], [88, -1092]]
+const MAIN: Pair[] = [[25, -226], [372, -270]]
+const WEST: Pair[] = [[-200, -232], [-232, -146], [-262, -62], [-264, -46], [-252, -34], [-214, -12], [-174, 12]]
+const SOUTH: Pair[] = [[-42, 215], [154, 379]]
+const MARINA: Pair[] = [[344, 500], [540, 591]]
+
+const TENTED = [
+  { line: HAIRPIN, deep: 26, side: R, lift: 3.2, seed: 5, full: 0.8 },
+  { line: WEST, deep: 24, side: R, lift: 3.4, seed: 9, full: 0.86 },
+  { line: SOUTH, deep: 26, side: R, lift: 3.2, seed: 13, full: 0.84 },
+  { line: MARINA, deep: 22, side: R, lift: 3, seed: 17, full: 0.86 },
+] as const
+
+/** Two banks of seats: rows above the wall, a walkway with a dark band of boxes, and more rows over it. */
+const two = (deep: number, lift: number): Tier[] => {
+  const each = (deep - 4.4) / 2
+  return [{ lift, walk: 1.2, deep: each, rise: each * 0.5 }, { lift: 3.2, walk: 2.4, deep: each, rise: each * 0.56 }]
+}
+const high = (deep: number, lift: number) => lift + 3.2 + ((deep - 4.4) / 2) * 1.06
+const SEATS = ['#dcdad2', '#d6d3ca', '#e2e0d8']
+const CLOTHES = ['#ffffff', '#ffffff', '#f2f0ea', '#dcd9d0', '#2b2d33', '#8f9299', '#c65a3c', '#d98d3f', '#4a6a94', '#b33f3f']
+
+/** Slices of a stand cut into bays of equal width for its roofs. */
+const runOf = (t: { line: readonly Pair[]; deep: number; side: -1 | 1 }, step = 6) => front(t.line, t.deep, t.side, step)
+
+function stands(course: Course): Grandstand[] {
+  const look = { shirts: CLOTHES, concrete: '#c9c4b8' }
+  return [
+    grandstand(course, runOf({ line: MAIN, deep: 27, side: L }), { ...look, tiers: two(27, 3.4), seats: patches(SEATS, 3), full: 0.88, seed: 3, more: 9 }),
+    ...TENTED.map((t) => grandstand(course, runOf(t), { ...look, tiers: two(t.deep, t.lift), seats: patches(SEATS, t.seed), full: t.full, seed: t.seed, more: 9 })),
+  ]
+}
+
+/** Cones of cloth over a stand, one for each bay, on masts behind the last row. */
+function tents(site: Site, t: (typeof TENTED)[number]): Span[] {
+  const run = runOf(t, 3)
+  const bay = 5
+  const bays = Math.floor((run.length - 1) / bay)
+  const base = low(site, run)
+  const [k, under] = [kitAt(site, 0, 0, 0, 1, site.bright * 1.12, 0), kitAt(site, 0, 0, 0, 1, site.bright * GLOW, 0)]
+  const top = high(t.deep, t.lift)
+  const spot = (a: number, f: number, up: number): P3 => {
+    const x = Math.max(0, Math.min(run.length - 1, a * bay))
+    const i = Math.min(run.length - 2, Math.floor(x))
+    const [p, q] = [run[i], run[i + 1]]
+    const g = -0.12 + f * 1.2
+    const e = (s: Slice): [number, number] => [s.near.x + (s.far.x - s.near.x) * g, s.near.y + (s.far.y - s.near.y) * g]
+    const [[px, pz], [qx, qz]] = [e(p), e(q)]
+    return [px + (qx - px) * (x - i), base + top + 4.4 + up, pz + (qz - pz) * (x - i)]
+  }
+  peaks(k, under, bays, spot, { color: FABRIC, lining: LINING, rise: 6.4, top: 0.55 })
+  const steel = '#c9cccb'
+  for (let a = 0; a <= bays; a++) {
+    // A bent arm holds each corner from the back of the stand.
+    const [back, edge, seat] = [spot(a, 1, 0), spot(a, 0, 0), spot(a, 0.86, -4.6)]
+    k.beam([back[0], site.level(back[0], back[2]), back[2]], back, 0.5, steel)
+    k.beam(seat, spot(a, 0.4, -0.4), 0.36, steel)
+    k.beam(spot(a, 0.4, -0.4), edge, 0.26, steel)
+    k.beam(seat, back, 0.3, steel)
+    // Lamps hang along the front edge.
+    if (site.lamps) k.box(edge[0], edge[1] - 0.7, edge[2], 0.8, 0.4, 0.8, '#fff6df', 'light')
+  }
+  const spans: Span[] = []
+  for (let a = 0; a < bays; a += 2) {
+    const [p, q] = [spot(a, 0.5, 0), spot(Math.min(bays, a + 2), 0.5, 0)]
+    spans.push({ a: new THREE.Vector2(p[0], p[2]), b: new THREE.Vector2(q[0], q[2]), wide: t.deep * 1.2, low: base + top + 3.2, high: base + top + 11 })
+  }
+  return spans
+}
+
+/** The main stand has wings of pale cloth, one after another, that rise towards the road on white trusses. */
+function wings(site: Site): Span[] {
+  const run = runOf({ line: MAIN, deep: 27, side: L }, 3)
+  const base = low(site, run)
+  const [k, under] = [kitAt(site, 0, 0, 0, 1, site.bright * 1.12, 0), kitAt(site, 0, 0, 0, 1, site.bright * GLOW, 0)]
+  const top = base + high(27, 3.4)
+  const p = (i: number, f: number, up: number): P3 => {
+    const j = Math.max(0, Math.min(run.length - 1, i))
+    const [n, m] = [Math.floor(j), Math.min(run.length - 1, Math.floor(j) + 1)]
+    const e = (s: Slice): [number, number] => [s.near.x + (s.far.x - s.near.x) * f, s.near.y + (s.far.y - s.near.y) * f]
+    const [[ax, az], [bx, bz]] = [e(run[n]), e(run[m])]
+    return [ax + (bx - ax) * (j - n), top + up, az + (bz - az) * (j - n)]
+  }
+  const bay = 5
+  for (let i = 0; i + 1 < run.length; i += bay) {
+    const [a, b, m] = [i + 0.25, i + bay - 0.25, i + bay / 2]
+    // Each wing: a ridge from the back mast out to a pointed tip over the front rows.
+    const [tip, tail, l0, r0, l1, r1] = [p(m, -0.3, 8.6), p(m, 1.06, 7.2), p(a, -0.02, 5.4), p(b, -0.02, 5.4), p(a, 1.04, 3.6), p(b, 1.04, 3.6)]
+    for (const [q, s, t, u] of [[l0, tip, tail, l1], [tip, r0, r1, tail]] as const) {
+      sheet(k, [q, s, t, u], FABRIC)
+      const d = ([x, y, z]: P3): P3 => [x, y - 0.12, z]
+      sheet(under, [d(s), d(q), d(u), d(t)], LINING, false)
+    }
+    const mast = p(m, 1.0, 0)
+    k.beam([mast[0], site.level(mast[0], mast[2]), mast[2]], p(m, 1.0, 9.6), 0.7, '#dfe1e0')
+    k.beam(p(m, 1.0, 1.4), p(m, 0.3, 5.6), 0.5, '#e6e8e7')
+    k.beam(p(m, 0.3, 5.6), tip, 0.36, '#e6e8e7')
+    k.beam(p(m, 1.0, 9.6), p(m, 0.1, 7.9), 0.16, '#e6e8e7')
+    for (const j of [i, m]) k.box(...p(j, 0.08, 4.4), 1.1, 0.5, 0.6, '#fffaf0', 'light')
+  }
+  const out: Span[] = []
+  for (let i = 0; i + 10 < run.length; i += 10) {
+    const [q, s] = [p(i, 0.4, 0), p(Math.min(run.length - 1, i + 10), 0.4, 0)]
+    out.push({ a: new THREE.Vector2(q[0], q[2]), b: new THREE.Vector2(s[0], s[2]), wide: 38, low: top + 2.6, high: top + 9.8 })
+  }
+  return out
+}
+
+/** The tower by the first corner: a white net of diamonds round a waisted shaft, and a wide dark head under a crown of white cloth. */
+function tower(site: Site) {
+  const k = kitAt(site, 503, -272)
+  const side: [r: number, y: number][] = [[10.2, 0], [9.2, 10], [8.8, 20], [9.4, 29], [11, 37], [13, 44]]
+  k.round(0, 0, 0, side.map(([r, y]) => [r - 0.35, y]), '#b9c0c4', 24)
+  const n = 24
+  const rows = 12
+  const r = (y: number) => {
+    const i = Math.max(0, side.findIndex(([, h]) => h >= y) - 1)
+    const [[a, p], [b, q]] = [side[i], side[i + 1]]
+    return a + ((b - a) * (y - p)) / (q - p)
+  }
+  const spot = (i: number, j: number): P3 => {
+    const [a, y] = [(i / n) * Math.PI * 2, (44 * j) / rows]
+    return [Math.cos(a) * r(y), y, Math.sin(a) * r(y)]
+  }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
+    const s = j % 2 ? 0.5 : 0
+    const [a, b, c] = [spot(i + s, j), spot(i + 1 + s, j), spot(i + 0.5 + s, j + 1)]
+    k.triangle(a, b, c, (i * 5 + j * 3) % 7 ? '#f0f1ef' : '#9aa7ad')
+    k.beam(a, c, 0.24, '#f6f6f3')
+  }
+  k.round(0, 44, 0, [[13, 0], [15.6, 11]], '#26323a', 24, 'glass')
+  k.round(0, 55, 0, [[16, 0], [16, 0.8], [6, 5]], FABRIC, 24)
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2
+    k.beam([Math.cos(a) * 15.6, 55, Math.sin(a) * 15.6], [Math.cos(a) * 18, 57.4, Math.sin(a) * 18], 0.5, '#f4f4f1')
+  }
+}
+
+/** A white portal over the pit straight with rounded shoulders and one name on it. */
+function portal(site: Site, lap: number, text: string): Span {
+  const k = frame(site, lap)
+  const [a, b, h, t] = [-11.4, 12.4, 8.2, 2.7]
+  const w = '#eceeed'
+  for (const x of [a, b]) k.box(x, 0, 0, 1.7, h, 2.4, w)
+  k.box((a + b) / 2, h, 0, b - a - 2, t, 2.4, w)
+  for (const [x, s] of [[a, 1], [b, -1]] as const) k.prism([[x - 0.85 * s, -1.2], [x - 0.85 * s, 1.2], [x + 0.85 * s, 1.2], [x + 0.85 * s, -1.2]].map(([u, v]) => [u, v] as [number, number]), h, t, w, 'plain', w, [[x + 0.6 * s, -1.2], [x + 0.6 * s, 1.2], [x + 1.2 * s, 1.2], [x + 1.2 * s, -1.2]])
+  k.box((a + b) / 2, h + 0.35, 0, b - a - 3.4, t - 0.7, 2.5, '#17191c')
+  for (const s of [-1, 1]) write(site, text, 1.25, '#f7f7f4', (u, v) => k.at([(a + b) / 2 + u * s, h + 0.72 + v, s * 1.28]))
+  k.box((a + b) / 2, h - 0.12, 1.25, b - a - 2.4, 0.16, 0.1, '#e0303a', 'light')
+  const [p, q] = [k.at([a - 1, 0, 0]), k.at([b + 1, 0, 0])]
+  return { a: new THREE.Vector2(p[0], p[2]), b: new THREE.Vector2(q[0], q[2]), wide: 2.6, low: p[1] + h - 0.2, high: p[1] + h + t + 0.2 }
+}
+
+/**
+ * The hotel over the track: two bodies with floors of dark glass and white slabs, a white tube between them,
+ * and one net of glass diamonds that swells over both like a cloth in the wind.
+ */
+const [WEST_WING, EAST_WING, GAP]: [Pair, Pair, Pair] = [[158, 90], [309, 48], [272, 62]]
+function hotel(site: Site): Span[] {
+  const { course } = site
+  const y = course.survey(GAP[0], GAP[1]).y
+  const shades = ['#93a9b0', '#a3b8be', '#879da6', '#b2c4c8', '#9bb0b6']
+  /** An egg of glass: its middle, the way it lies, half its length and width, and how far round it the net hangs, in degrees either way. */
+  const egg = (x: number, z: number, turn: number, a: number, b: number, mid: number, tall: number, hang: (u: number, s: number) => number, n: number, m: number) => {
+    const k = kitAt(site, x, z, Math.sin(turn), Math.cos(turn), site.bright, y)
+    const p = (i: number, j: number): P3 => {
+      const u = Math.max(-1, Math.min(1, (i / n) * 2 - 1))
+      const v = Math.max(-1, Math.min(1, (j / m) * 2 - 1))
+      const r = (1 - Math.abs(u) ** 2.7) ** (1 / 2.3)
+      const t = (v * hang(u, Math.sign(v)) * Math.PI) / 180
+      return [u * a, mid + Math.cos(t) * tall * (0.3 + 0.7 * r) + Math.sin(u * 4.2 + 0.8) * 1.6, Math.sin(t) * b * r]
+    }
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      const c = shades[(i * 7 + j * 3 + ((i * j) % 5)) % 5]
+      const [q, s, t, w] = [p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)]
+      if ((i + j) % 2) {
+        k.triangle(q, s, t, c, 'plain')
+        k.triangle(q, t, w, shades[(i + j) % 5], 'plain')
+        k.beam(q, t, 0.3, '#e6ecec')
+      } else {
+        k.triangle(q, s, w, c, 'plain')
+        k.triangle(s, t, w, shades[(i + j * 2) % 5], 'plain')
+        k.beam(s, w, 0.3, '#e6ecec')
+      }
+      if (j === 0) k.beam(q, s, 0.5, '#e9eeee')
+      if (j === m - 1) k.beam(w, t, 0.5, '#e9eeee')
+      if ((i * 3 + j * 5) % 4 === 0) k.box(q[0], q[1], q[2], 0.55, 0.55, 0.55, '#ff5a6e', 'light')
+    }
+    return k
+  }
+  // The long wing on land, whose net floats over its floors like the peak of a cap, and the egg in the harbour.
+  const tilt = Math.atan2(40, 190)
+  const long = egg(WEST_WING[0], WEST_WING[1], tilt, 104, 37, 15, 21, (u, s) => (s > 0 ? 84 + 20 * Math.sin(u * 3.1 + 0.7) : 92 + 12 * Math.sin(u * 2.6)), 40, 18)
+  const round = egg(EAST_WING[0], EAST_WING[1], Math.PI / 2, 68, 24, 24, 20, (u) => 118 + 8 * Math.cos(u * 3), 26, 22)
+  const floors = (k: ReturnType<typeof kitAt>, a: number, b: number, from: number, count: number, squash = 1) => {
+    const outline = (grow: number): Pair[] => Array.from({ length: 28 }, (_, i) => {
+      const t = (i / 28) * Math.PI * 2
+      const e = (v: number) => Math.sign(v) * Math.abs(v) ** 0.62
+      return [e(Math.cos(t)) * (a + grow), e(Math.sin(t)) * (b + grow) * squash]
+    })
+    for (let f = 0; f < count; f++) {
+      k.prism(outline(-1.6), from + f * 3.7, 3.7, '#4b5d67', 'glass', 'none')
+      k.prism(outline(0), from + f * 3.7, 0.7, '#eef0ee')
+    }
+    k.prism(outline(0), from + count * 3.7, 0.8, '#eef0ee')
+  }
+  floors(long, 88, 23, 6.5, 6)
+  floors(round, 54, 14, 7, 7)
+  // White feet: a terrace with a curved wall under the long wing, and columns in the water under the other.
+  long.prism(Array.from({ length: 30 }, (_, i): Pair => [Math.cos((i / 30) * Math.PI * 2) * 94, Math.sin((i / 30) * Math.PI * 2) * 25]), 0, 5.6, '#eceeec', 'plain')
+  for (let u = -78; u <= 78; u += 13) long.beam([u, 5, 24], [u + 7, 14, 31], 0.5, '#e6eae9')
+  for (let u = -44; u <= 44; u += 11) for (const v of [-10, 10]) round.beam([u, -4, v], [u * 1.06, 8, v * 1.1], 1.1, '#dfe4e4')
+  // The net runs on across the gap as a saddle, high over the road.
+  const from = long.at([90, 0, 0])
+  const to = round.at([0, 0, -14])
+  const way = Math.hypot(to[0] - from[0], to[2] - from[2])
+  const [dx, dz] = [(to[0] - from[0]) / way, (to[2] - from[2]) / way]
+  const k = kitAt(site, from[0], from[2], dx, dz, site.bright, y)
+  const saddle = (i: number, j: number): P3 => {
+    const [f, t] = [i / 10, (((j / 10) * 2 - 1) * 78 * Math.PI) / 180]
+    const waist = 0.72 + 0.6 * (f - 0.5) ** 2 * 2
+    return [Math.sin(t) * 20 * waist, 21 + Math.cos(t) * 11 * (0.86 + 0.5 * (f - 0.5) ** 2), f * way]
+  }
+  for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) {
+    const [q, s, t, w] = [saddle(i, j), saddle(i + 1, j), saddle(i + 1, j + 1), saddle(i, j + 1)]
+    k.quad(q, s, t, w, shades[(i * 2 + j * 3) % 5])
+    k.quad(w, t, s, q, '#74858c')
+    k.beam((i + j) % 2 ? q : s, (i + j) % 2 ? t : w, 0.3, '#e6ecec')
+    if ((i + j) % 3 === 0) k.box(q[0], q[1] + 0.2, q[2], 0.55, 0.55, 0.55, '#ff5a6e', 'light')
+  }
+  // The tube below it, white and round, with a long dark window on either side.
+  const tube = (z: number, t: number): P3 => [Math.cos(t) * 5.2, 12.2 + Math.sin(t) * 3.4 * (1 + 0.22 * Math.cos((z / way) * Math.PI * 2)), z]
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 12; j++) {
+    const [z0, z1, a, b] = [(way * i) / 8, (way * (i + 1)) / 8, (j / 12) * Math.PI * 2, ((j + 1) / 12) * Math.PI * 2]
+    k.quad(tube(z0, b), tube(z1, b), tube(z1, a), tube(z0, a), '#f1f3f1')
+  }
+  for (const s of [-1, 1]) {
+    const oval = Array.from({ length: 16 }, (_, i): P3 => [s * 5.35, 12.3 + Math.sin((i / 16) * Math.PI * 2) * 1.9, way / 2 + Math.cos((i / 16) * Math.PI * 2) * way * 0.4])
+    for (let i = 1; i < 15; i++) {
+      k.triangle(oval[0], oval[i], oval[i + 1], '#1f3a35')
+      k.triangle(oval[0], oval[i + 1], oval[i], '#1f3a35')
+    }
+  }
+  const v = (p: P3) => new THREE.Vector2(p[0], p[2])
+  return [{ a: v(from), b: v(to), wide: 34, low: y + 8.4, high: y + 34 }]
+}
+
+/** Boats lie side by side with their sterns to a quay: from, to, the way the bows point, and lengths. */
+const QUAYS: readonly (readonly [x0: number, z0: number, x1: number, z1: number, bx: number, bz: number, long: number, gap: number])[] = [
+  // The basin north of the hotel, in front of the pits, and the quays round the wide one to the south-east.
+  [138, -118, 280, -138, 0, 1, 17, 7.5], [150, -40, 274, -56, 0, -1, 19, 8], [322, -146, 372, -150, 0, 1, 24, 9], [384, -110, 392, -42, -1, 0, 28, 10],
+  [404, -28, 476, -20, 0, 1, 34, 12], [312, 108, 318, 40, 1, 0, 20, 8.5], [302, 156, 206, 172, 0, -1, 15, 6], [198, 186, 214, 262, 1, -0.2, 18, 7],
+  [226, 292, 290, 318, 0.3, -1, 22, 8], [310, 322, 440, 304, 0, -1, 30, 11], [446, 262, 510, 250, 0, -1, 38, 14], [518, 236, 522, 76, -1, 0, 40, 14],
+  // Large ones along the outer quay, behind the wall of the long bend.
+  [640, 160, 660, 420, 1, 0, 46, 17],
+]
+
+function harbour(site: Site) {
+  const afloat = (x: number, z: number) => !site.free(x, z)
+  let n = 0
+  for (const [x0, z0, x1, z1, bx, bz, long, gap] of QUAYS) {
+    const wide = Math.hypot(x1 - x0, z1 - z0)
+    const b = Math.hypot(bx, bz)
+    for (let u = gap / 2; u < wide; u += gap) {
+      n++
+      if (n % 11 === 0) continue
+      const l = long * (0.75 + ((n * 7) % 10) * 0.05)
+      const out = l / 2 + 2
+      const [x, z] = [x0 + ((x1 - x0) * u) / wide + (bx / b) * out, z0 + ((z1 - z0) * u) / wide + (bz / b) * out]
+      if (!afloat(x, z) || site.course.survey(x, z).away < 14) continue
+      const k = kitAt(site, x, z, bx / b, bz / b, site.bright * 1.15, 0.1)
+      yacht(k, l, n % 9 === 4 ? '#24364c' : '#f6f7f5')
+      if (l > 24) {
+        // Another deck and a mast with domes on it.
+        k.box(0, l * 0.17, -l * 0.08, l * 0.13, l * 0.05, l * 0.2, '#f6f7f5', 'plain')
+        k.beam([0, l * 0.2, -l * 0.1], [0, l * 0.34, -l * 0.12], 0.4, '#e9ecec')
+      } else if (n % 6 === 2) k.beam([0, 2, l * 0.05], [0, l * 1.25, l * 0.05], 0.22, '#dcdfe0')
+    }
+  }
+}
+
+/** Low houses round the harbour: sand-coloured walls, pergolas on the roofs, some with a dome. */
+const VILLAS: readonly (readonly [x: number, z: number, w: number, d: number, h: number])[] = [
+  [568, 30, 30, 26, 9], [560, 210, 34, 40, 9], [556, 300, 44, 24, 8], [596, 330, 30, 24, 8], [430, -150, 44, 40, 11], [470, -100, 26, 34, 9], [520, -70, 28, 60, 9],
+]
+
+function build(site: Site): Span[] {
+  const spans = [...wings(site), ...TENTED.flatMap((t) => tents(site, t)), portal(site, 0.75, 'KYRVANTA'), ...hotel(site)]
+  tower(site)
+  harbour(site)
+  for (const [i, [x, z, w, d, h]] of VILLAS.entries()) {
+    if (!site.free(x, z)) continue
+    const k = kitAt(site, x, z)
+    k.box(0, 0, 0, w, h, d, i % 2 ? '#d6b98d' : '#cdae82', 'house')
+    k.box(w * 0.2, h, -d * 0.2, w * 0.4, 3, d * 0.4, '#d6b98d')
+    k.dome(-w * 0.25, h, -d * 0.2, 3.4, 4, '#dcc296', 12)
+    for (let u = -w * 0.4; u <= w * 0.4; u += 4) k.box(u, h + 2.6, d * 0.25, 0.3, 0.3, d * 0.4, '#5a3d2c')
+    for (const u of [-w * 0.4, w * 0.4]) for (const v of [d * 0.06, d * 0.44]) k.box(u, h, v, 0.35, 2.6, 0.35, '#5a3d2c')
+  }
+  // White tents and decks of guests between the stands, and screens where the stands look.
+  for (const [i, [x, z, tx, tz, w, d]] of ([[290, 470, 330, 440, 44, 12], [70, -500, 70, -420, 40, 12], [430, -560, 380, -560, 60, 14], [280, -930, 240, -930, 70, 14], [-96, -600, -40, -590, 60, 14]] as const).entries()) if (site.free(x, z)) suite(site, facing(site, x, z, tx, tz), w, d, { floors: 2, roof: FABRIC, trim: '#f0efea' }, 40 + i)
+  for (const [x, z, tx, tz] of [[196, -1110, 190, -1270], [420, 430, 440, 560], [-150, -120, -260, -60], [60, 180, 20, 300], [110, -196, 110, -260]] as const) if (site.free(x, z)) screen(facing(site, x, z, tx, tz), 13, 7.4, 7)
+  masts(site)
+  groundName(site, 'YAS ISLAND', 192, -1218, 9, 180, '#eef3f1')
+  groundName(site, 'YAS MARINA', 578, 520, 9, 128, '#eef3f1')
+  groundName(site, 'ABU DHABI', 432, -300, 8, 250, '#eef3f1')
+  return spans
+}
+
+/** Tall slim masts with their lamps in a triangle, all round the circuit. */
+function masts(site: Site) {
+  const { course } = site
+  for (let i = 0; i < 74; i++) {
+    const lap = (i / 74) * 100 + 0.4
+    if ((lap > 84.5 && lap < 90) || lap < 4) continue
+    const s = i % 2 ? 1 : -1
+    const wall = behind(BEDS, 9)(lap, s) ?? 19
+    const p = at(course, lap, s * wall)
+    if (!site.free(p.x, p.z) || course.survey(p.x, p.z).away < 13) continue
+    const c = at(course, lap, 0)
+    const k = facing(site, p.x, p.z, c.x, c.z)
+    k.prism([[-0.3, -0.3], [0.3, -0.3], [0.3, 0.3], [-0.3, 0.3]], 0, 29, '#a7abab', 'plain', '#a7abab', [[-0.14, -0.14], [0.14, -0.14], [0.14, 0.14], [-0.14, 0.14]])
+    for (const [r, w] of [[0, 4.6], [1, 3.4], [2, 2.2]] as const) {
+      k.box(0, 29.6 - r * 1.1, 0.2, w, 0.16, 0.2, '#7d8182')
+      for (let u = -w / 2; u <= w / 2 + 0.01; u += w / (4 - r)) k.box(u, 29.7 - r * 1.1, 0.4, 0.62, 0.56, 0.3, '#fff4d8', 'light')
+    }
+  }
+}
+
+function pits(tools: PitTools) {
+  const { layout: l, shell } = tools
+  const top = pitHouse(tools, { floors: [{ tall: 4, out: 1.2 }, { tall: 4, out: 2.2 }, { tall: 4, out: 3.4 }], wall: STONE, slab: '#ded6c6', sill: '#5a3f8c', post: STONE, roof: '#c4bba8', full: 1, eave: -9 })
+  // Cones of cloth over the terrace on the roof.
+  const bays = Math.max(2, Math.round((l.to - l.from) / 17))
+  const kit = { quad: (a: P3, b: P3, c: P3, d: P3, color: string) => shell.patch([[...a], [...b], [...c], [...d]], color).patch([[...d], [...c], [...b], [...a]], color), beam: (a: P3, b: P3, thick: number, color: string) => shell.bar([...a], [...b], thick / 2, color) }
+  const place = (a: number, f: number, up: number): P3 => {
+    const v = new THREE.Vector3().setFromMatrixPosition(frameAt(l, l.from + ((l.to - l.from) * a) / bays, l.front - 6 + f * 17, top + 4.2 + up))
+    return [v.x, v.y, v.z]
+  }
+  shell.in(new THREE.Matrix4())
+  peaks(kit, null, bays, place, { color: FABRIC, rise: 5.6 })
+  for (let i = 0; i <= bays; i++) for (const f of [0.34, 0.98]) shell.in(frameAt(l, l.from + ((l.to - l.from) * i) / bays, l.front - 6 + f * 17, top)).box([0, 2.1, 0], [0.35, 4.3, 0.35], '#e4e4df')
+}
+
+function house(site: Site, b: Block): boolean {
+  const { x, y: z } = b.box.getCenter(new THREE.Vector2())
+  // The base of the tower: a long white hall with a curved roof. Ours stands on it.
+  if (Math.hypot(x - 503, z + 272) < 26) return true
+  // And the hotel, which the map has as blocks.
+  if ((x > 56 && x < 262 && z > 34 && z < 140) || (x > 284 && x < 334 && z > -22 && z < 120)) return true
+  if (VILLAS.some(([vx, vz, w, d]) => Math.abs(x - vx) < w / 2 && Math.abs(z - vz) < d / 2)) return true
+  // Homes of the teams stand in a row on the quay behind the pits: white boxes with a glass front to the water.
+  if (x > 95 && x < 392 && z > -176 && z < -128) {
+    const { k, w, d } = plot(site, b)
+    k.box(0, 0, 0, w, 7.4, d, '#e6e1d6', 'suite')
+    k.box(0, 7.4, 0, w + 1.6, 0.6, d + 1.6, '#f1eee6')
+    return true
+  }
+  if (z > -330 && z < 60 && x > -200 && x < 130) return shed(site, b, '#ddd5c6', '#cfc6b4', 6)
+  return false
+}
+
+function solids(course: Course): Block[] {
+  return [
+    solid(course, 503, -272, 1, 0, 24, 24, 58),
+    solid(course, WEST_WING[0], WEST_WING[1], Math.sin(Math.atan2(40, 190)), Math.cos(Math.atan2(40, 190)), 180, 52, 36), solid(course, EAST_WING[0], EAST_WING[1], 1, 0, 128, 44, 44),
+    ...VILLAS.map(([x, z, w, d, h]) => solid(course, x, z, 0, 1, w, d, h)),
+  ]
+}
+
+function trees(course: Course): Planted[] {
+  const out = planting(course, [
+    // Date palms behind the crowd on the long straight, along the quays and round the lawns.
+    [10, 1, 'palm', 72, -1050, -4, -830, -70, -650], [10, 1, 'palm', -96, -560, -170, -320], [12, 0.95, 'palm', 88, -1030, 14, -820],
+    [9, 1, 'palm', -60, 160, 60, 260, 200, 372, 330, 450], [10, 1, 'palm', 210, 335, 300, 345, 470, 338, 560, 348], [10, 0.95, 'palm', 150, -22, 270, -30],
+    [10, 1, 'palm', 430, -640, 470, -340], [10, 0.95, 'palm', 280, -880, 290, -650], [12, 0.9, 'palm', -290, -200, -300, 20, -190, 60], [11, 0.95, 'palm', 620, 60, 660, 300, 640, 560],
+    [10, 0.95, 'palm', 20, -470, 300, -480], [12, 0.9, 'palm', -20, 260, 180, 430, 340, 540, 540, 640], [11, 0.95, 'palm', 556, -640, 560, -300], [11, 0.9, 'palm', 170, -940, 176, -1060],
+  ], [[60, -560, 40, 12, 0.7, 'palm'], [-40, -700, 30, 14, 0.8, 'palm'], [420, 420, 26, 5, 0.6, 'palm'], [40, 150, 26, 9, 0.8, 'palm']], 77, 10)
+  // Mangroves and planted belts on the west of the island.
+  const belts = sown(-420, -1050, -210, -120, 260, 83, (x, z) => x < -200 - Math.max(0, (-z - 700) * 0.1)).map(([x, z], i): Planted => [x, z, 0.4 + (i % 5) * 0.06, i % 4 ? 'broadleaf' : 'palm'])
+  return [...out, ...belts].filter(([x, z]) => {
+    const s = course.survey(x, z)
+    return s.away > (behind(BEDS, 5)(s.progress * 100, 1) ?? 12) - 1 && s.away > (behind(BEDS, 5)(s.progress * 100, -1) ?? 12) - 1
+  })
+}
+
+/** Long runs of one name: black on the straights, navy and yellow at the ends of them. */
+function board(lap: number, side: -1 | 1): number | null {
+  const l = ((lap % 100) + 100) % 100
+  if (l > 97 || l < 6) return 7
+  if (l > 6 && l < 11.6) return 7
+  if (l > 24 && l < 30.6) return 4
+  if (l > 33 && l < 47) return 1
+  if (l > 48.4 && l < 52.6) return 8
+  if (l > 54 && l < 66) return side > 0 ? 8 : 1
+  if (l > 67 && l < 76) return 1
+  if (l > 79 && l < 84.4) return 4
+  if (l > 90.4 && l < 96.6) return 1
+  return Math.floor(l / 1.3) % 2 ? null : 1
+}
+
+export const YAS_MARINA: Own = {
+  tarmac: [], paint: PAINT, bare: BEDS,
+  stands, house, build, solids, trees, board, pits,
+  wall: behind(BEDS),
+}

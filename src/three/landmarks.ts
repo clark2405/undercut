@@ -121,9 +121,9 @@ const SIGHTS: Record<string, Sights> = {
     without: [[256, 112], [347, 213], [233, 111], [241, 135], [208, 82], [397, 273], [435, 334]],
   },
   'yas-marina-circuit': {
-    items: [on('redroof', 'redroof'), by('mushroom', 7.5, R, 56, 18, 18, 60, undefined, 40)],
-    over: [54.4, 90],
-    boats: [{ from: 0.78, to: 0.95, away: 220, long: [16, 38] }],
+    items: [on('redroof', 'redroof')],
+    over: [54.4],
+    boats: [],
   },
   zandvoort: { items: [by('decks', 9, R, 18, 90, 32, 15), free('mast', 8.4, L, 60, 7, 7, 40, ['#b9bfc2', '#b9bfc2']), free('wheel', 15, L, 150, 25, 6, 30, ['#f4f4f2', '#e6e6e4', '#d8583a'])], over: [94] },
 }

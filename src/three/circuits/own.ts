@@ -10,6 +10,7 @@ import { BAKU } from './baku'
 import { MIAMI } from './miami'
 import { SHANGHAI } from './shanghai'
 import { SPIELBERG } from './spielberg'
+import { YAS_MARINA } from './yas-marina'
 
 /** A strip of ground beside the road: rows of [lap in percent, from, to], in metres from the middle of the road. Left is -1. */
 export type Row = readonly [lap: number, near: number, far: number]
@@ -73,7 +74,7 @@ export interface Own {
   pits?(tools: PitTools): void
 }
 
-const OWN: Record<string, Own> = { baku: BAKU, miami: MIAMI, shanghai: SHANGHAI, spielberg: SPIELBERG }
+const OWN: Record<string, Own> = { baku: BAKU, miami: MIAMI, shanghai: SHANGHAI, spielberg: SPIELBERG, 'yas-marina-circuit': YAS_MARINA }
 
 export const ownOf = (slug: string): Own | undefined => OWN[slug]
 

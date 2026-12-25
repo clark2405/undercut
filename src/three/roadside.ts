@@ -95,10 +95,11 @@ function link(k: Kit, course: Course, at: number, ground: number) {
   for (const f of [-half, half]) k.beam(spot(a, f * 1.02, low), spot(b, f * 1.02, low), 0.7, '#e6eaeb')
 }
 
-export function addRoadside(out: Builder, lamps: Builder, slug: string, course: Course, marks: { kind: string; pts: THREE.Vector2[] }[], bright: number, sky: string, blocks: { pts: THREE.Vector2[] }[]) {
+/** `built` is set where the circuit's own file builds the hotel. */
+export function addRoadside(out: Builder, lamps: Builder, slug: string, course: Course, marks: { kind: string; pts: THREE.Vector2[] }[], bright: number, sky: string, blocks: { pts: THREE.Vector2[] }[], built = false) {
   // Everything here is given in metres on the map.
   const k = new Kit(out, lamps, { x: 0, y: 0, z: 0, fx: 0, fz: 1, w: 1, d: 1, h: 1 }, bright, sky === 'night')
-  const hotel = slug === 'yas-marina-circuit' && marks.find((m) => m.kind === 'shell')
+  const hotel = !built && slug === 'yas-marina-circuit' && marks.find((m) => m.kind === 'shell')
   if (hotel) {
     const over = Array.from({ length: 800 }, (_, i) => i / 800).filter((f) => {
       const p = course.at(f)

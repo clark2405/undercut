@@ -9,7 +9,7 @@ import { bandRing, ownOf, type Site } from './own'
 import { behind, reach } from './pieces'
 
 /** Circuits built by hand from photographs: slug, a race there, and the fewest stands and trees they have. */
-const BUILT = [['miami', '2026-miami', 8, 2000]] as const
+const BUILT = [['miami', '2026-miami', 8, 2000], ['yas-marina-circuit', '2026-abu-dhabi', 5, 300]] as const
 
 describe.each(BUILT)('what only %s has, in %s', async (slug, id, fewest, wood) => {
   const circuit: Circuit = JSON.parse(readFileSync(`public/data/circuits/${slug}.json`, 'utf8'))
