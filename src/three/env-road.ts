@@ -419,6 +419,7 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
     tubes: { value: [0, 1].map((i) => tunnels[i] ?? new THREE.Vector2(-9, -9)) },
     /** Where the road has the lane lines of every day, in metres of the lap. */
     lanes: { value: [0, 1, 2, 3].map((i) => lanes[i] ?? new THREE.Vector2(-9, -9)) },
+    mended: { value: place.whole ? 0 : 1 },
     tar: { value: new THREE.Color(place.tar ?? (theme.walls ? '#58585a' : '#575656')) },
   }
   return groundMaterial(look, 'road', {
@@ -431,6 +432,7 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
       uniform float tints;
       uniform vec3 tar;
       uniform float glow;
+      uniform float mended;
       uniform vec2 tubes[2];
       uniform vec2 lanes[4];
       vec3 neon(float i) { return 0.5 + 0.5 * cos(6.2832 * (fract(sin(i * 12.989) * 43758.5) + vec3(0.0, 0.33, 0.67))); }
@@ -508,7 +510,7 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
         face *= 1.0 - 0.17 * fresh;
         // A few repaired patches with sealed edges.
         float lot = floor(along / 61.0);
-        if (chance(lot + 3.0) > 0.58) {
+        if (mended > 0.5 && chance(lot + 3.0) > 0.58) {
           vec2 mid = vec2((chance(lot) - 0.5) * 7.0, 61.0 * (0.3 + 0.4 * chance(lot + 1.0)));
           vec2 half2 = vec2(0.8 + 1.3 * chance(lot + 2.0), 2.0 + 9.0 * chance(lot + 4.0));
           vec2 gap = half2 - abs(vec2(off, fract(along / 61.0) * 61.0) - mid);

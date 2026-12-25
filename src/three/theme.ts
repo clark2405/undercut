@@ -37,8 +37,8 @@ const THEMES: Record<string, Theme> = {
   monza: WOODLAND,
   sepang: { ...GRASS, palms: true },
   melbourne: { ...GRASS, ground: '#7d7343', verge: '#4e6d2b' },
-  // Spring haze over the Yangtze delta.
-  shanghai: { ...GRASS, ground: '#857d61', verge: '#7e785c', air: { haze: 0.0003, mie: 0.01, clouds: 0.3, veil: 3.2 } },
+  // Three in the afternoon at the end of March, in the haze of the Yangtze delta. The sun stands so far round that the main stand leaves the road in the light.
+  shanghai: { ...GRASS, ground: '#857d61', verge: '#7e785c', air: { turn: 296, high: 38, haze: 0.0003, mie: 0.01, clouds: 0.3, veil: 3.2 } },
 }
 
 export const themeOf = (slug: string): Theme => THEMES[slug] ?? GRASS

@@ -7,6 +7,7 @@ import { loadFromDisk } from '../../engine/testing'
 import type { Block } from '../env-buildings'
 import { Builder, inside, outline } from '../mesh'
 import { layPits } from '../pit-layout'
+import { skyOf, themeOf } from '../theme'
 import { lettering } from './lettering'
 import { asMap, bandRing, ownOf, type Site } from './own'
 
@@ -73,6 +74,17 @@ describe.each(['2024-chinese', '2025-chinese', '2026-chinese'])('what only Shang
       if (lane || clear(x, z) < 0) low++
     }
     expect(low).toBe(0)
+  })
+
+  it('leaves the pit straight in the sun, beside the shadow of the main roof', () => {
+    const { turn, high } = skyOf(themeOf('shanghai'))
+    const [a, h] = [THREE.MathUtils.degToRad(turn), THREE.MathUtils.degToRad(high)]
+    for (const lap of [0.01, 0.03, 0.05]) {
+      const [middle, left] = [course.at(lap, 0), course.at(lap, -1)]
+      // The front edge hangs 17 m to the left at a height of about 32 m.
+      const reach = (32.4 / Math.tan(h)) * (Math.sin(a) * (left.x - middle.x) + Math.cos(a) * (left.z - middle.z))
+      expect(17 - reach).toBeGreaterThan(4)
+    }
   })
 
   it('plants no tree on the road', () => {
