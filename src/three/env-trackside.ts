@@ -25,7 +25,7 @@ const slot = (i: number, side: number) => i * 2 + (side > 0 ? 1 : 0)
  * `most` has the furthest it may stand near a bridge, by section and side. On city streets it stands
  * right by the road, except behind the outlines in `escapes`.
  */
-export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, blocks: Block[], lane: THREE.Vector2[], theme: Theme, most: Map<number, number> = new Map(), fan = false, escapes: number[][] = []): Barriers {
+export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, blocks: Block[], lane: THREE.Vector2[], theme: Theme, most: Map<number, number> = new Map(), fan = false, escapes: number[][] = [], wall?: Own['wall']): Barriers {
   const n = strip.all.length
   const raw = new Float32Array(n * 2).fill(NaN)
   const beds = [...scenery.sand, ...(theme.walls ? [] : scenery.paved)].map(outline).filter((p) => p.length > 2)
@@ -36,6 +36,11 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
     if (s.bridge) return
     for (const side of [-1, 1] as const) {
       const [edge, room] = [strip.edge(i, side), strip.room(i, side)]
+      const asked = wall?.((i / n) * 100, side)
+      if (asked !== undefined) {
+        raw[slot(i, side)] = Math.max(0.6, asked - Math.abs(edge))
+        continue
+      }
       if (theme.walls) {
         let off = Math.min(1.8, room - 0.5)
         if (off < 0.6) continue
@@ -80,7 +85,7 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
   // Barriers run in smooth lines, so spread each one's distance along the road.
   const out = raw.slice()
   if (theme.walls) {
-    for (let k = 0; k < n * 2; k++) for (const by of [-3, -2, -1, 1, 2, 3]) {
+    for (let k = 0; k < n * 2; k++) if (wall?.(((k >> 1) / n) * 100, k % 2 ? 1 : -1) === undefined) for (const by of [-3, -2, -1, 1, 2, 3]) {
       const next = raw[(k + by * 2 + n * 2) % (n * 2)] + Math.abs(by) * 0.12 - 0.12
       if (next < out[k]) out[k] = next
     }
@@ -132,7 +137,7 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
   const rails: Rail[] = []
   const { all } = strip
   const n = all.length
-  const paint = new THREE.Color(theme.walls ? '#a9aaa8' : '#ffffff').multiplyScalar(theme.walls ? 0.72 : 0.9)
+  const paint = new THREE.Color(own?.concrete ?? (theme.walls ? '#a9aaa8' : '#ffffff')).multiplyScalar(theme.walls ? 0.72 : 0.9)
   const white = new THREE.Color('#ffffff')
   const grey = new THREE.Color('#9aa0a4')
   const tyre = new THREE.Color('#e8e8e8')

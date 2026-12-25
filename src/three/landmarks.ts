@@ -102,13 +102,6 @@ const SIGHTS: Record<string, Sights> = {
     over: [3],
   },
   'mexico-city': { items: [on('facets', 'copper'), by('bowl', 24.5, R, 20, 190, 180, 40, ['#b9bec2', '#e9e9e4', '#f2f2ef'], 60)], over: [11.4, 20.6, 36, 43.2] },
-  miami: {
-    items: [
-      on('bowl', 'stadium', { h: 66, around: true, paint: ['#2aa3a8', '#eceeed', '#f6f7f6', '#3f8a3f', '#f1f2f1'] }), free('seaside', 30, L, 30, 110, 60, 8),
-      free('gondola', 32, L, 24, 120, 4, 13), by('bowl', 38.5, R, 30, 80, 75, 18, ['#3a6fb0', '#e8e8e4', '', '#2f6fb0']), free('tennis', 36, L, 14, 120, 30, 1), free('pool', 60, R, 45, 40, 18, 1),
-    ],
-    over: [26.4, 31.9],
-  },
   montreal: { items: [on('drum', 'casino2'), on('geodesic', 'geodesic', { h: 62 }), on('habitat', 'habitat'), on('cantilever', 'cantilever')] },
   monza: { items: [free('banking', 61.7, R, 34, 260, 24, 9.5), by('mushroom', 10, L, 35, 11, 11, 28, ['#e6e8e8', '#4b5b66'], 25)] },
   sakhir: { items: [on('discs', 'sakhir', { h: 55 })] },

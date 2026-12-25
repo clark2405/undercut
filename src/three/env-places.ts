@@ -9,6 +9,8 @@ export interface Place {
   /** Colours of the land, and of the strip beside the road. They stand in for the theme's. */
   ground: string
   verge: string
+  /** Tint over the satellite picture further out, for places greener or darker than it shows. */
+  seen?: string
   /** Kerb colours in turn. */
   kerb: string[]
   /** Tree species and their share. */
@@ -138,7 +140,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   singapore: { like: CITY, quay: true, trees: [['broadleaf', 0.75], ['palm', 0.25]], ground: '#4c5150', walls: { low: ['office', 'glass'], middle: ['glass', 'office'], tall: ['glass'] }, hills: [[0, 360, 5]], skyline: [225, 70, 1500, 270, 70] },
   // A flat desert valley ringed by bare mountains.
   'las-vegas': { like: CITY, trees: [['palm', 1]], ground: '#54524e', walls: { low: ['office', 'shed', 'suite'], middle: ['office', 'glass'], tall: ['glass', 'balcony', 'glass'] }, hills: [[0, 360, 40], [280, 130, 420], [90, 110, 260]], far: '#6b5a48' },
-  miami: { like: CITY, land: 'grass', runoff: ['#1f8f98', '#d8dcd8'], trees: [['palm', 0.8], ['broadleaf', 0.2]], ground: '#5a6e36', verge: '#566a38', hills: [[0, 360, 3]] },
+  miami: { like: CITY, land: 'grass', kerb: ['#e9e9e6', '#d8622a'], trees: [['palm', 0.35], ['broadleaf', 0.65]], ground: '#5f6e38', verge: '#66705a', seen: '#a9b892', walls: { low: ['house'], middle: ['suite', 'office'], tall: ['balcony', 'office'] }, paint: ['#e2dccf', '#d8cfbd', '#ece8df', '#cfc6b6'], tiles: '#8f7362', hills: [[0, 360, 3]], far: '#4e6244' },
   madring: { like: CITY, ground: '#77715e', verge: '#5d5c57', trees: [['pine', 0.5], ['broadleaf', 0.5]], hills: [[0, 360, 20], [330, 100, 120]] },
   // A paved promenade between the lagoon and the Red Sea, not open desert.
   jeddah: { like: CITY, quay: true, avenue: 15, trees: [['palm', 1]], ground: '#7b7061', verge: '#5b5a57', walls: PARK.walls, paint: DESERT.paint, hills: [[0, 360, 4]], far: DESERT.far },

@@ -149,7 +149,7 @@ export class World {
     }
     this.blocks.push(...(own?.solids?.(course) ?? []))
     const over = crossings(course, this.strip)
-    this.barriers = placeBarriers(course, this.strip, scenery, this.blocks, lane, theme, narrowed(this.strip, over), !!own, asMap(course, own?.tarmac))
+    this.barriers = placeBarriers(course, this.strip, scenery, this.blocks, lane, theme, narrowed(this.strip, over), !!own, asMap(course, own?.tarmac), own?.wall)
     if (pits) {
       this.barriers.forEach((off, k) => {
         const [i, side] = [k >> 1, k % 2 ? 1 : -1] as const
@@ -232,7 +232,7 @@ export class World {
       const open = (x: number, z: number) => !pits?.(x, z, 0) && !taken.some((b) => b.box.containsPoint(new THREE.Vector2(x, z)) && inside(b.pts, x, z))
       fronts?.addFar(far, open)
       addTown(town, far, course, this.place, theme, (x, z) => open(x, z) && !fronts?.has(x, z), (pts) => carved(pts, holes))
-      this.spans.push(...addBridges(town, far, course, (p) => this.tunnels.cover(p, 30) > 0, (x, z, gap) => !pits?.(x, z, gap) && !taken.some((b) => b.box.distanceToPoint(new THREE.Vector2(x, z)) < gap), (x, z) => wet(x, z) !== null))
+      this.spans.push(...addBridges(town, far, course, (p) => this.tunnels.cover(p, 30) > 0 || !!own?.bridged?.some((lap) => Math.abs(p * 100 - lap) < 0.8), (x, z, gap) => !pits?.(x, z, gap) && !taken.some((b) => b.box.distanceToPoint(new THREE.Vector2(x, z)) < gap), (x, z) => wet(x, z) !== null))
     }
     const trees = this.trees(scenery, own?.trees?.(course))
     const sun = sunAt(theme)

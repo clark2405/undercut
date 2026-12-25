@@ -27,7 +27,7 @@ const THEMES: Record<string, Theme> = {
   baku: { ...CITY, air: { turn: 303, high: 34 } },
   singapore: { ...CITY, sky: 'night' },
   'las-vegas': { ...CITY, sky: 'night' },
-  miami: { ...CITY, ground: '#66784a', palms: true },
+  miami: { ...CITY, ground: '#66784a', palms: true, air: { haze: 0.00016, clouds: 0.5 } },
   madring: { ...CITY, ground: '#a39f7f' },
   montreal: { ...GRASS, walls: true },
   'spa-francorchamps': WOODLAND,
