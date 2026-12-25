@@ -414,7 +414,7 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
     glow: { value: theme.walls && theme.sky === 'night' ? 0.035 : 0 },
     /** Where the road runs under lamps, in metres of the lap. */
     tubes: { value: [0, 1].map((i) => tunnels[i] ?? new THREE.Vector2(-9, -9)) },
-    tar: { value: new THREE.Color(theme.walls ? '#58585a' : '#575656') },
+    tar: { value: new THREE.Color(place.tar ?? (theme.walls ? '#58585a' : '#575656')) },
   }
   return groundMaterial(look, 'road', {
     vertexHead: 'attribute vec4 road;\nattribute vec3 kind;\nvarying vec4 vRoad;\nvarying vec3 vKind;',

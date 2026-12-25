@@ -171,7 +171,7 @@ export function groundTextures() {
 
 /** What each layer of the building texture is. The order matches PAINT below. */
 export const LAYERS = [
-  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3',
+  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5',
 ] as const
 export type Layer = (typeof LAYERS)[number]
 export const layerOf = (l: Layer) => LAYERS.indexOf(l)
@@ -189,8 +189,16 @@ const ADS: [name: string, back: string, ink: string, accent: string][] = [
   [TITLES.pellune.name, '#e9471f', '#ffffff', '#1d1f24'],
   [TITLES.meridaxa.name, '#f4f4f0', '#20242a', '#d8262c'],
   [TITLES.kyrvanta.name.toUpperCase(), '#1b1240', '#7ff0dc', '#ff4f9a'],
+  // From here on only where a circuit asks for them by number.
+  [PARTNERS.caldrivo.name.toUpperCase(), '#ffc800', '#cf1020', '#ffc800'],
+  [PARTNERS.gliskane.name.toUpperCase(), '#00a650', '#ffffff', '#00a650'],
+  [PARTNERS.barnaquay.name.toUpperCase(), '#0a5fc4', '#ffffff', '#0a5fc4'],
+  ['SHANGHAI', '#111215', '#ffffff', '#c81e2b'],
 ]
-export const AD_COUNT = ADS.length
+/** How many boards the usual mix draws from. */
+export const AD_COUNT = 8
+/** Boards in one colour from end to end. */
+export const AD = { red: 3, yellow: 8, green: 9, blue: 10, black: 11 }
 /** The layer a board is on, and how far up that layer it starts. */
 export const adCell = (i: number): [layer: number, low: number] => [layerOf('ads0') + (i >> 1), i % 2 ? 0 : 0.5]
 const ads = (first: number) => (ctx: CanvasRenderingContext2D) => {
@@ -439,6 +447,8 @@ const PAINT: Record<Layer, (ctx: CanvasRenderingContext2D, pane: Pane, next: () 
   ads1: ads(2),
   ads2: ads(4),
   ads3: ads(6),
+  ads4: ads(8),
+  ads5: ads(10),
   // Steps of a stand: concrete with a dark edge under each seat row.
   planks: (ctx) => {
     fill(ctx, '#c9ccce')

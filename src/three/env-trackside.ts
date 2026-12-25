@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Own } from './circuits/own'
 import type { Scenery } from '../engine/circuit'
 import type { Course } from '../engine/course'
 import type { Block } from './env-buildings'
@@ -23,7 +24,7 @@ const slot = (i: number, side: number) => i * 2 + (side > 0 ? 1 : 0)
  * Puts the barrier behind any gravel or tarmac run-off, and in front of stands and buildings.
  * `most` has the furthest it may stand near a bridge, by section and side.
  */
-export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, blocks: Block[], lane: THREE.Vector2[], theme: Theme, most: Map<number, number> = new Map()): Barriers {
+export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, blocks: Block[], lane: THREE.Vector2[], theme: Theme, most: Map<number, number> = new Map(), fan = false): Barriers {
   const n = strip.all.length
   const raw = new Float32Array(n * 2).fill(NaN)
   const beds = [...scenery.sand, ...(theme.walls ? [] : scenery.paved)].map(outline).filter((p) => p.length > 2)
@@ -82,7 +83,10 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
         for (let k = 0; k < n * 2; k++) {
           const i = (((way * k) % n) + n) % n
           const [a, b] = [out[slot((i - way + n) % n, side)], out[slot(i, side)]]
-          if (a < b - 1.1) out[slot(i, side)] = a + 1.1
+          // Round the outside of a hairpin there are many metres of barrier to one of road, so it may turn away faster
+          // there, up to the step that still counts as one line.
+          const most = fan ? Math.min(3.3, 1.1 + 1.6 * Math.max(0, -strip.all[i].bend * side) * a) : 1.1
+          if (a < b - most) out[slot(i, side)] = a + most
         }
       }
     }
@@ -116,7 +120,7 @@ export interface Rail {
 }
 
 /** Steel rail or concrete, tyres where cars run wide, and catch fencing in front of people. Returns where the fences stand. */
-export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers: Barriers, stands: Block[], start: number, theme: Theme): Rail[] {
+export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers: Barriers, stands: Block[], start: number, theme: Theme, own?: Own): Rail[] {
   const rails: Rail[] = []
   const { all } = strip
   const n = all.length
@@ -124,6 +128,7 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
   const white = new THREE.Color('#ffffff')
   const grey = new THREE.Color('#9aa0a4')
   const tyre = new THREE.Color('#e8e8e8')
+  const cover = own?.cover && new THREE.Color(own.cover)
   const foot = (i: number, side: -1 | 1, d: number, h: number): Point => {
     const p = strip.ground(i, side, d)
     return [p[0], p[1] + h, p[2]]
@@ -167,8 +172,9 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
       }
       const m = (i * STEP) / 4
       const uv = (low: number, high: number) => [m, low, m + STEP / 4, low, m + STEP / 4, high, m, high]
-      const tyres = all[i].bend * side < -1 / 150 && !theme.walls && a > 6
-      const ad = tyres ? null : banner(i, side, a)
+      const asked = own?.board?.((i / n) * 100, side)
+      const tyres = (asked === 'tyres' || (asked === undefined && all[i].bend * side < -1 / 150)) && !theme.walls && a > 6
+      const ad = tyres || asked === 'tyres' ? null : asked === undefined ? banner(i, side, a) : asked
       // The names read left to right from the road, whichever side they are on.
       const [layer, base] = adCell(ad ?? 0)
       const [from, to] = side < 0 ? [i / 1.5, (i + 1) / 1.5] : [-i / 1.5, -(i + 1) / 1.5]
@@ -187,10 +193,10 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
       }
       if (tyres) {
         // Tyres on the outside of slow corners.
-        out.kind = layerOf('tyres')
-        out.quad(foot(i, side, a - 0.95, -0.3), foot(j, side, b - 0.95, -0.3), foot(j, side, b - 0.95, 1.05), foot(i, side, a - 0.95, 1.05), tyre, uv(-0.28, 1).map((v, k) => (k % 2 ? v : v * 1.6)))
+        out.kind = layerOf(own?.cover ? 'plain' : 'tyres')
+        out.quad(foot(i, side, a - 0.95, -0.3), foot(j, side, b - 0.95, -0.3), foot(j, side, b - 0.95, 1.05), foot(i, side, a - 0.95, 1.05), cover ? (i % 5 ? cover : white) : tyre, uv(-0.28, 1).map((v, k) => (k % 2 ? v : v * 1.6)))
         out.kind = layerOf('plain')
-        out.quad(foot(i, side, a - 0.95, 1.05), foot(j, side, b - 0.95, 1.05), foot(j, side, b, 1.05), foot(i, side, a, 1.05), new THREE.Color('#1a1b1c'))
+        out.quad(foot(i, side, a - 0.95, 1.05), foot(j, side, b - 0.95, 1.05), foot(j, side, b, 1.05), foot(i, side, a, 1.05), cover || new THREE.Color('#1a1b1c'))
       }
       if (theme.walls || watched(i, side, a) || fenced(i, side, a)) {
         rails.push({ a: foot(i, side, a, 0), b: foot(j, side, b, 0) })
@@ -392,7 +398,7 @@ export function addFurniture(site: Site, out: Builder, lamps: Builder, stands: {
     const [nx, nz] = [ox / deep, oz / deep]
     // Flags along the back.
     run.forEach((s, i) => {
-      if (i % 3) return
+      if (i % 3 || plan.own) return
       const [x, z] = [s.far.x + nx * 0.4, s.far.y + nz * 0.4]
       const y = block.base + plan.tall + (plan.roofed ? 4 : 1)
       out.kind = plain

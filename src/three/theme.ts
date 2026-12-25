@@ -8,6 +8,8 @@ export interface Theme {
   sky: 'day' | 'dusk' | 'night'
   trees: string
   palms?: boolean
+  /** Weather of the season, where it differs from a usual day. */
+  air?: Partial<Record<'haze' | 'mie' | 'clouds' | 'veil', number>>
 }
 
 const GRASS: Theme = { ground: '#536b32', verge: '#5b7538', walls: false, sky: 'day', trees: '#33502a' }
@@ -29,9 +31,11 @@ const THEMES: Record<string, Theme> = {
   montreal: { ...GRASS, walls: true },
   'spa-francorchamps': WOODLAND,
   suzuka: WOODLAND,
-  spielberg: WOODLAND,
+  spielberg: { ...WOODLAND, air: { haze: 0.0001 } },
   monza: WOODLAND,
   sepang: { ...GRASS, palms: true },
+  // Spring haze over the Yangtze delta.
+  shanghai: { ...GRASS, ground: '#857d61', verge: '#7e785c', air: { haze: 0.0003, mie: 0.01, clouds: 0.3, veil: 3.2 } },
 }
 
 export const themeOf = (slug: string): Theme => THEMES[slug] ?? GRASS
@@ -40,10 +44,13 @@ export const themeOf = (slug: string): Theme => THEMES[slug] ?? GRASS
  * How each time of day is lit. `turn` and `high` place the sun, or the main bank of floodlights,
  * in degrees. `key` and `strength` are its light, `dimmed` is how much of it rain takes away,
  * `ambient` scales the light from the sky and `bounce` the light off the ground. `rayleigh`,
- * `mie` and `clouds` shape the daytime sky.
+ * `mie` and `clouds` shape the daytime sky, and `veil` is how quickly the haze at the horizon thins
+ * out higher up.
  */
 export const SKY = {
-  day: { turn: 55, high: 38, key: '#ffe6c6', strength: 9.6, dimmed: 0.9, ambient: 0.4, bounce: 1.4, haze: 0.00022, exposure: 0.55, rayleigh: 0.8, mie: 0.006, clouds: 0.33 },
-  dusk: { turn: 250, high: 9, key: '#ffc48f', strength: 6.5, dimmed: 0.8, ambient: 0.9, bounce: 0.5, haze: 0.0003, exposure: 0.95, rayleigh: 2, mie: 0.006, clouds: 0.3 },
-  night: { turn: 35, high: 62, key: '#f4f6ff', strength: 3.9, dimmed: 0.3, ambient: 0.8, bounce: 0.12, haze: 0.0005, exposure: 0.9, rayleigh: 0, mie: 0, clouds: 0 },
+  day: { turn: 55, high: 38, key: '#ffe6c6', strength: 9.6, dimmed: 0.9, ambient: 0.4, bounce: 1.4, haze: 0.00022, exposure: 0.55, rayleigh: 0.8, mie: 0.006, clouds: 0.33, veil: 20 },
+  dusk: { turn: 250, high: 9, key: '#ffc48f', strength: 6.5, dimmed: 0.8, ambient: 0.9, bounce: 0.5, haze: 0.0003, exposure: 0.95, rayleigh: 2, mie: 0.006, clouds: 0.3, veil: 20 },
+  night: { turn: 35, high: 62, key: '#f4f6ff', strength: 3.9, dimmed: 0.3, ambient: 0.8, bounce: 0.12, haze: 0.0005, exposure: 0.9, rayleigh: 0, mie: 0, clouds: 0, veil: 20 },
 }
+
+export const skyOf = (theme: Theme) => ({ ...SKY[theme.sky], ...theme.air })

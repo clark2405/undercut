@@ -588,31 +588,6 @@ const bull: Shape = (k, [rust = '#8a4a2c', gold = '#c89a3a']) => {
   b.path([[0, h * 0.02, -h * 0.38], [0, h * 0.16, -h * 0.48], [0, h * 0.24, -h * 0.4]], h * 0.03, rust)
   k.box(0, 0, 0, h * 1.1, 1, h * 0.45, '#9b9b96')
 }
-
-/** A glass drum ringed with white bands. It carries a wing that reaches over the road and the grandstand across it, onto two columns. */
-const drumTower: Shape = (k, [glass = '#34424c', band = '#eceeed', belly = '#c3c9cd', reach = '118']) => {
-  const { w, h } = k.s
-  k.cylinder(0, 0, 0, w / 2 - 0.6, h, glass, 26, 'glass')
-  for (let y = 4; y <= h; y += 4) k.round(0, y - 0.6, 0, [[w / 2, 0], [w / 2, 0.8]], band, 26)
-  const [back, front] = [-w * 0.8, Number(reach)]
-  const n = 16
-  // The shape of a leaf from above, and thickest along its middle.
-  const p = (i: number, across: number, up: number): P3 => {
-    const t = (i / n) * 2 - 1
-    const wide = w * 0.44 * Math.sqrt(Math.max(0, 1 - t * t)) + 0.6
-    return [across * wide, h + up * (1 - 0.5 * t * t), (back + front) / 2 + (t * (front - back)) / 2]
-  }
-  for (let i = 0; i < n; i++) {
-    for (const s of [-1, 1]) {
-      const [a, b] = s > 0 ? [i, i + 1] : [i + 1, i]
-      k.quad(p(a, 0, 4.4), p(b, 0, 4.4), p(b, s, 2.6), p(a, s, 2.6), band)
-      k.quad(p(a, s, 1.2), p(b, s, 1.2), p(b, 0, 0), p(a, 0, 0), belly)
-      k.quad(p(a, s, 2.6), p(b, s, 2.6), p(b, s, 1.2), p(a, s, 1.2), glass, 'glass')
-    }
-  }
-  for (const s of [-1, 1]) k.beam([s * w * 0.3, 0, front - 6], [s * w * 0.12, h + 0.8, front - 6], 1.1, band)
-}
-
 /** A pointed or stepped glass tower with something on top: '#gold' caps, or a needle. */
 const spire: Shape = (k, [wall = '#9fb0b8', cap = '#d7dcdc', needle = '0.12']) => {
   const { w, d, h } = k.s
@@ -881,7 +856,7 @@ export function yacht(k: Kit, long: number, decks = Math.max(1, Math.min(4, Math
 export const SHAPES = {
   palace, casino, chapel, decks, bands, tower, curved, wheel, discs, mushroom, banded, mast, pipes, flames, maiden, arcades, gate, columns,
   campanile, eiffel, skypark, durian, lotus, merlion, bowl: bowl(false), horseshoe: bowl(true), facets, geodesic, habitat, cantilever, drum, redroof,
-  bull, drumTower, spire, shrine, needle, balloon, cloud, forum, feathers, fountains, shards, halls, slides, pool, banking, tennis, coaster,
+  bull, spire, shrine, needle, balloon, cloud, forum, feathers, fountains, shards, halls, slides, pool, banking, tennis, coaster,
   gondola, seaside, bar, chalet, mural, statue,
 } satisfies Record<string, Shape>
 export type ShapeName = keyof typeof SHAPES

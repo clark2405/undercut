@@ -97,6 +97,8 @@ export interface StandPlan {
   base: number
   tall: number
   roofed: boolean
+  /** Builds it, where a circuit has a stand of its own. */
+  own?: (out: Builder, crowd: Builder, bright: number) => void
 }
 
 export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: () => number, ground: string) {

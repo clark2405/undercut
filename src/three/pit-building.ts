@@ -1,13 +1,14 @@
 import * as THREE from 'three'
 import { circuitSlug } from '../engine/circuit'
 import type { Driver } from '../engine/types'
+import { ownOf } from './circuits/own'
 import { type Livery, liveryFor } from './liveries'
 import { Kit, type Vec3, worn } from './pit-kit'
 import { doorsIn, type PitLayout, type Plot } from './pit-layout'
 
 /** Height of a garage doorway, and of the ground floor above it. */
 const DOOR = 3.55
-const FLOOR = 4.7
+export const FLOOR = 4.7
 /** How deep the garages go. */
 const DEEP = 7.5
 const STOREY = 3.6
@@ -115,6 +116,15 @@ const slab = (kit: Kit, layout: PitLayout, from: number, to: number, near: numbe
   sweep(kit, layout, from, to, [[[far, up], [near, up], color]], step)
 
 const mirror = (color: string, by: number) => `#${new THREE.Color(color).multiplyScalar(by).getHexString()}`
+
+/** What a circuit gets to build its own floors over the garages with. */
+export interface PitTools {
+  layout: PitLayout
+  shell: Kit
+  glass: Kit
+  rail: Kit
+  sweep: typeof sweep
+}
 
 /** The parts of the pits that never move. */
 export class PitBuilding {
@@ -358,6 +368,8 @@ export class PitBuilding {
   /** The floors above the garages: glazed lounges behind a terrace, under a deep roof. */
   private floors(shell: Kit, glass: Kit, rail: Kit) {
     const { layout } = this
+    const own = ownOf(circuitSlug(layout.replay.meta.circuit))
+    if (own?.pits) return own.pits({ layout, shell, glass, rail, sweep })
     const { front, from, to, tall } = layout
     const back = layout.back
     const levels = Math.max(1, Math.floor((tall - FLOOR) / STOREY))

@@ -5,6 +5,7 @@ import type { Place } from './env-places'
 import { groundTextures } from './env-textures'
 import { hillAt } from './env-places'
 import { Builder, inside, outline } from './mesh'
+import type { Painted } from './circuits/own'
 import { random } from './textures'
 import { SKY, type Theme } from './theme'
 
@@ -134,13 +135,14 @@ export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?
   return material
 }
 
-export function landMaterial(look: GroundLook, place: Place) {
+/** `over` has the colours one circuit lays over its land. */
+export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
   const c = (hex: string) => ({ value: new THREE.Color(hex) })
-  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue}`, {
+  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue} ${!!over}`, {
     vertexHead: 'attribute float away;\nattribute float brink;\nvarying float vAway;\nvarying float vBrink;',
     // Only the strip beside the road has a brink: 1 at the edge of the tarmac or kerb, and 0 five metres out.
     vertex: 'vAway = away;\nvBrink = brink;',
-    head: 'varying float vAway;\nvarying float vBrink;\nuniform vec3 open;\nuniform vec3 strip;\nuniform vec3 stony;\nuniform float painted;\nuniform vec3 paintA;\nuniform vec3 paintB;',
+    head: 'varying float vAway;\nvarying float vBrink;\nuniform vec3 open;\nuniform vec3 strip;\nuniform vec3 stony;\nuniform float painted;\nuniform vec3 paintA;\nuniform vec3 paintB;' + (over ? '\nuniform sampler2D over;\nuniform vec4 overArea;' : ''),
     paint: `
       ${place.quay ? '// The land ends at the quay.\n      if (zone.r > 0.5 && zone.g > 0.5) discard;' : ''}
       vec2 at = vWorld.xz;
@@ -235,10 +237,17 @@ export function landMaterial(look: GroundLook, place: Place) {
       slopes = mix(slopes, (texture2D(bump, at / 1.9).rg * 2.0 - 1.0) * 0.45, tar);
       gloss = mix(gloss, mix(0.9, 0.34, wet), tar);
       still = max(still, pools(1.0) * tar);
+      ${over ? `// Paint and paving, with the grain of what lies under them. The edges are drawn sharper than the picture is.
+        vec2 laid = (at - overArea.xy) / overArea.zw;
+        vec4 coat = texture2D(over, vec2(laid.x, 1.0 - laid.y));
+        float hold = step(0.0, laid.x) * step(laid.x, 1.0) * step(0.0, laid.y) * step(laid.y, 1.0) * smoothstep(0.3, 0.7, coat.a);
+        vec3 hue = pow(coat.rgb / max(coat.a, 0.01), vec3(2.2)) * (0.66 + 0.5 * texture2D(tone, at / 1.9).r) * (0.86 + 0.28 * broad);
+        land = mix(land, hue, hold * 0.93);
+        slopes *= 1.0 - 0.6 * hold;` : ''}
       // Leaf litter under the trees shows through where it is always shaded.
       land *= 1.0 - 0.34 * wet;
       diffuseColor.rgb = land * vColor.rgb * mix(1.0, mix(0.045, 1.0, smoothstep(105.0, 22.0, vAway)), night);`,
-  }, { open: c(place.ground), strip: c(place.verge), stony: c(place.land === 'grass' ? '#a89878' : '#a08a66'), painted: { value: place.runoff ? 1 : 0 }, paintA: c(place.runoff?.[0] ?? '#000'), paintB: c(place.runoff?.[1] ?? '#000') }, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+  }, { open: c(place.ground), strip: c(place.verge), stony: c(place.land === 'grass' ? '#a89878' : '#a08a66'), painted: { value: place.runoff ? 1 : 0 }, paintA: c(place.runoff?.[0] ?? '#000'), paintB: c(place.runoff?.[1] ?? '#000'), ...(over && { over: { value: over.texture }, overArea: { value: over.area } }) }, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
 }
 
 /** The plan of the land seen from above: gravel in red, tarmac in green and shade in blue. */
@@ -385,7 +394,7 @@ export function horizon(course: Course, area: Area, water: Lake[], place: Place)
       const rise = THREE.MathUtils.smoothstep(r, high > 200 ? 400 : 60, high > 200 ? 4200 : 2600)
       let y = land - (k ? 0 : 1.2) + high * rise * ridge(k * 0.7)
       if (open && sea !== null) y = sea - 6
-      else if (sea !== null) y = Math.max(y, sea + 1.5)
+      else if (sea !== null && wet.some(Boolean)) y = Math.max(y, sea + 1.5)
       position.push(cx + dx * (rim + r), y, cz + dz * (rim + r))
       const c = near.clone().lerp(tint, THREE.MathUtils.smoothstep(r, 60, 700) * Math.min(1, 0.35 + high / 60))
       const mottle = 0.88 + 0.24 * next()
@@ -420,9 +429,9 @@ export function horizon(course: Course, area: Area, water: Lake[], place: Place)
 }
 
 /** Lakes, rivers and the sea. Ripples bend the reflected sky. */
-export function waterMesh(water: Lake[], sea: number | null, area: Area, look: GroundLook, theme: Theme, clock: { value: number }) {
+export function waterMesh(water: Lake[], sea: number | null, area: Area, look: GroundLook, theme: Theme, clock: { value: number }, own?: string) {
   const b = new Builder()
-  const color = new THREE.Color({ day: '#1d4a56', dusk: '#24404f', night: '#0d1a20' }[theme.sky])
+  const color = new THREE.Color(own ?? { day: '#1d4a56', dusk: '#24404f', night: '#0d1a20' }[theme.sky])
   for (const { pts, level } of water) {
     const v = (i: number): [number, number, number] => [pts[i].x, level, pts[i].y]
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(pts, [])) b.triangle(v(k), v(j), v(i), color)

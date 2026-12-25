@@ -22,6 +22,10 @@ export interface Place {
   tiles: string | null
   /** Hills on the horizon: compass bearing they peak at, how wide in degrees, metres high. */
   hills: [bearing: number, wide: number, high: number][]
+  /** Colour of the road, where it is darker or lighter than most. */
+  tar?: string
+  /** Colour of still water. */
+  water?: string
   /** Water meets the land at upright walls. */
   quay?: boolean
   /** Palms in rows beside the road and along the water, as on a seafront boulevard, this many metres apart. */
@@ -89,8 +93,8 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   },
   // A valley floor at 660 m with the Seckau Alps to the north and the Seetal Alps to the south west.
   spielberg: {
-    like: PARK, wooded: 0.6, ground: '#4d682c', verge: '#537031', trees: [['conifer', 0.8], ['broadleaf', 0.2]],
-    hills: [[0, 360, 90], [345, 130, 560], [225, 100, 480], [90, 80, 220]], far: '#33492d', tiles: '#7d4633',
+    like: PARK, wooded: 0.6, ground: '#4c7a2c', verge: '#528032', trees: [['conifer', 0.8], ['broadleaf', 0.2]],
+    hills: [[0, 360, 260], [345, 130, 680], [225, 100, 720], [168, 60, 1050], [135, 100, 760], [90, 80, 420]], far: '#1a3f55', tiles: '#7d4633',
     // The hillside above turns 3 and 4.
     banks: [[3, 4, 'outside']],
   },
@@ -112,7 +116,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   // The one circuit here whose kerbs are known to be white, green and yellow.
   interlagos: { like: PARK, wooded: 0.2, kerb: ['#e9e9e6', '#1f7a3d', '#e8c21a'], walls: { low: ['house', 'office'], middle: ['balcony', 'office'], tall: ['balcony', 'glass'] }, paint: ITALY.paint, tiles: '#9a5638', hills: [[0, 360, 55]], trees: [['broadleaf', 0.8], ['palm', 0.2]] },
   austin: { like: PARK, runoff: ['#27468c', '#b0302c'], wooded: 0.3, ground: '#6d6d3e', verge: '#6b7040', hills: [[0, 360, 25]] },
-  shanghai: { like: PARK, ground: '#55692f', hills: [[0, 360, 4]] },
+  shanghai: { like: PARK, wooded: 0.25, ground: '#857d61', verge: '#7e785c', far: '#6d6c4c', tar: '#454547', water: '#33524f', walls: { low: ['shed', 'shed', 'house'], middle: ['house', 'balcony'], tall: ['balcony', 'office'] }, paint: ['#d7dadd', '#cfcdc6', '#dcd6ca'], hills: [[0, 360, 4]] },
   sepang: { like: PARK, wooded: 0.5, ground: '#4a6a28', verge: '#50712d', trees: [['palm', 0.55], ['broadleaf', 0.45]], hills: [[0, 360, 30], [60, 120, 90]], far: '#35502c' },
   // An island park in the St Lawrence, with the city centre and Mount Royal across the water.
   montreal: { like: PARK, wooded: 0.15, ground: '#4e652d', verge: '#55702f', hills: [[0, 360, 6], [295, 36, 150]], skyline: [285, 34, 2900, 200, 70] },
