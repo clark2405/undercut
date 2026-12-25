@@ -4,6 +4,7 @@ import type { Block } from '../env-buildings'
 import type { Span } from '../env-far'
 import type { Species } from '../env-places'
 import type { StandPlan } from '../env-stands'
+import type { Ledge } from '../facade-parts'
 import type { Builder } from '../mesh'
 import type { PitTools } from '../pit-building'
 import { BAKU } from './baku'
@@ -54,6 +55,8 @@ export interface Site {
   /** Height of the ground close to the road, which lies higher beside a banked corner. */
   top?: (x: number, z: number) => number
   free: (x: number, z: number) => boolean
+  /** Balconies and roofs of the houses with real fronts, for people to stand on. */
+  ledges?: readonly Ledge[]
 }
 
 /** What one circuit has that no other has. Whatever is left out is built the usual way. */
@@ -74,8 +77,8 @@ export interface Own {
   build?(site: Site): Span[]
   /** Solid things it builds that the map does not have, which trees and barriers keep clear of. */
   solids?(course: Course): Block[]
-  /** Metres the land rises above what the map gives, as in dunes, `away` metres from the road. */
-  dunes?(x: number, z: number, away: number): number
+  /** Metres the land rises above what the map gives, as in dunes, `away` metres from the road. `height` is what the map gives. */
+  dunes?(x: number, z: number, away: number, height: number): number
   /** Trees the map leaves out: where they stand, how big they are and what kind. */
   trees?(course: Course): Planted[]
   /** Which board stands at a place by the road: a number from the list, null for a bare barrier, tyres, or undefined for the usual mix. */

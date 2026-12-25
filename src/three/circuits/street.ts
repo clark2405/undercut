@@ -87,7 +87,7 @@ export function grandstand(course: Course, run: Slice[], { tiers, seats, full = 
   const tall = topOf(tiers)
   const b = block(course, pts, tall + (roof ? roof.up + 1 : 1.2))
   const own = (out: Builder, crowd: Builder, bright: number) => {
-    terrace(out, crowd, { run, base: b.base, tiers, seats: patches(seats, seed), full, bright, next: random(seed), concrete })
+    terrace(out, crowd, { run, base: b.base, tiers, seats: patches(seats, seed), full, bright, next: random(seed), concrete, scaffold })
     const at = (i: number, f: number, h: number): Point => {
       const { near, far } = run[i]
       return [near.x + (far.x - near.x) * f, b.base + h, near.y + (far.y - near.y) * f]

@@ -101,6 +101,8 @@ export interface Street {
   side?: -1 | 1
   /** How far from the road it reaches, in metres. */
   deep?: number
+  /** Only for the houses in this piece of the map: its least x and z, and its greatest. */
+  within?: readonly [number, number, number, number]
   /** The looks its houses take, by name. */
   looks: string[]
   /** Colours for the walls, one for each house. */
@@ -189,7 +191,7 @@ export class Fronts {
     const c = this.course.at(s.progress)
     const side = c.dx * (m.y - c.z) - c.dz * (m.x - c.x) < 0 ? -1 : 1
     const lap = s.progress * 100
-    const street = this.town.streets.find((t) => lap >= t.from && lap <= t.to && (!t.side || t.side === side) && s.away < (t.deep ?? Infinity))
+    const street = this.town.streets.find((t) => lap >= t.from && lap <= t.to && (!t.side || t.side === side) && s.away < (t.deep ?? Infinity) && (!t.within || (m.x >= t.within[0] && m.y >= t.within[1] && m.x <= t.within[2] && m.y <= t.within[3])))
     if (!street) return null
     // The same house gets the same look every time, whatever else is on the map.
     const roll = random(Math.abs(Math.round(m.x * 7 + m.y * 13)) + 1)
@@ -223,6 +225,8 @@ export class Fronts {
     const level = this.level(pts, low)
     this.mason.bright = { day: 0.6, dusk: 0.56, night: 0.3 }[this.theme.sky] * nightFade(this.theme, near)
     const box = new THREE.Box2().setFromPoints(pts).expandByScalar(1)
+    const middle = box.getCenter(new THREE.Vector2())
+    this.mason.house(middle.x, middle.y, middle.distanceTo(box.max))
     const beside = neighbours.filter((n) => n.pts !== b.pts && n.box.intersectsBox(box))
     const judge = (x: number, z: number, nx: number, nz: number) => {
       const [ox, oz] = [x + nx * 0.9, z + nz * 0.9]
@@ -233,7 +237,7 @@ export class Fronts {
       // The walls of its yards look at the road too, but the rest of the building stands before them.
       const behind = s.away > 14 && [4, 9, 16, 26].some((d) => d < long && inside(pts, x + ((c.x - x) / long) * d, z + ((c.z - z) / long) * d))
       // A house on the lower street would reach over the upper road with its balconies.
-      const below = !!low && s.away < 11
+      const below = !!low && s.away < 11 && s.y > level + 4
       return { front: !below && (round || (s.away < 130 && !behind && faces > (s.away < 60 ? -0.35 : 0.1))), hidden: beside.some((n) => inside(n.pts, ox, oz)) }
     }
     const rich = near < NEAR || (parts.length > 0 && near < SEEN)
@@ -258,7 +262,10 @@ export class Fronts {
         return { pts, level: (this.ground(p.x, p.y) + this.ground(q.x, q.y)) / 2, way: q.clone().sub(p).normalize() }
       })
       this.mason.bright = { day: 0.6, dusk: 0.56, night: 0.3 }[this.theme.sky]
-      for (const { pts, level, way } of pieces) this.mason.volume(look, pts, level, this.ground, (_x, _z, nx, nz) => ({ front: true, hidden: Math.abs(nx * way.x + nz * way.y) > 0.6 }), true, 0)
+      for (const { pts, level, way } of pieces) {
+        this.mason.house(pts[0].x, pts[0].y, pts[0].distanceTo(pts[2]))
+        this.mason.volume(look, pts, level, this.ground, (_x, _z, nx, nz) => ({ front: true, hidden: Math.abs(nx * way.x + nz * way.y) > 0.6 }), true, 0)
+      }
       for (const p of w.parts ?? []) {
         const on = new THREE.Vector2(p.on[0], p.on[1])
         const { pts, level } = pieces.reduce((a, b) => (off(b.pts, on) < off(a.pts, on) ? b : a))
@@ -311,6 +318,11 @@ export class Fronts {
     return this.done.has(`${Math.round(x)},${Math.round(z)}`)
   }
 
+  /** Where people can stand on what is built. */
+  get ledges() {
+    return this.mason.ledges
+  }
+
   get triangles() {
     return this.solid.triangles + this.open.triangles
   }
@@ -324,12 +336,16 @@ export class Fronts {
     const { solid, open, texture } = frontMaterials(this.theme, wet)
     const [walls, holed] = this.shapes()
     const mass = new THREE.Mesh(walls, solid)
+    const near = [this.solid.near(walls)]
     // Pillars and mouldings are left out when shadows are drawn: nobody would see theirs, and there are many.
-    mass.onBeforeShadow = () => mass.geometry.setDrawRange(0, this.solid.mass)
-    mass.onAfterShadow = () => mass.geometry.setDrawRange(0, Infinity)
+    mass.onBeforeShadow = () => mass.geometry.setDrawRange(...near[0].shadow)
+    mass.onAfterShadow = () => mass.geometry.setDrawRange(0, near[0].count)
     const meshes = [mass]
-    if (holed) meshes.push(new THREE.Mesh(holed, open))
-    return { meshes, texture }
+    if (holed) {
+      meshes.push(new THREE.Mesh(holed, open))
+      near.push(this.open.near(holed))
+    }
+    return { meshes, texture, look: (camera: THREE.Vector3) => near.forEach((n) => n.look(camera)) }
   }
 }
 

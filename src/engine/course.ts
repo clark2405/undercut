@@ -86,7 +86,7 @@ export class Course {
   private readonly relief?: Surroundings
   private readonly banked: (typeof BANKED)[string]
   /** Metres the land rises above that, where the map leaves out hillocks. */
-  dunes?: (x: number, z: number, away: number) => number
+  dunes?: (x: number, z: number, away: number, height: number) => number
 
   constructor(readonly replay: Replay, circuit: Circuit | null = null) {
     this.relief = circuit?.far
@@ -309,7 +309,7 @@ export class Course {
       const u = Math.min(1, (away - NEAR) / (FAR - NEAR))
       height += (this.land(this.relief, px, pz) - height) * u * u * (3 - 2 * u)
     }
-    return { y: height + (this.dunes?.(px, pz, away) ?? 0), away, progress: at / x.length }
+    return { y: height + (this.dunes?.(px, pz, away, height) ?? 0), away, progress: at / x.length }
   }
 
   private land({ middle, half, grid, heights }: Surroundings, px: number, pz: number): number {

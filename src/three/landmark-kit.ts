@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { AD_COUNT, adCell, BAY, type Layer, layerOf, STOREY } from './env-textures'
-import type { Builder } from './mesh'
+import { type Builder, hue } from './mesh'
 
 export type P3 = readonly [number, number, number]
 
@@ -35,16 +35,28 @@ export class Kit {
     const [wx, wy, wz] = this.at([x, y, z])
     const [c, n] = [Math.cos(turn), Math.sin(turn)]
     const { fx, fz } = this.s
-    return new Kit(this.walls, this.lamps, { ...this.s, x: wx, y: wy, z: wz, fx: fx * c - fz * n, fz: fx * n + fz * c }, this.bright, this.night)
+    const k = new Kit(this.walls, this.lamps, { ...this.s, x: wx, y: wy, z: wz, fx: fx * c - fz * n, fz: fx * n + fz * c }, this.bright, this.night)
+    k.scale = this.scale
+    return k
   }
 
-  at([x, y, z]: P3): P3 {
+  /** The same kit with everything drawn that many times as big. */
+  sized(by: number): Kit {
+    const k = new Kit(this.walls, this.lamps, this.s, this.bright, this.night)
+    k.scale = this.scale * by
+    return k
+  }
+
+  private scale = 1
+
+  at([a, b, c]: P3): P3 {
     const { s } = this
+    const [x, y, z] = this.scale === 1 ? [a, b, c] : [a * this.scale, b * this.scale, c * this.scale]
     return [s.x + s.fz * x + s.fx * z, s.y + y, s.z - s.fx * x + s.fz * z]
   }
 
   private paint(color: string, layer: Layer | 'light') {
-    const c = new THREE.Color(color)
+    const c = new THREE.Color().copy(hue(color))
     if (layer === 'light') return c
     this.walls.kind = layerOf(layer)
     return c.multiplyScalar(this.bright)

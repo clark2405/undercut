@@ -9,6 +9,15 @@ export function nearLine(ax: number, az: number, bx: number, bz: number, p: THRE
   return { f, gap: Math.hypot(ax + x * f - p.x, az + z * f - p.y) }
 }
 
+const hues = new Map<string, THREE.Color>()
+
+/** A colour by its name, read only once however many faces have it. Not to be changed by whoever gets it. */
+export function hue(name: string): Readonly<THREE.Color> {
+  let c = hues.get(name)
+  if (!c) hues.set(name, (c = new THREE.Color(name)))
+  return c
+}
+
 /** Collects quads and triangles into one geometry, so a whole surface is one draw call. */
 export class Builder {
   private position: number[] = []

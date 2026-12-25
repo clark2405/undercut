@@ -208,7 +208,7 @@ export class World {
     this.object.add(this.signals)
 
     const next = random(9)
-    const plot = { course, out: town, lamps, seats, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), top: (x: number, z: number) => this.strip.top(x, z), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)) }
+    const plot = { course, out: town, lamps, seats, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), top: (x: number, z: number) => this.strip.top(x, z), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
     let landmark: THREE.Mesh | null = null
     for (const house of houses) {
       if (slug === 'las-vegas' && house.h === 112 && fit(house.pts).long > 150) landmark = sphereMesh(house, this.clock)
@@ -280,7 +280,11 @@ export class World {
     if (landmark) this.put(landmark, false)
     const dressed = fronts?.meshes(this.look.wet)
     // Railings are too thin for their shadows to be missed.
-    dressed?.meshes.forEach((mesh, i) => this.put(mesh, i === 0))
+    if (dressed) {
+      const eye = new Eye(dressed.look)
+      dressed.meshes.forEach((mesh, i) => eye.add(this.put(mesh, i === 0)))
+      this.object.add(eye)
+    }
     this.add(lamps, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), false)
     this.add(signs, new THREE.MeshStandardMaterial({ map: signTexture(course.replay.meta.corners.map((c) => c.n)), roughness: 0.6 }), false)
     if (!wire.empty) this.put(fenceMesh(wire, theme, !!own?.curved), false)
@@ -583,13 +587,13 @@ export class World {
   }
 
   /** Metres from the middle of the road to the barrier on the same side as a point. */
-  private fence(progress: number, x: number, z: number) {
+  private fence(progress: number, x: number, z: number, behind = 0) {
     const { all } = this.strip
     const i = Math.floor(progress * all.length) % all.length
     const { pose } = all[i]
     const side = (x - pose.x) * -pose.dz + (z - pose.z) * pose.dx < 0 ? -1 : 1
     const off = this.barriers[i * 2 + (side > 0 ? 1 : 0)]
-    return Math.abs(this.strip.edge(i, side)) + (Number.isNaN(off) ? (this.theme.walls ? 3 : 11) : off) + (this.banks.has(i * side) ? 23 : 0)
+    return Math.abs(this.strip.edge(i, side)) + (Number.isNaN(off) ? (this.theme.walls ? 3 - behind / 3 : 11) : off + behind) + (this.banks.has(i * side) ? 23 : 0)
   }
 
   /** A line behind the pit building where lorries can park. */
@@ -764,7 +768,7 @@ export class World {
     const dry = (x: number, z: number) => !!island && ((x - island[0]) / island[2]) ** 2 + ((z - island[1]) / island[3]) ** 2 < 1
     for (const [x, z, size, kind = species(x, z), tint, sunk = 0] of extra) {
       const s = course.survey(x, z)
-      if (s.away < this.fence(s.progress, x, z) + 3 || this.pits?.(x, z, 1) || (!dry(x, z) && this.water.some((w) => inside(w.pts, x, z))) || this.taken.some((t) => Math.hypot(t.x - x, t.y - z) < 5)) continue
+      if (s.away < this.fence(s.progress, x, z, 3) || this.pits?.(x, z, 1) || (!dry(x, z) && this.water.some((w) => inside(w.pts, x, z))) || this.taken.some((t) => Math.hypot(t.x - x, t.y - z) < 5)) continue
       if (this.blocks.some((b) => b.box.distanceToPoint(spot.set(x, z)) < 1.5 && [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([dx, dz]) => inside(b.pts, x + dx, z + dz)))) continue
       const shade = 0.74 + next() * 0.4
       out.push({ x, y: (s.away < 60 ? this.level(x, z, s.y) : s.y) - sunk, z, species: kind, size, turn: next() * 6.28, tint: tint ? new THREE.Color(tint).multiplyScalar(shade * 1.8) : new THREE.Color(shade * (kind === 'conifer' ? 1.1 : 0.9 + next() * 0.3), shade, shade * 0.85) })

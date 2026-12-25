@@ -221,8 +221,11 @@ export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
         real *= seenAs;
         real *= 0.72 + 0.4 * near2.a * smoothstep(600.0, 60.0, length(cameraPosition.xz - at)) + 0.24 * broad;
         ${place.wild ? `real = mix(real, wild * (0.4 + 1.8 * dot(real, vec3(0.3, 0.5, 0.2))), 0.8 * smoothstep(200.0, 480.0, vAway));
-        // Bare cliffs high up.
-        real = mix(real, vec3(0.3, 0.285, 0.26) * (0.6 + 0.7 * near2.a), 0.8 * smoothstep(0.5, 0.62, texture2D(tone, at / 610.0).a * 0.6 + texture2D(tone, at / 170.0).r * 0.4) * smoothstep(180.0, 380.0, vWorld.y));` : ''}
+        // Bare rock where the land is steep, streaked by the rain, and a little of it among the scrub high up.
+        vec3 lie = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+        float sheer = smoothstep(0.17, 0.34, 1.0 - abs(lie.y) + 0.16 * (texture2D(tone, at / 170.0).r - 0.5)) * smoothstep(20.0, 60.0, vWorld.y);
+        float streak = texture2D(tone, vec2((at.x + at.y) / 210.0, vWorld.y / 900.0)).r;
+        real = mix(real, vec3(0.37, 0.355, 0.33) * (0.35 + 1.05 * streak), max(0.92 * sheer, 0.45 * smoothstep(0.52, 0.64, texture2D(tone, at / 610.0).a * 0.6 + texture2D(tone, at / 170.0).r * 0.4) * smoothstep(180.0, 380.0, vWorld.y)));` : ''}
         land = mix(land, real, smoothstep(${place.avenue ? '90.0, 260.0' : place.land === 'city' ? '22.0, 80.0' : '45.0, 170.0'}, vAway) * rim2.x * rim2.y * 0.92);
         slopes *= 1.0 - 0.7 * smoothstep(60.0, 200.0, vAway);
       }

@@ -58,14 +58,18 @@ interface Sights {
 const SIGHTS: Record<string, Sights> = {
   'monte-carlo': {
     items: [
-      on('chapel', 'chapel', { h: 20 }),
       on('columns', 'museum', { paint: ['#e2d8c2'] }),
       by('decks', 57, L, 12, 100, 25, 14),
       on('pool', 'pool', { at: 78 }),
     ],
     // Piers, which the map takes for houses.
     without: [[-290, 530], [-90, 480]],
-    boats: [{ from: 0.62, to: 0.77, away: 40, long: [30, 48], most: 40, guests: 0.85 }, { from: 0.54, to: 0.635, away: 190, long: [22, 48], most: 32 }, { from: 0.77, to: 0.9, away: 170, long: [16, 34], most: 52 }, { from: 0.5, to: 0.9, away: 280, long: [16, 44], most: 38 }],
+    boats: [
+      // Big ones with their sterns to the road, then pontoons behind them, row after row.
+      { from: 0.62, to: 0.77, away: 40, long: [30, 58], most: 40, guests: 0.95, mixed: true },
+      ...([[-660, 556, -400, 548, 17, 24], [-585, 622, -372, 615, 24, 32], [-548, 698, -330, 692, 18, 27], [-545, 768, -330, 762, 12, 22], [-655, 852, -560, 875, 9, 14]] as const).map(([x0, z0, x1, z1, a, b]) => ({ from: 0, to: 0, away: 0, long: [a, b] as [number, number], dock: [x0, z0, x1, z1] as const, guests: 0.25 })),
+      { from: 0.54, to: 0.635, away: 190, long: [24, 60], most: 30, guests: 0.4, mixed: true }, { from: 0.77, to: 0.9, away: 170, long: [9, 34], most: 44, guests: 0.35, mixed: true }, { from: 0.5, to: 0.9, away: 280, long: [16, 50], most: 22, guests: 0.2, mixed: true },
+    ],
   },
   austin: { items: [by('pipes', 84.5, R, 58, 14, 14, 77, undefined, 90), free('coaster', 94.8, R, 90, 200, 120, 38)], without: [[273, -57]], over: [20.4, 38.9, 81.4] },
   baku: {

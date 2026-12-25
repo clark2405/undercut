@@ -139,7 +139,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
     quay: true, lanes: [[0, 0.055], [0.075, 0.23], [0.57, 0.7], [0.93, 1]],
     like: CITY, trees: [['broadleaf', 0.4], ['palm', 0.35], ['pine', 0.25]], ground: '#66635c', verge: '#525456',
     walls: { low: ['house', 'balcony', 'stone'], middle: ['balcony', 'house', 'balcony'], tall: ['balcony', 'balcony', 'office'] },
-    paint: ['#e6cfa4', '#ecdcc0', '#e2bd95', '#f0e8d8', '#dcae8a', '#e9d8b5'], tiles: '#b0623f', hills: [[0, 360, 20], [315, 170, 480]], far: '#43523a', wild: '#304a1f',
+    paint: ['#e6cfa4', '#ecdcc0', '#e2bd95', '#f0e8d8', '#dcae8a', '#e9d8b5'], tiles: '#b0623f', hills: [[0, 360, 20], [315, 170, 480]], far: '#43523a', wild: '#263d1a',
   },
   // Pale limestone fronts in the centre.
   baku: { quay: true,
