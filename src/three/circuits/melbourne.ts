@@ -254,8 +254,8 @@ function build(site: Site): Span[] {
   round.cylinder(0, 0, 0, 19, 5.4, '#7d949e', 24, 'suite')
   round.round(0, 0, 0, [[22, 5.4], [22, 6], [7, 9], [0, 11.5]], '#e9eae6', 24)
   for (let lap = 8.6; lap < 86; lap += 0.75) if ((lap > 40.5 && lap < 61.5) || lap < 26 || (lap > 28 && lap < 34) || lap > 67) lamp(site, lap, Math.round(lap / 0.75) % 2 ? L : R)
-  pontoon(site, [80, -269], [-43, -197])
-  pontoon(site, [98, -241], [-9, -166])
+  pontoon(site, [51, -252], [-43, -197])
+  pontoon(site, [73, -223], [-9, -166])
   // The painted run-off inside turns 1 and 2, with a name for the stand beside it to read.
   const p = course.at(0.0755, 21)
   onGround(site, 'ZEPHRANE', p.x, p.z, 7, -0.98, 0.2, '#f3f1ee')
