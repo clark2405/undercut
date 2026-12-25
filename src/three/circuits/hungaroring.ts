@@ -6,7 +6,7 @@ import { type Kit, type P3, rect } from '../landmark-kit'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
-import { at, band, bed, below, block, flags, front, gantry, grandstand, groundName, kitAt, L, lane, lay, lit, lattice, marquee, onlookers, type Pair, patches, planting, plot, R, ribbon, ring, screenTruck, shed, UNDER } from './parts'
+import { at, band, bed, below, block, flags, front, gantry, grandstand, groundName, kitAt, L, lane, lay, lit, lattice, marquee, type Pair, patches, picnic, planting, plot, R, ribbon, ring, screenTruck, shed, type Spot, UNDER } from './parts'
 import type { Tier } from './terrace'
 
 /**
@@ -278,12 +278,12 @@ function build(site: Site): Span[] {
 
   // People on the slopes: behind the last stands, over the climb and round the back of the circuit.
   const next = random(83)
-  const spots: { x: number; z: number; dx: number; dz: number }[] = []
-  for (const [from, to, side, near, far, count] of [[93, 99.6, L, 78, 122, 190], [48.6, 60, L, 32, 74, 230], [66, 69.5, L, 30, 60, 60], [74.6, 79, L, 34, 60, 60], [6.8, 9.4, L, 24, 44, 60]] as const) for (let i = 0; i < count; i++) {
-    const p = at(course, from + (to - from) * next(), side * (near + (far - near) * next()))
-    if (course.survey(p.x, p.z).away > near - 4 && site.free(p.x, p.z)) spots.push(p)
+  const spots: Spot[] = []
+  for (const [from, to, side, near, far, count] of [[93, 99.6, L, 78, 122, 130], [48.6, 60, L, 32, 74, 160], [66, 69.5, L, 30, 60, 40], [74.6, 79, L, 34, 60, 40], [6.8, 9.4, L, 24, 44, 40]] as const) for (let i = 0; i < count; i++) {
+    const { x, z, dx, dz } = at(course, from + (to - from) * next(), side * (near + (far - near) * next()))
+    if (course.survey(x, z).away > near - 4 && site.free(x, z) && !spots.some((s) => Math.hypot(s.x - x, s.z - z) < 3.6)) spots.push({ x, z, fx: dz * side, fz: -dx * side })
   }
-  onlookers(site, spots, 71)
+  picnic(site, spots, 71, ['#ff7a1a', '#c9202a', '#f1efe9', '#1f2a4a', '#20242c', '#b8332c', '#f1efe9', '#2f7d4c', '#3f6fa8', '#7f858c', '#ec7a1c'])
   const row = (line: Pair[], back: number) => front(line, back, L, 26).map((s): Pair => [s.far.x, s.far.y])
   flags(site, [...row(LAST, 24), ...row(FIRST[1], 29)], 9, 6, ['#b8332c', '#eeeeea', '#2f7d4c', '#ec7a1c'])
   return spans

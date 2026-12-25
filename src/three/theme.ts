@@ -33,7 +33,7 @@ const THEMES: Record<string, Theme> = {
   montreal: { ...GRASS, walls: true },
   'spa-francorchamps': WOODLAND,
   suzuka: WOODLAND,
-  spielberg: { ...WOODLAND, air: { haze: 0.0001 } },
+  spielberg: { ...WOODLAND, air: { haze: 0.00015 } },
   monza: WOODLAND,
   sepang: { ...GRASS, palms: true },
   melbourne: { ...GRASS, ground: '#7d7343', verge: '#4e6d2b' },

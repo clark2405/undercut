@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
+import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { circuitSlug } from '../../engine/circuit'
 import { Course } from '../../engine/course'
 import { loadFromDisk } from '../../engine/testing'
 import { Builder } from '../mesh'
-import { ownOf } from './own'
+import { looseCover, ownOf } from './own'
 
 /** Circuits rebuilt from pictures: a race on each, and how many stands it has at least. */
 const RACES: [id: string, stands: number][] = [['2025-austrian', 9], ['2024-hungarian', 9], ['2025-hungarian', 9], ['2025-dutch', 9]]
@@ -38,5 +39,28 @@ describe('rebuilt circuits', () => {
         if (i) expect(lap).toBeGreaterThan(rows[i - 1][0])
       })
     }
+  })
+})
+
+describe('loose patches', () => {
+  const square = [0, 0, 40, 0, 40, 40, 0, 40]
+  it('cover their middle, fray at the edge and leave the rest alone', () => {
+    expect(looseCover(square, 5, 20, 20)).toBe(1)
+    expect(looseCover(square, 5, -20, 20)).toBe(0)
+    const edge = Array.from({ length: 80 }, (_, i) => looseCover(square, 5, 0, i / 2))
+    expect(Math.min(...edge)).toBeLessThan(0.3)
+    expect(Math.max(...edge)).toBeGreaterThan(0.6)
+  })
+})
+
+describe('sheets', () => {
+  it('share their corners between faces', () => {
+    const out = new Builder()
+    const white = new THREE.Color('#fff')
+    out.sheet([0, 1, 2].map((z) => [0, 1, 2, 3].map((x): [number, number, number] => [x, 0, z])), () => white)
+    const g = out.build()
+    expect(g.getAttribute('position').count).toBe(12)
+    expect(out.triangles).toBe(12)
+    expect(Math.abs(g.getAttribute('normal').getY(5))).toBeCloseTo(1)
   })
 })

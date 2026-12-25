@@ -24,8 +24,11 @@ export interface Band {
   rows: readonly Row[]
 }
 
-/** Colour laid over the land, as a strip beside the road, as a path of `wide` metres, or as an outline, both in metres on the map. */
-export type Paint = { color: string; strength?: number } & ({ band: Band } | { path: readonly number[]; wide: number } | { area: readonly number[] })
+/**
+ * Colour laid over the land, as a strip beside the road, as a path of `wide` metres, or as an outline, both in metres on the map.
+ * A `loose` outline or strip has no edge of its own: it frays over that many metres, with tufts of grass in it, as blown sand does.
+ */
+export type Paint = { color: string; strength?: number; loose?: number } & ({ band: Band } | { path: readonly number[]; wide: number } | { area: readonly number[] })
 
 /**
  * A tree: where, how big, what kind, and the colour its leaves are tinted with, which also makes them brighter.
@@ -134,6 +137,32 @@ export interface Painted {
   area: THREE.Vector4
 }
 
+/** Smooth random patches about one unit across, from 0 to 1. */
+function mottle(x: number, z: number) {
+  const at = (i: number, j: number) => {
+    const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453
+    return s - Math.floor(s)
+  }
+  const [i, j] = [Math.floor(x), Math.floor(z)]
+  const [u, v] = [x - i, z - j].map((f) => f * f * (3 - 2 * f))
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v
+}
+
+/** How much of a loose patch covers the ground at a place, from 0 to 1. `pts` is its outline. */
+export function looseCover(pts: readonly number[], loose: number, x: number, z: number): number {
+  let [inside, near] = [false, Infinity]
+  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+    const [ax, az, bx, bz] = [pts[j], pts[j + 1], pts[i], pts[i + 1]]
+    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside
+    const f = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1)))
+    near = Math.min(near, (x - ax - (bx - ax) * f) ** 2 + (z - az - (bz - az) * f) ** 2)
+  }
+  const deep = Math.sqrt(near) * (inside ? 1 : -1)
+  const rough = mottle(x / 7.3, z / 7.3) * 0.6 + mottle(x / 2.7 + 9, z / 2.7) * 0.4 - 0.5
+  const cover = Math.min(1, Math.max(0, 0.45 + deep / (loose * 2) + rough * 2.4))
+  return cover * cover * (3 - 2 * cover)
+}
+
 /** The colours laid over the land, seen from above. */
 export function paintTexture(course: Course, list: readonly Paint[]): Painted {
   const b = course.bounds()
@@ -150,6 +179,22 @@ export function paintTexture(course: Course, list: readonly Paint[]): Painted {
     ctx.globalAlpha = p.strength ?? 1
     ctx.beginPath()
     const pts = 'band' in p ? bandRing(course, p.band).flatMap((v) => [v.x, v.y]) : 'path' in p ? p.path : p.area
+    if (p.loose) {
+      const [xs, zs] = [pts.filter((_, i) => i % 2 === 0), pts.filter((_, i) => i % 2 === 1)]
+      const [left, top] = [Math.min(...xs) - p.loose, Math.min(...zs) - p.loose]
+      const patch = document.createElement('canvas')
+      patch.width = Math.ceil((Math.max(...xs) + p.loose - left) * k)
+      patch.height = Math.ceil((Math.max(...zs) + p.loose - top) * k)
+      const brush = patch.getContext('2d')!
+      const image = brush.createImageData(patch.width, patch.height)
+      const { r, g, b: blue } = new THREE.Color(p.color).convertLinearToSRGB()
+      for (let j = 0, n = 0; j < patch.height; j++) for (let i = 0; i < patch.width; i++, n += 4) {
+        image.data.set([r * 255, g * 255, blue * 255, looseCover(pts, p.loose, left + (i + 0.5) / k, top + (j + 0.5) / k) * 255], n)
+      }
+      brush.putImageData(image, 0, 0)
+      ctx.drawImage(patch, left, top, patch.width / k, patch.height / k)
+      continue
+    }
     for (let i = 0; i < pts.length; i += 2) ctx[i ? 'lineTo' : 'moveTo'](pts[i], pts[i + 1])
     if ('path' in p) {
       ctx.lineWidth = p.wide

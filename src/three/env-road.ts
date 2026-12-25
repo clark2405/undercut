@@ -241,7 +241,7 @@ export class Strip {
 const racingLine = (course: Course & { line?: (progress: number) => number }, progress: number) => course.line?.(progress) ?? 0
 
 /** The road with its kerbs, painted lines and pit lane, and the strip of land on either side. */
-export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]) {
+export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[], pitTar: string) {
   const { all } = strip
   const road = new Surface()
   const n = all.length
@@ -322,7 +322,7 @@ export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]
     }
   }
   startLine(course, road)
-  pitRoad(course, strip, gpsLane, road)
+  pitRoad(course, strip, gpsLane, road, pitTar)
 
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(verge.position, 3))
@@ -363,8 +363,41 @@ function startLine(course: Course, road: Surface) {
   })
 }
 
-function pitRoad(course: Course, strip: Strip, lane: THREE.Vector2[], road: Surface) {
-  const tar = new THREE.Color('#585b5f')
+/**
+ * The way through the pits where it nears the road at both ends, without the wobble of the cars it was read from:
+ * once it is clearly nearer than along the garages it only comes closer.
+ */
+export function calmed(course: Course, line: THREE.Vector2[]): THREE.Vector2[] {
+  const out = line.map((p) => p.clone())
+  const offs = line.map((p) => {
+    const s = course.survey(p.x, p.y)
+    const c = course.at(s.progress)
+    const off = (p.x - c.x) * -c.dz + (p.y - c.z) * c.dx
+    return { at: s.progress, off, away: Math.abs(off) }
+  })
+  const middle = offs.slice(Math.floor(line.length * 0.3), Math.ceil(line.length * 0.7)).map((o) => o.away).sort((a, b) => a - b)
+  const close = (middle[middle.length >> 1] ?? 0) * 0.75
+  for (const way of [1, -1]) {
+    const order = line.map((_, i) => (way > 0 ? i : line.length - 1 - i))
+    const last = Math.max(-1, ...order.slice(0, line.length >> 1).map((i, k) => (offs[i].away < close ? k : -1)))
+    const end = order.slice(0, last + 1)
+    // The run of the last metres that are never further off than any place deeper in the pits.
+    const calm = end.map((i) => offs[i].away)
+    for (let k = calm.length - 2; k >= 0; k--) calm[k] = Math.min(calm[k], calm[k + 1])
+    end.forEach((i, k) => {
+      const some = calm.slice(Math.max(0, k - 5), k + 6)
+      const off = Math.sign(offs[i].off || 1) * (some.reduce((sum, v) => sum + v, 0) / some.length)
+      const p = course.at(offs[i].at, off)
+      // The last one before the open lane goes half way back to where it was.
+      out[i].lerp(new THREE.Vector2(p.x, p.z), Math.min(1, (end.length - k) / 2))
+    })
+  }
+  return out
+}
+
+function pitRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[], road: Surface, color: string) {
+  const lane = calmed(course, gpsLane)
+  const tar = new THREE.Color(color)
   const line = new THREE.Color('#dfe2e0')
   const rows = lane.map((p, i) => {
     const [a, b] = [lane[Math.max(i - 1, 0)], lane[Math.min(i + 1, lane.length - 1)]]

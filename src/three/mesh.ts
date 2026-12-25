@@ -43,6 +43,15 @@ export class Builder {
     this.index.push(i, i + 1, i + 2)
   }
 
+  /** Rows of points joined to one surface that is lit smoothly, with a colour of its own at every point. `tile` is how much ground its picture covers. */
+  sheet(rows: readonly (readonly V3[])[], paint: (row: number, at: number) => THREE.Color, tile: (row: number, at: number) => readonly [number, number] = () => [0, 0]) {
+    const first = rows.map((row, i) => row.map((p, j) => this.vertex(p, paint(i, j), ...tile(i, j)))[0])
+    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < rows[i].length; j++) {
+      const [a, d] = [first[i] + j, first[i + 1] + j]
+      this.index.push(a, a + 1, d + 1, a, d + 1, d)
+    }
+  }
+
   /** An upright box turned to point along (dx, dz). */
   box(x: number, y: number, z: number, wide: number, tall: number, long: number, dx: number, dz: number, color: THREE.Color) {
     const at = (s: number, h: number, f: number): V3 =>

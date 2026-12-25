@@ -7,7 +7,7 @@ import { buildCrossings, crossings, narrowed } from './env-bridge'
 import { Fronts } from './facades'
 import { addBridges, addTown, farArea, farLand, type Span, wetAt } from './env-far'
 import { type Area, groundLook, type GroundLook, horizon, type Lake, landMaterial, nightFade, planTexture, sunAt, terrain, waterMesh } from './env-ground'
-import { type Place, placeOf } from './env-places'
+import { type Place, pitTar, placeOf } from './env-places'
 import { buildRoad, joined, type Point, roadMaterial, sections, Strip } from './env-road'
 import { addBankCrowd, addStand, BANK, crowdMaterial, rise, roofed, slices, type StandPlan, standSeed } from './env-stands'
 import { signTexture } from './env-textures'
@@ -262,7 +262,7 @@ export class World {
 
     const coat = own?.paint && paintTexture(course, own.paint)
     const land = landMaterial(this.look, this.place, coat)
-    const { road, verge } = buildRoad(course, this.strip, lane)
+    const { road, verge } = buildRoad(course, this.strip, lane, pitTar(slug))
     const ground = this.add(terrain(course, area, this.place.quay ? [] : this.water, this.level), land, false)!
     this.add(verge, land, false)
     if (bank) this.add(bank, land, false)
@@ -393,7 +393,7 @@ export class World {
     for (const { x, y, z, dx, dz, half } of this.decks) {
       const [a, b] = [from, to].map((p) => (p.x - x) * dx + (p.z - z) * dz)
       // Right beside one, its legs and stairs fill the picture.
-      if (Math.abs(a) < 16 && Math.abs((from.z - z) * dx - (from.x - x) * dz) < half + 16) return true
+      if (Math.abs(a) < 20 && Math.abs((from.z - z) * dx - (from.x - x) * dz) < half + 20) return true
       if (a * b > 0) continue
       const f = a / (a - b || 1)
       const [px, pz] = [from.x + (to.x - from.x) * f - x, from.z + (to.z - from.z) * f - z]
@@ -404,8 +404,10 @@ export class World {
       // Where the line of sight and the span cross on the map, if they do.
       const [sx, sz, lx, lz] = [to.x - from.x, to.z - from.z, b.x - a.x, b.y - a.y]
       if (low > to.y + 3 && low < from.y + 7) {
-        const g = Math.min(1, Math.max(0, ((from.x - a.x) * lx + (from.z - a.y) * lz) / (lx * lx + lz * lz)))
-        if (Math.hypot(a.x + lx * g - from.x, a.y + lz * g - from.z) < wide / 2 + 14) return true
+        // The stairs go on past its ends.
+        const long = Math.hypot(lx, lz) || 1
+        const along = ((from.x - a.x) * lx + (from.z - a.y) * lz) / long
+        if (along > -20 && along < long + 20 && Math.abs((from.x - a.x) * lz - (from.z - a.y) * lx) / long < wide / 2 + 18) return true
       }
       const cross = sx * lz - sz * lx
       if (!cross) continue

@@ -7,7 +7,7 @@ import { type P3, rect } from '../landmark-kit'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
-import { at, band, bed, below, beside, block, flags, front, gantry, grandstand, kitAt, L, lattice, lay, lit, marquee, onlookers, type Pair, patches, plot, R, ribbon, ring, screenTruck, shed, write, UNDER } from './parts'
+import { at, band, bed, below, beside, block, flags, front, gantry, grandstand, kitAt, L, lattice, lay, lit, marquee, type Pair, patches, picnic, plot, R, ribbon, ring, screenTruck, shed, type Spot, write, UNDER } from './parts'
 import type { Tier } from './terrace'
 
 /**
@@ -26,14 +26,14 @@ const PAINT: Paint[] = [
   { color: '#98928a', area: [208, -196, 292, -232, 330, -238, 324, -272, 262, -280, 200, -236] },
   { color: '#98928a', area: [590, -205, 660, -222, 672, -196, 640, -190, 586, -186] },
   // The sandy track that runs all round outside the fences.
-  ...([[9.4, 15.6, L], [21.6, 46.6, L], [49, 53.4, R], [57, 62, R]] as const).map(([a, b, side]): Paint => ({ color: SAND, strength: 0.85, band: band(side, [a, 27, 29], [a + 0.5, 25, 31], [(a + b) / 2, 27, 33], [b - 0.5, 25, 31], [b, 27, 29]) })),
+  ...([[9.4, 15.6, L], [21.6, 46.6, L], [49, 53.4, R], [57, 62, R]] as const).map(([a, b, side]): Paint => ({ color: SAND, strength: 0.8, band: band(side, [a, 27, 29], [a + 0.5, 25, 31], [(a + b) / 2, 27, 33], [b - 0.5, 25, 31], [b, 27, 29]) })),
   // Bare sand inside the third and the seventh corner, and by the lake.
-  { color: SAND, area: [118, -262, 150, -268, 176, -290, 170, -324, 146, -318, 128, -296, 112, -284] },
-  { color: SAND, strength: 0.9, band: band(R, [36.6, 13, 15], [37.6, 13, 24], [39, 13, 27], [40.6, 13, 24], [42, 13, 16]) },
-  { color: SAND, strength: 0.9, area: [566, -196, 578, -184, 566, -168, 552, -160, 548, -172, 556, -188] },
+  { color: SAND, loose: 5, area: [118, -262, 150, -268, 176, -290, 170, -324, 146, -318, 128, -296, 112, -284] },
+  { color: SAND, loose: 4, strength: 0.9, band: band(R, [36.6, 13, 15], [37.6, 13, 24], [39, 13, 27], [40.6, 13, 24], [42, 13, 16]) },
+  { color: SAND, loose: 5, strength: 0.9, area: [566, -196, 578, -184, 566, -168, 552, -160, 548, -172, 556, -188] },
   // Blown-out hollows in the dunes beside the road.
   ...[[262, -345, 15], [300, -362, 11], [352, -352, 17], [415, -340, 12], [470, -352, 16], [520, -392, 14], [610, -412, 18], [668, -420, 12], [738, -418, 15], [262, -470, 16], [252, -540, 12], [276, -600, 15], [905, -330, 13], [930, -220, 16], [650, -318, 12], [700, -322, 9], [760, -300, 13], [812, -250, 12], [330, -92, 14], [262, -96, 10], [70, -716, 14], [120, -738, 16], [30, -700, 12]].map(([x, z, r], i): Paint =>
-    ({ color: SAND, strength: 0.9, area: ring(x, z, r, 14).map((v, k) => v + Math.sin(i * 5 + (k >> 1) * 2.3) * r * 0.3) })),
+    ({ color: SAND, loose: 5, strength: 0.9, area: ring(x, z, r, 14).map((v, k) => v + Math.sin(i * 5 + (k >> 1) * 2.3) * r * 0.3) })),
 ]
 
 /** Colours painted on the run-off. */
@@ -293,14 +293,14 @@ function build(site: Site): Span[] {
   beach(site)
   campers(site)
 
-  // People all over the crests of the dunes beside the road.
+  // People in orange sit in thick groups all over the slopes of the dunes that look down on the road.
   const next = random(83)
-  const spots: { x: number; z: number; dx: number; dz: number }[] = []
-  for (const [from, to, side, near, far, count] of [[21.8, 34, L, 30, 52, 150], [34, 46, L, 38, 62, 150], [10, 15, L, 34, 52, 60], [34, 45, R, 34, 56, 110], [55, 58.4, R, 34, 52, 40], [66, 70, L, 52, 60, 20], [82, 90, R, 26, 40, 50]] as const) for (let i = 0; i < count; i++) {
-    const p = at(course, from + (to - from) * next(), side * (near + (far - near) * next()))
-    if (course.survey(p.x, p.z).away > near - 4 && site.free(p.x, p.z)) spots.push(p)
+  const spots: Spot[] = []
+  for (const [from, to, side, near, far, count] of [[21.8, 34, L, 24, 50, 100], [34, 46, L, 32, 58, 115], [10, 15, L, 32, 52, 34], [34, 45, R, 30, 52, 85], [55, 58.4, R, 32, 52, 18], [66, 70, L, 52, 60, 10], [82, 90, R, 24, 40, 30]] as const) for (let i = 0; i < count; i++) {
+    const { x, z, dx, dz } = at(course, from + (to - from) * next(), side * (near + (far - near) * next()))
+    if (course.survey(x, z).away > near - 3 && site.free(x, z) && !spots.some((s) => Math.hypot(s.x - x, s.z - z) < 3.6)) spots.push({ x, z, fx: dz * side, fz: -dx * side })
   }
-  onlookers(site, spots, 71)
+  picnic(site, spots, 71, ['#ff7a12', '#ff8a1e', '#ff6a10', '#ff8f2a', '#ff7a12', '#ff9a3c', '#f0640f', '#ffffff', '#2a3350'], true)
   return spans
 }
 
@@ -363,7 +363,7 @@ function trees(course: Course): Planted[] {
       const far = course.survey(WEST + (i + 0.5) * CELL, NORTH + (j + 0.5) * CELL).away
       // Pines stand in dark clumps further out, and thorn a metre or three high everywhere else.
       const pines = far > 110 && waves(i / 5 + 2, j / 5) > 0.66
-      for (let k = 0; k < (pines ? 1 : far < 160 ? 3 : 2); k++) {
+      for (let k = 0; k < (pines ? 1 : 2); k++) {
         const [x, z, size] = [WEST + (i + next()) * CELL, NORTH + (j + next()) * CELL, pines ? 0.45 + next() * 0.2 : 0.26 + next() * 0.24]
         out.push([x, z, size, pines ? 'pine' : 'broadleaf', pines ? undefined : next() < 0.14 ? '#d8cf6a' : '#bcc99c', pines ? 1 : size * 5.4])
       }

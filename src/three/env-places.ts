@@ -1,3 +1,4 @@
+import { Color } from 'three'
 import type { Layer } from './env-textures'
 import type { Theme } from './theme'
 
@@ -107,10 +108,9 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   // A valley floor at 660 m with the Seckau Alps to the north and the Seetal Alps to the south west.
   spielberg: {
     like: PARK, wooded: 0.6, slopes: '#6d8f7c', ground: '#4c7a2c', verge: '#528032', trees: [['conifer', 0.8], ['broadleaf', 0.2]],
+    walls: { low: ['shed'], middle: ['house'], tall: ['house'] }, whole: true,
     // The mountains themselves are drawn with the circuit, range by range.
     hills: [[0, 360, 90], [345, 130, 200]], far: '#33552f', tiles: '#7d4633',
-    // The hillside above turns 3 and 4.
-    banks: [[3, 4, 'outside']],
   },
   // Wooded hills by Ise Bay, with the Suzuka Mountains to the west.
   suzuka: {
@@ -122,8 +122,8 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   silverstone: { like: PARK, wooded: 0.15, ground: '#666f3b', verge: '#63713a', kerb: ['#3b3e42', '#ececea'], hills: [[0, 360, 18]] },
   monza: { like: ITALY, wooded: 0.5, trees: [['broadleaf', 1]], ground: '#465c2b', hills: [[0, 360, 15], [0, 110, 120]] },
   imola: { like: ITALY, wooded: 0.3, trees: [['broadleaf', 0.8], ['pine', 0.2]], hills: [[0, 360, 25], [205, 150, 130]] },
-  hungaroring: { like: PARK, wooded: 0.4, ground: '#77753f', verge: '#7b7943', hills: [[0, 360, 110], [35, 100, 280], [120, 80, 190], [250, 60, 170]] },
-  zandvoort: { like: PARK, crowns: 0.55, water: '#3b545a', ground: '#86804a', verge: '#7f8244', kerb: ['#e2621b', '#e9e9e6'], paint: ['#a9694c', '#b87a58', '#d9cfbd', '#96583f', '#c9b79c'], tiles: '#a2472f', walls: { low: ['house'], middle: ['house', 'balcony'], tall: ['balcony'] }, trees: [['broadleaf', 0.6], ['pine', 0.4]], hills: [[0, 360, 16]] },
+  hungaroring: { like: PARK, whole: true, wooded: 0.4, ground: '#77753f', verge: '#7b7943', hills: [[0, 360, 110], [35, 100, 280], [120, 80, 190], [250, 60, 170]] },
+  zandvoort: { like: PARK, whole: true, crowns: 0.55, water: '#3b545a', ground: '#86804a', verge: '#7f8244', kerb: ['#e2621b', '#e9e9e6'], paint: ['#a9694c', '#b87a58', '#d9cfbd', '#96583f', '#c9b79c'], tiles: '#a2472f', walls: { low: ['house'], middle: ['house', 'balcony'], tall: ['balcony'] }, trees: [['broadleaf', 0.6], ['pine', 0.4]], hills: [[0, 360, 16]] },
   catalunya: { like: PARK, wooded: 0.4, ground: '#666a38', verge: '#6b703e', trees: [['pine', 0.7], ['broadleaf', 0.3]], hills: [[0, 360, 60], [330, 150, 190]], tiles: '#a86444', paint: ITALY.paint },
   melbourne: { like: PARK, tar: '#454547', ground: '#696a3f', trees: [['gum', 0.45], ['fig', 0.35], ['cypress', 0.2]], paint: ['#f0ede5', '#dfe2e2', '#f6f4ee', '#cfc3b0', '#ffffff', '#e6dac6', '#6f7a80', '#fbf8f0', '#b98a6e'], verge: '#4e6d2b', tiles: '#8a5d50', walls: { low: ['house', 'shed', 'suite'], middle: ['balcony', 'suite', 'office', 'balcony'], tall: ['balcony', 'glass', 'balcony', 'office'] }, water: '#3f5450', kerb: ['#1f8a45', '#f0c814', '#e9e9e6', '#1f8a45'], hills: [[0, 360, 8]], skyline: [345, 44, 3300, 120, 60] },
   'mexico-city': { like: PARK, ground: '#5b6a36', walls: { low: ['house', 'office', 'shed'], middle: ['office', 'suite'], tall: ['glass', 'office'] }, hills: [[0, 360, 60], [225, 120, 300]] },
@@ -157,6 +157,16 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   sakhir: { like: DESERT },
   lusail: { like: DESERT },
   'yas-marina-circuit': { quay: true, like: DESERT, runoff: ['#1c5f96', '#5d8fb0'], hills: [[0, 360, 4]] },
+}
+
+/** Brightness of the track where nothing else is said, and of the road through the pits where that is as light as such a track. */
+const [TAR, LANE] = [new Color('#575656'), new Color('#8f8d8a')]
+
+/** Colour of the road through the pits, which goes along with the track of each circuit. */
+export function pitTar(slug: string): string {
+  const { tar } = PLACES[slug] ?? {}
+  const share = tar ? Math.min(1, Math.max(0.38, new Color(tar).g / TAR.g)) : 1
+  return `#${LANE.clone().multiplyScalar(share).getHexString()}`
 }
 
 export function placeOf(slug: string, theme: Theme): Place {

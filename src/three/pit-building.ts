@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { circuitSlug } from '../engine/circuit'
 import type { Driver } from '../engine/types'
 import { ownOf } from './circuits/own'
+import { pitTar } from './env-places'
 import { type Livery, liveryFor } from './liveries'
 import { Kit, type Vec3, worn } from './pit-kit'
 import { doorsIn, type PitLayout, type Plot } from './pit-layout'
@@ -13,8 +14,6 @@ export const FLOOR = 4.7
 const DEEP = 7.5
 const STOREY = 3.6
 
-const TAR = '#3d3f43'
-const TAR_FAST = '#34363a'
 const CONCRETE = '#77797a'
 const LINE = '#d9dbd8'
 const YELLOW = '#d8b21f'
@@ -176,8 +175,11 @@ export class PitBuilding {
     const { wall, front, fast, fastEdge, from, to, box, entry, exit } = layout
     const kit = new Kit()
     const [a, b] = [from - 9, to + 9]
-    slab(kit, layout, a, b, fastEdge, front + 0.5, 0, TAR)
-    slab(kit, layout, a, b, wall - 0.3, fastEdge, 0, TAR_FAST)
+    // These surfaces reflect more than the road, so the same tarmac needs a darker colour here.
+    const light = pitTar(circuitSlug(layout.replay.meta.circuit))
+    const [tar, fastTar] = [0.24, 0.2].map((k) => `#${new THREE.Color(light).multiplyScalar(k).getHexString()}`)
+    slab(kit, layout, a, b, fastEdge, front + 0.5, 0, tar)
+    slab(kit, layout, a, b, wall - 0.3, fastEdge, 0, fastTar)
     // Rubber down the middle of the fast lane, and along the edges a skirt into the ground.
     sweep(kit, layout, a, b, [[[wall - 0.3, 0], [wall - 0.3, -1.6], CONCRETE]])
     // The lane narrows to one car's width towards the entry and exit.
@@ -195,7 +197,7 @@ export class PitBuilding {
         if (f1 - f0 + g1 - g0 < 0.2) continue
         const four: [Vec3, Vec3, Vec3, Vec3] = [p(f, f0), p(g, g0), p(g, g1), p(f, f1)]
         const up = (u1 > u0) === (layout.side < 0)
-        kit.patch(up ? four : (four.reverse() as typeof four), TAR)
+        kit.patch(up ? four : (four.reverse() as typeof four), tar)
       }
     }
     this.mesh(kit, worn({ rough: 0.92, wear: 0.3, grit: 0.34 }), false)
