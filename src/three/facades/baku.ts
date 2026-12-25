@@ -51,7 +51,7 @@ const buildings: Building[] = [
   },
   // 96.9L The big hotel: a flat slab of blue glass with a round core that stands above it.
   {
-    at: [-101, 66], like: 'glass', sure: 'photo', wall: '#5488c4', frame: '#4a84c8', trim: '#dfe5ea', bay: 3.6, rows: [r('shop', 6), ...Array.from({ length: 21 }, () => r('curtain', 3.4)), r('fringe', 3)], topHigh: 2.5,
+    at: [-101, 66], like: 'glass', sure: 'photo', wall: '#4f80b8', frame: '#35608f', trim: '#dfe5ea', bay: 3.6, rows: [r('shop', 6), ...Array.from({ length: 21 }, () => r('curtain', 3.4)), r('fringe', 3)], topHigh: 2.5,
     parts: [{ on: [-84, 90], wide: 17, sides: 14, out: 3, rows: [r('shop', 6), ...Array.from({ length: 23 }, () => r('curtain', 3.4))], top: 'plain' }],
   },
   // 96.0L Its low wings.
@@ -256,29 +256,32 @@ const buildings: Building[] = [
   // 43.0L, 43.6L
   { at: [-1117, 570], like: 'three', sure: 'photo', wall: '#d8c190', rows: [r('shop', 4.6, rustic), r('hood', 3.9, iron(2)), r('round', 3.8)] },
   { at: [-1125, 556], like: 'three', sure: 'photo', wall: '#d9c8a2', frame: WOOD, rows: [r('shopArch', 4.6, rustic), r('gable', 3.9, { balcony: { every: 3, sort: 'glazed' } }), r('rect', 3.7, iron(2))] },
-  // 45.2L Numbers 9 to 19: windows in pairs between flat pillars, low arches along the street.
+  // 45.2L Numbers 9 to 19: a base of big stones with low wide arches and lamps on iron arms, then arched
+  // windows in pairs between flat pillars with leaves at their heads.
   {
-    at: [-1136, 505], like: 'stone', sure: 'photo', wall: '#c9b184', trim: '#d9c598', frame: '#4a3a2e', bay: 3.9, cornice: 1, rows: [r('shopLow', 4.6, { finish: 'rustic', course: true }), r('rect', 3.7, { ...iron(4), course: true }), r('arches', 4.3, { posts: 'flat', balcony: { every: 5, sort: 'stone' } })], top: 'posts', topHigh: 0.9,
+    at: [-1136, 505], like: 'stone', sure: 'photo', wall: '#cdb68b', trim: '#ddcba2', frame: '#4a3a2e', bay: 3.9, cornice: 1.1,
+    rows: [r('shopLow', 4.9, { finish: 'rustic', course: true, lamps: 2, middle: 'portal' }), r('arches', 4.5, { posts: 'broad', course: true, balcony: { every: 5, sort: 'stone', people: true } }), r('arches', 4.2, { posts: 'broad' })], top: 'posts', topHigh: 0.9,
     parts: [{ on: [-1137, 527], wide: 5, out: 0.5, deep: 3, bay: 2.5, gable: ['arch', 2.6] }, { on: [-1129, 487], wide: 5, out: 0.5, deep: 3, bay: 2.5, gable: ['arch', 2.6] }],
   },
   // 43.4R The house at the tip: a round tower ringed by balconies, with a white bell turret.
   {
     at: [-1101, 525], like: 'stone', sure: 'photo', wall: '#d6c08f', trim: '#e6d8b4', bay: 3.3, rows: [r('shop', 4.6, rustic), r('hood', 3.8, iron(3)), r('rect', 3.7, iron(3)), r('round', 3.5)],
-    parts: [{ on: [-1100, 551], wide: 8, sides: 14, out: 1.6, bay: 2.5, rows: [r('shop', 4.6), r('round', 3.8, long), r('round', 3.7, long), r('round', 3.5, long), r('openArch', 2.6, { behind: 'blank', deep: 1 })], roof: { form: 'bell', h: 3.8, color: '#dcd8cd', spike: 2.6 } }],
+    parts: [{ on: [-1100, 551], wide: 8, sides: 14, out: 1.6, bay: 2.5, rows: [r('shop', 4.6), r('round', 3.8, { balcony: { people: true } }), r('round', 3.7, { balcony: { people: true } }), r('round', 3.5, long), r('openArch', 2.6, { behind: 'blank', deep: 1 })], roof: { form: 'bell', h: 3.8, color: '#dcd8cd', spike: 2.6 } }],
   },
   { at: [-1075, 525], like: 'stone', sure: 'part', wall: '#d6c08f', rows: [r('shop', 4.6, rustic), r('hood', 3.8, iron(3)), r('rect', 3.7, iron(3)), r('round', 3.5)] },
   // 44.9R Number 6: pale, with groups of balconies that are brown underneath.
-  { at: [-1109, 496], like: 'stone', sure: 'photo', wall: '#ddd2ba', frame: '#5c4433', bay: 3.2, rows: [r('shop', 4.6, rustic), r('rect', 3.7, { balcony: { every: 4, wide: 3 } }), r('rect', 3.6, { balcony: { every: 4, wide: 3 } }), r('rect', 3.4)] },
+  { at: [-1109, 496], like: 'stone', sure: 'photo', wall: '#ddd2ba', frame: '#5c4433', bay: 3.2, rows: [r('shop', 4.6, rustic), r('rect', 3.7, { balcony: { every: 4, wide: 3, people: true } }), r('rect', 3.6, { balcony: { every: 4, wide: 3, people: true } }), r('rect', 3.4)] },
   { at: [-1084, 482], like: 'flats', sure: 'street', wall: '#d3c39d' },
   // 45.2R The old cinema: blunt battlements, brown louvres in tall windows.
   ...([[-1133, 415], [-1137, 409]] as [number, number][]).map((at): Building => ({ at, like: 'stone', sure: 'photo', wall: '#cfb98c', trim: '#d8c69c', frame: '#6a4630', bay: 3.8, cornice: 0.5, top: 'teeth', topHigh: 1.5, rows: [r('door', 4.6, rustic), r('fins', 4.6, { posts: 'flat' }), r('small', 3.2, { posts: 'flat' })] })),
-  // 46.0R Numbers 23 to 27: arched upper windows, small balconies, and creeper all over the narrow end.
+  // 46.0R Numbers 23 to 27: arched upper windows, small balconies with people on them, and creeper round the narrow end.
   {
-    at: [-1170, 394], like: 'stone', sure: 'photo', wall: '#d8d0bd', trim: '#e6e0d0', bay: 3.2, cornice: 0.8, rows: [r('shopArch', 4.6, rustic), r('rect', 3.7, iron(3)), r('arch', 3.8, iron(2)), r('round', 3.6, iron(3))],
-    parts: ([[-1155, 422, 6.5, 11.5], [-1159, 421, 6, 13], [-1163, 418.5, 5.6, 12], [-1167, 417, 5, 9.5], [-1157, 415, 6, 12.4], [-1160, 407, 5, 10]] as const).map(([x, z, wide, high]) => ({ on: [x, z] as const, wide, sides: 7, out: wide * 0.36, bay: 9, rows: [r('blank', high)], wall: '#6d9440', finish: 'leaves' as const, cornice: 0, roof: { form: 'dome' as const, h: 1.6, color: '#6d9440', finish: 'leaves' as const } })),
+    at: [-1170, 394], like: 'stone', sure: 'photo', wall: '#d8d0bd', trim: '#e6e0d0', bay: 3.2, cornice: 0.8,
+    rows: [r('shopArch', 4.6, rustic), r('rect', 3.7, { balcony: { every: 3, wide: 2, people: true } }), r('arch', 3.8, { balcony: { every: 3, wide: 2, people: true } }), r('round', 3.6, { balcony: { every: 3, people: true } })],
+    creeper: { from: [-1169, 417], to: [-1156, 404], high: 13.2, greens: ['#4c6b33', '#567739', '#43602d', '#5f8140'] },
   },
   // 46.9R The constitutional court: five storeys, tall arches under a row of small windows.
-  { at: [-1210, 389], like: 'stone', sure: 'photo', wall: '#d3c49c', trim: '#dfd3b2', frame: '#4d4a46', bay: 3.8, cornice: 0.9, top: 'plain', topHigh: 0.8, rows: [r('wide', 4.6, { ...rustic, middle: 'door' }), r('rect', 3.6, { course: true, ...iron(6, 3) }), r('rect', 3.5), r('arch', 4.4), r('small', 2.9)] },
+  { at: [-1210, 389], like: 'stone', sure: 'photo', wall: '#d3c49c', trim: '#dfd3b2', frame: '#4d4a46', bay: 3.8, cornice: 0.9, top: 'plain', topHigh: 0.8, rows: [r('wide', 4.6, { ...rustic, middle: 'door' }), r('rect', 3.6, { course: true, balcony: { every: 6, wide: 3, people: true } }), r('rect', 3.5), r('arch', 4.4), r('small', 2.9)] },
 
   // 48R The trade unions. No clear picture was found.
   { at: [-1222, 358], like: 'flats', sure: 'street', wall: '#cdbd97', rows: [r('rect', 4.6, rustic), r('hood', 3.9, { course: true }), r('rect', 3.7), r('rect', 3.6)] },
@@ -484,6 +487,8 @@ export const baku: Town = {
   looks,
   buildings,
   walls: [
+    // 64R A yard between the museum and the square, which the picture from above shows without a building. How its wall looks is not known.
+    { like: 'stone', thick: 0.6, sure: 'street', wall: '#cbb88f', bay: 4, cornice: 0.25, top: 'blocks', topHigh: 0.5, rows: [r('blank', 2.9, { posts: 'flat' })], path: [[-1596, 1018.5], [-1586, 1023.5], [-1576, 1028.5], [-1566, 1033.5], [-1556, 1039], [-1546, 1044.5], [-1536, 1050.5]] },
     // The wall of the old town, with its double gate between two towers. Small towers stand along it up the hill.
     {
       like: 'wall', thick: 2.6, sure: 'photo',
@@ -497,7 +502,9 @@ export const baku: Town = {
     },
   ],
   /** Outlines on the map that `walls` or the landmarks stand in for. */
-  without: [[-1181, 435], [-1238, 428], [-1340, 454], [648, 116], [604, -70]],
+  without: [[111, 845], [-1181, 435], [-1238, 428], [-1340, 454], [648, 116], [604, -70]],
+  /** Sheet metal in greys, some of it painted red or gone green, as pictures from the air show. */
+  roofs: [null, null, ...(['#6f7679', '#7d4a3c', '#4d5258', '#6f9a8a', '#85898a', '#8a5a48'].map((color) => ({ form: 'hip' as const, h: 2.6, lean: 5, color })))],
   streets: [
     { from: 0, to: 8, side: 1, looks: ['tower', 'dressed'], walls: ['#d6c7a8', '#cdbb98', '#dcd3bf'] },
     { from: 0, to: 9, looks: ['low'], walls: [PALE] },

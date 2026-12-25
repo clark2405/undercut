@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest'
 import { Course } from '../engine/course'
 import type { Surroundings } from '../engine/circuit'
 import { loadFromDisk } from '../engine/testing'
+import { guests } from './circuits/balconies'
 import type { Block } from './env-buildings'
-import { WINDOWS } from './facade-look'
-import { Ring, type Row, tidy } from './facade-parts'
+import type { Point } from './env-road'
+import { ROOFED, type Window, WINDOWS } from './facade-look'
+import { type Look, Mason, Ring, type Row, Sheet, tidy } from './facade-parts'
 import { anchor, Fronts, stacked } from './facades'
 import { baku } from './facades/baku'
-import { inside, outline } from './mesh'
+import { Builder, inside, outline } from './mesh'
 import { themeOf } from './theme'
 
 const square = [[0, 0], [30, 0], [30, 20], [0, 20]].map(([x, z]) => new THREE.Vector2(x, z))
@@ -43,6 +45,38 @@ describe('the parts of a front', () => {
   it('makes one wall out of each straight side', () => {
     const runs = new Ring(tidy(square)).runs(() => ({ front: true, hidden: false }))
     expect(runs.map((r) => Math.round(r.long)).sort()).toEqual([20, 20, 30, 30])
+  })
+})
+
+describe('a sheet of fronts', () => {
+  it('draws every storey, and throws the shadow of a wall with one face', () => {
+    const [solid, open] = [new Sheet(), new Sheet()]
+    const look: Look = { bay: 3, rows: ['shop', 'rect', 'round', 'rect', 'round'].map((w) => ({ w: w as Window, h: 4 })), wall: '#ffffff', trim: '#ffffff', frame: '#ffffff', finish: 'ashlar', cornice: 0.6, roof: { form: 'flat' } }
+    new Mason(solid, open).volume(look, tidy(square), 0, () => 0, () => ({ front: true, hidden: false }), true, 0)
+    const { mesh } = solid.mesh(new THREE.MeshBasicMaterial())
+    const { geometry } = mesh
+    const whole = { ...geometry.drawRange }
+    expect(whole).toEqual({ start: 0, count: solid.triangles * 3 })
+    mesh.onBeforeShadow(null!, null!, null!, null!, null!, null!, null!)
+    expect(geometry.drawRange.count).toBeGreaterThan(0)
+    expect(geometry.drawRange.count).toBeLessThan(whole.count / 3)
+    expect(geometry.drawRange.start + geometry.drawRange.count).toBe(geometry.index!.count)
+    mesh.onAfterShadow(null!, null!, null!, null!, null!, null!, null!)
+    expect(geometry.drawRange).toEqual(whole)
+  })
+})
+
+describe('a flat roof', () => {
+  it('has the colours from above only if it has none of its own', () => {
+    const surfaces = (color?: string) => {
+      const solid = new Sheet()
+      const look: Look = { bay: 3, rows: [{ w: 'rect', h: 4 }], wall: '#ffffff', trim: '#ffffff', frame: '#ffffff', finish: 'render', cornice: 0, roof: { form: 'flat', color } }
+      new Mason(solid, new Sheet()).volume(look, tidy(square), 0, () => 0, () => ({ front: true, hidden: false }), true, 0)
+      const kind = solid.build().getAttribute('kind')
+      return Array.from({ length: kind.count }, (_, i) => kind.getX(i))
+    }
+    expect(surfaces().some((k) => k >= ROOFED)).toBe(true)
+    expect(surfaces('#6f8450').some((k) => k >= ROOFED)).toBe(false)
   })
 })
 
@@ -115,6 +149,36 @@ describe('Baku', async () => {
     }
     expect(bad).toBe(0)
   }, 30_000)
+
+  it('puts people on the balconies along the climb, above the street and clear of the road', () => {
+    const fronts = Fronts.of('baku', course, themeOf('baku'))!
+    const all = blocks()
+    fronts.claim(all)
+    for (const b of all) fronts.add(b, all)
+    const people: (readonly Point[])[] = []
+    const seats = new Builder()
+    seats.quad = (...four: Parameters<Builder['quad']>) => void people.push(four.slice(0, 2) as Point[])
+    guests({ course, out: new Builder(), lamps: new Builder(), seats, bright: 1, night: false, level: () => 0, free: () => true, ledges: fronts.ledges }, { share: 0.3, roofs: 0 })
+    let climb = 0
+    for (const [a, b] of people) {
+      const s = course.survey((a[0] + b[0]) / 2, (a[2] + b[2]) / 2)
+      const e = course.edges(s.progress)
+      // Where the lane is narrowest a balcony may reach a little way over its edge, as the houses do.
+      expect(s.away).toBeGreaterThan(Math.min(e.left, e.right) - 1)
+      expect(a[1] - s.y).toBeGreaterThan(2)
+      if (s.progress > 0.44 && s.progress < 0.475) climb++
+    }
+    expect(climb).toBeGreaterThan(8)
+    expect(people.length).toBeLessThan(400)
+  }, 30_000)
+
+  it('gives old houses metal roofs, and leaves those with a roof of their own alone', () => {
+    const fronts = Fronts.of('baku', course, themeOf('baku'))!
+    const roofs = blocks().map((b) => fronts.look(b.pts, b.h)?.look.roof).filter((r) => r !== undefined)
+    expect(roofs.filter((r) => r.form === 'hip').length).toBeGreaterThan(100)
+    expect(roofs.filter((r) => r.form === 'flat').length).toBeGreaterThan(50)
+    expect(roofs.filter((r) => r.form === 'mansard').length).toBeGreaterThan(10)
+  })
 
   it('leaves circuits without a town alone', () => {
     expect(Fronts.of('monza', course, themeOf('monza'))).toBeNull()

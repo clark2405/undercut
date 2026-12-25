@@ -6,6 +6,8 @@ import type { Theme } from './theme'
 export type Species = 'broadleaf' | 'conifer' | 'pine' | 'palm' | 'gum' | 'fig' | 'cypress' | 'date' | 'umbrella' | 'oak' | 'scrub'
 
 export interface Place {
+  /** Its pavements are laid in slabs, in line with streets that are turned this far, in radians. */
+  slabs?: number
   /** What open land is made of. */
   land: 'grass' | 'sand' | 'city'
   /** Colours of the land, and of the strip beside the road. They stand in for the theme's. */
@@ -142,10 +144,10 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
     paint: ['#e6cfa4', '#ecdcc0', '#e2bd95', '#f0e8d8', '#dcae8a', '#e9d8b5'], tiles: '#b0623f', hills: [[0, 360, 20], [315, 170, 480]], far: '#43523a', wild: '#263d1a',
   },
   // Pale limestone fronts in the centre.
-  baku: { quay: true,
-    like: CITY, trees: [['broadleaf', 0.7], ['pine', 0.3]], ground: '#6a665c', walls: { low: ['stone', 'stone', 'house'], middle: ['stone'], tall: ['glass', 'balcony'] },
+  baku: { quay: true, slabs: 0.38, slopes: '#66754c',
+    like: CITY, trees: [['broadleaf', 1]], ground: '#6a665c', walls: { low: ['stone', 'stone', 'house'], middle: ['stone'], tall: ['glass', 'balcony'] },
     lanes: [[0, 0.05], [0.11, 0.25], [0.75, 1]], tar: '#414246',
-    paint: ['#dccba6', '#e8e4d8', '#cfba92', '#e3d6b9', '#efece4', '#c9c3b6', '#d8c8a8'], hills: [[0, 360, 25], [250, 110, 110]], far: '#6c6b58',
+    paint: ['#dccba6', '#e8e4d8', '#cfba92', '#e3d6b9', '#efece4', '#c9c3b6', '#d8c8a8'], hills: [[0, 360, 25], [250, 110, 110]], far: '#4c5838',
   },
   singapore: { like: CITY, quay: true, trees: [['broadleaf', 0.75], ['palm', 0.25]], ground: '#4c5150', walls: { low: ['office', 'glass'], middle: ['glass', 'office'], tall: ['glass'] }, hills: [[0, 360, 5]], skyline: [225, 70, 1500, 270, 70] },
   // A flat desert valley ringed by bare mountains.

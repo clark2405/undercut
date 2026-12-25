@@ -43,10 +43,15 @@ class Eye extends THREE.LOD {
 /** The name of the 8 m square a point is in. */
 const patchOf = (x: number, z: number) => `${Math.floor(x / 8)},${Math.floor(z / 8)}`
 
+/** Buildings are looked up by squares of this many metres. */
+const SQUARE = 32
+const NOBODY: Block[] = []
+
 /** Everything that stays still: land, road, buildings, trees and crowds. */
 export class World {
   readonly object = new THREE.Group()
   private blocks: Block[] = []
+  private readonly sorted: { of: Block[]; count: number; last?: Block; cells: Map<number, Block[]> } = { of: [], count: 0, cells: new Map() }
   /** Trees by 8 m square, to look up the ones near a point. */
   private planted = new Map<string, { x: number; y: number; z: number }[]>()
   /** Catch fences by 8 m square. */
@@ -208,7 +213,7 @@ export class World {
     this.object.add(this.signals)
 
     const next = random(9)
-    const plot = { course, out: town, lamps, seats, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), top: (x: number, z: number) => this.strip.top(x, z), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
+    const plot = { course, out: town, lamps, seats, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), top: (x: number, z: number) => this.strip.top(x, z), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
     let landmark: THREE.Mesh | null = null
     for (const house of houses) {
       if (slug === 'las-vegas' && house.h === 112 && fit(house.pts).long > 150) landmark = sphereMesh(house, this.clock)
@@ -235,7 +240,7 @@ export class World {
     const wet = wetAt(this.water)
     if (far) {
       const taken = [...this.blocks]
-      const open = (x: number, z: number) => !pits?.(x, z, 0) && !taken.some((b) => b.box.containsPoint(new THREE.Vector2(x, z)) && inside(b.pts, x, z))
+      const open = (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z))
       fronts?.addFar(far, open)
       addTown(town, far, course, this.place, theme, (x, z) => open(x, z) && !fronts?.has(x, z), (pts) => carved(pts, holes))
       this.spans.push(...addBridges(town, far, course, (p) => this.tunnels.cover(p, 30) > 0 || !!own?.bridged?.some((lap) => Math.abs(p * 100 - lap) < 0.8), (x, z, gap) => !pits?.(x, z, gap) && !taken.some((b) => b.box.distanceToPoint(new THREE.Vector2(x, z)) < gap), (x, z) => wet(x, z) !== null))
@@ -278,7 +283,7 @@ export class World {
     this.add(town, built.material)
     this.add(seats, crowdMaterial(theme))
     if (landmark) this.put(landmark, false)
-    const dressed = fronts?.meshes(this.look.wet)
+    const dressed = fronts?.meshes(this.look.wet, this.look)
     // Railings are too thin for their shadows to be missed.
     if (dressed) {
       const eye = new Eye(dressed.look)
@@ -329,7 +334,24 @@ export class World {
 
   blocked = (x: number, z: number) =>
     !!this.pits?.(x, z, 1.5) ||
-    this.blocks.some((b) => x > b.box.min.x - 3 && x < b.box.max.x + 3 && z > b.box.min.y - 3 && z < b.box.max.y + 3)
+    this.beside(x, z).some((b) => x > b.box.min.x - 3 && x < b.box.max.x + 3 && z > b.box.min.y - 3 && z < b.box.max.y + 3)
+
+  /** The buildings within 3 metres of a place, and some more. Thousands of trees and people ask, and looking at every building takes long. */
+  private beside(x: number, z: number): Block[] {
+    const { blocks, sorted } = this
+    // More are added all the time while the world is built. Any other change starts afresh.
+    if (sorted.of !== blocks || sorted.count > blocks.length || (sorted.count && sorted.last !== blocks[sorted.count - 1])) Object.assign(sorted, { of: blocks, count: 0, cells: new Map() })
+    for (; sorted.count < blocks.length; sorted.count++) {
+      const b = (sorted.last = blocks[sorted.count])
+      const [x0, x1, z0, z1] = [b.box.min.x - 3, b.box.max.x + 3, b.box.min.y - 3, b.box.max.y + 3].map((v) => Math.floor(v / SQUARE))
+      for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) {
+        const list = sorted.cells.get(i * 65536 + j)
+        if (list) list.push(b)
+        else sorted.cells.set(i * 65536 + j, [b])
+      }
+    }
+    return sorted.cells.get(Math.floor(x / SQUARE) * 65536 + Math.floor(z / SQUARE)) ?? NOBODY
+  }
 
   /** 1 where the road is in a tunnel, easing to 0 over `reach` metres on both sides. */
   roof = (progress: number, reach = 0) => this.tunnels.cover(progress, reach)
@@ -769,7 +791,7 @@ export class World {
     for (const [x, z, size, kind = species(x, z), tint, sunk = 0] of extra) {
       const s = course.survey(x, z)
       if (s.away < this.fence(s.progress, x, z, 3) || this.pits?.(x, z, 1) || (!dry(x, z) && this.water.some((w) => inside(w.pts, x, z))) || this.taken.some((t) => Math.hypot(t.x - x, t.y - z) < 5)) continue
-      if (this.blocks.some((b) => b.box.distanceToPoint(spot.set(x, z)) < 1.5 && [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([dx, dz]) => inside(b.pts, x + dx, z + dz)))) continue
+      if (this.beside(x, z).some((b) => b.box.distanceToPoint(spot.set(x, z)) < 1.5 && [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([dx, dz]) => inside(b.pts, x + dx, z + dz)))) continue
       const shade = 0.74 + next() * 0.4
       out.push({ x, y: (s.away < 60 ? this.level(x, z, s.y) : s.y) - sunk, z, species: kind, size, turn: next() * 6.28, tint: tint ? new THREE.Color(tint).multiplyScalar(shade * 1.8) : new THREE.Color(shade * (kind === 'conifer' ? 1.1 : 0.9 + next() * 0.3), shade, shade * 0.85) })
     }

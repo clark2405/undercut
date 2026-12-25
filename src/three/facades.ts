@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import type { Surroundings } from '../engine/circuit'
-import type { Course } from '../engine/course'
+import type { Course, Survey } from '../engine/course'
 import type { Block } from './env-buildings'
-import { nightFade } from './env-ground'
+import { type GroundLook, nightFade } from './env-ground'
 import { frontMaterials } from './facade-look'
 import { type Look, Mason, type P3, type Roof, type Row, Sheet, tidy } from './facade-parts'
 import { baku } from './facades/baku'
@@ -43,7 +43,8 @@ import type { Theme } from './theme'
  *
  * 7. `walls` are long walls that no outline can hold, such as the ones round an old town. They are
  *    cut into pieces that step up and down with the land. `without` names outlines of the map
- *    that such a wall, or a landmark, takes the place of.
+ *    that such a wall, or a landmark, takes the place of. `roofs` are the low metal roofs of the
+ *    town: each old house without a roof of its own gets one of them, or stays flat.
  *
  * Stands, trees, paint on the ground, boards and the pits of a circuit are in `circuits/`.
  */
@@ -53,6 +54,7 @@ export interface Town {
   streets: Street[]
   walls?: Wall[]
   without?: Spot[]
+  roofs?: (Roof | null)[]
 }
 
 type Spot = readonly [x: number, z: number]
@@ -66,6 +68,8 @@ export interface Building extends Partial<Look> {
   low?: boolean
   /** Seen from all round, so that every wall is a front. */
   round?: boolean
+  /** Creeper along the wall between two places on its outline, the short way, so many metres high. */
+  creeper?: { from: Spot; to: Spot; high: number; greens: string[] }
 }
 
 export interface Wall extends Partial<Look> {
@@ -114,11 +118,15 @@ export interface Street {
 const TOWNS: Record<string, Town> = { baku, 'monte-carlo': monteCarlo }
 
 /** Buildings nearer than this to the road get cornices, balconies and roofs of their own. */
-const NEAR = 60
+const NEAR = 48
 /** The same for those with a record and parts of their own, which are big enough to be seen from further off. */
 const SEEN = 180
 /** Beyond this the plain buildings are good enough. */
 const FAR = 330
+/** Roofs of metal are on the old houses, and none of those is higher than this. */
+const OLD = 25
+/** Shadows of houses beyond this only fall on the backs of others. */
+const BEHIND = 75
 
 const listed = (at: Building['at']): readonly Spot[] => (typeof at[0] === 'number' ? [at as Spot] : (at as Spot[]))
 
@@ -138,13 +146,15 @@ export function stacked(rows: Row[], h: number): Row[] {
 }
 
 /** The highest point of the street in front of a house. */
-export function streetLevel(course: Course, pts: THREE.Vector2[]) {
+export function streetLevel(course: Pick<Course, 'survey'>, pts: THREE.Vector2[]) {
   let top = -Infinity
   let any = -Infinity
   const least = Math.min(...pts.map((p) => course.survey(p.x, p.y).away))
   pts.forEach((p, i) => {
     const q = pts[(i + 1) % pts.length]
     for (const f of [0, 0.5]) {
+      // Only the houses by the road are measured between their corners too.
+      if (f && least > NEAR) continue
       const s = course.survey(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f)
       any = Math.max(any, s.y)
       if (s.away < least + 14) top = Math.max(top, s.y)
@@ -163,6 +173,7 @@ export class Fronts {
 
   private constructor(town: Town, private readonly course: Course, private readonly theme: Theme) {
     this.town = town
+    this.places = town.buildings.flatMap((own) => listed(own.at).map(([x, z]) => ({ x, z, own })))
   }
 
   /** Nothing for a circuit that has no town yet. */
@@ -170,23 +181,48 @@ export class Fronts {
     return TOWNS[slug] ? new Fronts(TOWNS[slug], course, theme) : null
   }
 
+  /** The places of all records, and the record found for each outline so far. */
+  private readonly places: { x: number; z: number; own: Building }[]
+  private readonly records = new Map<THREE.Vector2[], Building | undefined>()
+
   private record(pts: THREE.Vector2[]) {
-    return this.town.buildings.find((r) => listed(r.at).some(([x, z]) => inside(pts, x, z)))
+    if (!this.records.has(pts)) {
+      let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity]
+      for (const { x, y } of pts) {
+        x0 = Math.min(x0, x)
+        x1 = Math.max(x1, x)
+        z0 = Math.min(z0, y)
+        z1 = Math.max(z1, y)
+      }
+      this.records.set(pts, this.places.find(({ x, z }) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && inside(pts, x, z))?.own)
+    }
+    return this.records.get(pts)
   }
 
-  private ground = (x: number, z: number) => this.course.survey(x, z).y
+  /** Measured places. Corners are asked for again and again, and each one is looked for along the whole lap. */
+  private readonly known = new Map<number, Survey>()
+
+  private survey(x: number, z: number) {
+    const key = Math.round(x * 20) * 2 ** 20 + Math.round(z * 20)
+    let found = this.known.get(key)
+    if (!found) this.known.set(key, (found = this.course.survey(x, z)))
+    return found
+  }
+
+  private readonly measure = { survey: (x: number, z: number) => this.survey(x, z) }
+  private ground = (x: number, z: number) => this.survey(x, z).y
 
   /** Where the ground floor starts: at the top of the street in front. */
   private level(pts: THREE.Vector2[], low = false) {
-    return low ? Math.min(...pts.map((p) => this.course.survey(p.x, p.y).y)) + 0.12 : streetLevel(this.course, pts)
+    return low ? Math.min(...pts.map((p) => this.survey(p.x, p.y).y)) + 0.12 : streetLevel(this.measure, pts)
   }
 
   /** What a building looks like: its own record, or the look of its street with the storeys the map gives it. */
   look(pts: THREE.Vector2[], h: number): { look: Look; parts: Part[]; low?: boolean; round?: boolean; high?: number } | null {
     const own = this.record(pts)
-    if (own) return { look: { ...this.town.looks[own.like], ...own }, parts: own.parts ?? [], low: own.low, round: own.round }
+    if (own) return { look: this.roofed({ ...this.town.looks[own.like], ...own }, pts, !!own.roof), parts: own.parts ?? [], low: own.low, round: own.round }
     const m = pts.reduce((sum, p) => sum.addScaledVector(p, 1 / pts.length), new THREE.Vector2())
-    const s = this.course.survey(m.x, m.y)
+    const s = this.survey(m.x, m.y)
     if (s.away > FAR) return null
     const c = this.course.at(s.progress)
     const side = c.dx * (m.y - c.z) - c.dz * (m.x - c.x) < 0 ? -1 : 1
@@ -198,7 +234,14 @@ export class Fronts {
     const look = this.town.looks[street.looks[Math.floor(roll() * street.looks.length)]]
     const wall = street.walls ? street.walls[Math.floor(roll() * street.walls.length)] : look.wall
     const high = street.least ? Math.max(h, street.least[0] + roll() * (street.least[1] - street.least[0])) : h
-    return { look: { ...look, wall, rows: stacked(look.rows, high) }, parts: [], high }
+    return { look: this.roofed({ ...look, wall, rows: stacked(look.rows, high) }, pts), parts: [], high }
+  }
+
+  private roofed(look: Look, pts: THREE.Vector2[], known = false): Look {
+    const { roofs } = this.town
+    if (known || !roofs || look.roof.form !== 'flat' || look.finish === 'panels' || look.rows.reduce((sum, r) => sum + r.h, 0) > OLD) return look
+    const roof = roofs[Math.floor(random(Math.abs(Math.round(pts[0].x * 5 + pts[0].y * 11)) + 3)() * roofs.length)]
+    return roof ? { ...look, roof } : look
   }
 
   /** Gives the buildings of the map their real heights, before anything is measured against them. */
@@ -225,24 +268,30 @@ export class Fronts {
     const level = this.level(pts, low)
     this.mason.bright = { day: 0.6, dusk: 0.56, night: 0.3 }[this.theme.sky] * nightFade(this.theme, near)
     const box = new THREE.Box2().setFromPoints(pts).expandByScalar(1)
-    const middle = box.getCenter(new THREE.Vector2())
-    this.mason.house(middle.x, middle.y, middle.distanceTo(box.max))
-    const beside = neighbours.filter((n) => n.pts !== b.pts && n.box.intersectsBox(box))
+    const { min, max } = box
+    const beside = neighbours.filter(({ box: { min: a, max: z }, pts: other }) => a.x <= max.x && z.x >= min.x && a.y <= max.y && z.y >= min.y && other !== b.pts)
+    // Seen from further off, every wall of a house looks at the same stretch of road.
+    const m = box.getCenter(new THREE.Vector2())
+    this.mason.house(m.x, m.y, m.distanceTo(max))
+    const road = near > 28 ? this.course.at(this.survey(m.x, m.y).progress) : null
     const judge = (x: number, z: number, nx: number, nz: number) => {
       const [ox, oz] = [x + nx * 0.9, z + nz * 0.9]
-      const s = this.course.survey(x, z)
-      const c = this.course.at(s.progress)
+      const c = road ?? this.course.at(this.survey(x, z).progress)
       const long = Math.hypot(c.x - x, c.z - z) || 1
       const faces = ((c.x - x) * nx + (c.z - z) * nz) / long
       // The walls of its yards look at the road too, but the rest of the building stands before them.
-      const behind = s.away > 14 && [4, 9, 16, 26].some((d) => d < long && inside(pts, x + ((c.x - x) / long) * d, z + ((c.z - z) / long) * d))
+      const behind = long > 14 && [4, 9, 16, 26].some((d) => d < long && inside(pts, x + ((c.x - x) / long) * d, z + ((c.z - z) / long) * d))
       // A house on the lower street would reach over the upper road with its balconies.
-      const below = !!low && s.away < 11 && s.y > level + 4
-      return { front: !below && (round || (s.away < 130 && !behind && faces > (s.away < 60 ? -0.35 : 0.1))), hidden: beside.some((n) => inside(n.pts, ox, oz)) }
+      const below = !!low && long < 11 && c.y > level + 4
+      return { front: !below && (round || (long < 130 && !behind && faces > (long < 60 ? -0.35 : 0.1))), hidden: beside.some((n) => inside(n.pts, ox, oz)) }
     }
     const rich = near < NEAR || (parts.length > 0 && near < SEEN)
-    this.mason.volume(look, pts, level, this.ground, judge, rich, (this.bays += 64))
+    const draw = () => this.mason.volume(look, pts, level, this.ground, judge, rich, (this.bays += 64))
+    if (near > BEHIND && !rich) this.mason.trifle(draw)
+    else draw()
     if (rich) for (const p of parts) this.part(look, p, pts, level)
+    const creeper = this.record(b.pts)?.creeper
+    if (creeper) this.mason.creeper(pts, creeper.from, creeper.to, level, creeper.high, creeper.greens)
     return true
   }
 
@@ -264,7 +313,10 @@ export class Fronts {
       this.mason.bright = { day: 0.6, dusk: 0.56, night: 0.3 }[this.theme.sky]
       for (const { pts, level, way } of pieces) {
         this.mason.house(pts[0].x, pts[0].y, pts[0].distanceTo(pts[2]))
-        this.mason.volume(look, pts, level, this.ground, (_x, _z, nx, nz) => ({ front: true, hidden: Math.abs(nx * way.x + nz * way.y) > 0.6 }), true, 0)
+        this.mason.volume(look, pts, level, this.ground, (x, z, nx, nz) => {
+          const road = this.course.at(this.survey(x, z).progress)
+          return { front: (road.x - x) * nx + (road.z - z) * nz > 0, hidden: Math.abs(nx * way.x + nz * way.y) > 0.6 }
+        }, true, 0)
       }
       for (const p of w.parts ?? []) {
         const on = new THREE.Vector2(p.on[0], p.on[1])
@@ -308,7 +360,7 @@ export class Fronts {
       const pts = outline(p)
       if (b || pts.length < 3) return
       box.setFromPoints(pts).getCenter(m)
-      if (!free(m.x, m.y) || (this.course.survey(m.x, m.y).away > FAR && !this.town.without?.some(([x, z]) => inside(pts, x, z)))) return
+      if (!free(m.x, m.y) || (this.survey(m.x, m.y).away > FAR && !this.town.without?.some(([x, z]) => inside(pts, x, z)))) return
       if (this.add({ pts, h, away: [NEAR + 1] }, [])) this.done.add(`${Math.round(m.x)},${Math.round(m.y)}`)
     }))
   }
@@ -332,20 +384,11 @@ export class Fronts {
     return [this.solid.build(), ...(this.open.triangles ? [this.open.build()] : [])]
   }
 
-  meshes(wet: { value: number }) {
-    const { solid, open, texture } = frontMaterials(this.theme, wet)
-    const [walls, holed] = this.shapes()
-    const mass = new THREE.Mesh(walls, solid)
-    const near = [this.solid.near(walls)]
-    // Pillars and mouldings are left out when shadows are drawn: nobody would see theirs, and there are many.
-    mass.onBeforeShadow = () => mass.geometry.setDrawRange(...near[0].shadow)
-    mass.onAfterShadow = () => mass.geometry.setDrawRange(0, near[0].count)
-    const meshes = [mass]
-    if (holed) {
-      meshes.push(new THREE.Mesh(holed, open))
-      near.push(this.open.near(holed))
-    }
-    return { meshes, texture, look: (camera: THREE.Vector3) => near.forEach((n) => n.look(camera)) }
+  /** `land` has the picture from above, which gives flat roofs their colours. `look` picks what is drawn for a camera. */
+  meshes(wet: { value: number }, land?: Pick<GroundLook, 'photo' | 'photoArea'>) {
+    const { solid, open, texture } = frontMaterials(this.theme, wet, this.mason.pictures, land)
+    const all = [this.solid.mesh(solid), ...(this.open.triangles ? [this.open.mesh(open)] : [])]
+    return { meshes: all.map((m) => m.mesh), texture, look: (camera: THREE.Vector3) => all.forEach((m) => m.near.look(camera)) }
   }
 }
 

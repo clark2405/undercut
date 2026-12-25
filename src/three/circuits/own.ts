@@ -57,6 +57,8 @@ export interface Site {
   free: (x: number, z: number) => boolean
   /** Balconies and roofs of the houses with real fronts, for people to stand on. */
   ledges?: readonly Ledge[]
+  /** The same for something small, which may stand right beside a wall. */
+  clear?: (x: number, z: number) => boolean
 }
 
 /** What one circuit has that no other has. Whatever is left out is built the usual way. */

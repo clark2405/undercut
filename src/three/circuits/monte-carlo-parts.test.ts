@@ -6,7 +6,7 @@ import { Course } from '../../engine/course'
 import { loadFromDisk } from '../../engine/testing'
 import { boat } from '../boats'
 import type { Block } from '../env-buildings'
-import { Near, Sheet } from '../facade-parts'
+import { Sheet } from '../facade-parts'
 import { Fronts } from '../facades'
 import { Kit } from '../landmark-kit'
 import { Builder, outline } from '../mesh'
@@ -163,12 +163,18 @@ describe('what stands out from houses', () => {
       face(x)
       sheet.loose = false
     }
-    const g = sheet.build()
-    const near: Near = sheet.near(g)
-    expect(g.index!.count).toBe(18)
+    const { mesh, near } = sheet.mesh(new THREE.MeshBasicMaterial())
+    const g = mesh.geometry
+    // Two of them are listed twice, once to be seen and once for their shadows.
+    expect(g.index!.count).toBe(30)
     near.look(new THREE.Vector3(1000, 2, 20))
     expect(g.drawRange.count).toBe(12)
-    expect(Array.from(g.index!.array.slice(6, 12)).every((i) => i >= 8)).toBe(true)
+    const drawn = () => Array.from(g.index!.array.slice(g.drawRange.start, g.drawRange.start + g.drawRange.count)).sort((a, b) => a - b)
+    const both = [0, 0, 1, 2, 2, 3, 8, 8, 9, 10, 10, 11]
+    expect(drawn()).toEqual(both)
+    mesh.onBeforeShadow(null!, null!, null!, null!, null!, null!, null!)
+    expect(drawn()).toEqual(both)
+    mesh.onAfterShadow(null!, null!, null!, null!, null!, null!, null!)
     near.look(new THREE.Vector3(500, 2, 0))
     expect(g.drawRange.count).toBe(6)
   })

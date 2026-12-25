@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { type Finish, isOpen, surfaceOf, type Window } from './facade-look'
-import { hue } from './mesh'
+import { BANDED, type Finish, isOpen, ROOFED, surfaceOf, type Window } from './facade-look'
+import { random } from './textures'
 
 export type P3 = readonly [number, number, number]
 
@@ -22,8 +22,10 @@ export interface Row {
   /** A moulding along the top of the storey. */
   course?: boolean
   /** Flat pillars, or round columns, between the bays. */
-  posts?: 'flat' | 'round'
+  posts?: 'flat' | 'round' | 'broad'
   balcony?: Balcony
+  /** Lamps on iron arms along the wall: one in every so many bays. */
+  lamps?: number
   /** For the pictures that are cut out: how many metres the real wall stands back, and what it shows. */
   deep?: number
   behind?: Window
@@ -38,6 +40,8 @@ export interface Balcony {
   wide?: number
   sort?: 'iron' | 'stone' | 'glazed'
   out?: number
+  /** People stand on it during the race. Without this only some of those by the road have any. */
+  people?: boolean
 }
 
 export interface Roof {
@@ -73,17 +77,40 @@ export interface Look {
   back?: Window
 }
 
+/** What is known about each corner, and how many numbers that takes. */
+const CORNER = [['position', 3], ['normal', 3], ['color', 3], ['uv', 2], ['kind', 3], ['spot', 3]] as const
+const WIDE = CORNER.reduce((sum, [, n]) => sum + n, 0)
+
+/** Triangles as numbers of their corners. */
+class Faces {
+  private data = new Uint32Array(3 * 4096)
+  length = 0
+
+  add(a: number, b: number, c: number) {
+    if (this.length === this.data.length) {
+      const more = new Uint32Array(this.length * 2)
+      more.set(this.data)
+      this.data = more
+    }
+    this.data[this.length++] = a
+    this.data[this.length++] = b
+    this.data[this.length++] = c
+  }
+
+  get list() {
+    return this.data.subarray(0, this.length)
+  }
+}
+
 /** Collects the faces of the fronts, with all that their material wants to know. */
 export class Sheet {
-  private position: number[] = []
-  private normal: number[] = []
-  private color: number[] = []
-  private uv: number[] = []
-  private kind: number[] = []
-  private spot: number[] = []
-  private index: number[] = []
-  private fine: number[] = []
+  /** All corners one after the other, in an array that doubles when it is full: lists of numbers this long are slow to grow and to copy. */
+  private data = new Float32Array(WIDE * 4096)
   private count = 0
+  /** Faces that only throw a shadow: one for a whole wall, however many it is drawn with. */
+  private shade = new Faces()
+  private index = new Faces()
+  private fine = new Faces()
   /** Set before drawing: colours, the picture, and how bright it all is. */
   wall = new THREE.Color()
   trim = 0
@@ -93,31 +120,54 @@ export class Sheet {
 
   /** Set while drawing what is too small to be missed in the shadow of a building. */
   small = false
+  /** Set while drawing what nobody sees, and which only throws a shadow. */
+  unseen = false
   /** Set while drawing what stands out from a wall, which is only there when the camera is near. */
   loose = false
+  /** Everything that stands out from walls, one house after another: what is seen, and what throws a shadow. */
+  private readonly relief = { seen: new Faces(), shade: new Faces() }
   private readonly lumps: Lump[] = []
 
   get triangles() {
-    return this.lumps.reduce((sum, l) => sum + l.index.length + l.fine.length, this.index.length + this.fine.length) / 3
+    return (this.index.length + this.fine.length + this.relief.seen.length) / 3
   }
 
   /** What is drawn from now on stands out from a house here, which reaches this far. */
   lump(x: number, z: number, r: number) {
-    this.lumps.push({ x, z, r, index: [], fine: [] })
+    this.lumps.push({ x, z, r, seen: this.relief.seen.length, shade: this.relief.shade.length })
   }
 
-  private get list(): number[] {
-    const lump = this.loose ? this.lumps[this.lumps.length - 1] : undefined
-    return this.small ? (lump?.fine ?? this.fine) : (lump?.index ?? this.index)
+  private face(a: number, b: number, c: number) {
+    if (!this.loose) return (this.unseen ? this.shade : this.small ? this.fine : this.index).add(a, b, c)
+    if (!this.unseen) this.relief.seen.add(a, b, c)
+    if (this.unseen || !this.small) this.relief.shade.add(a, b, c)
   }
 
   private corner(p: P3, nx: number, ny: number, nz: number, u: number, v: number, s: number, t: number) {
-    this.position.push(p[0], p[1], p[2])
-    this.normal.push(nx, ny, nz)
-    this.color.push(this.wall.r, this.wall.g, this.wall.b)
-    this.uv.push(u, v)
-    this.kind.push(this.surface, this.trim, this.frame)
-    this.spot.push(s, t, this.bright)
+    let i = this.count * WIDE
+    if (i === this.data.length) {
+      const more = new Float32Array(i * 2)
+      more.set(this.data)
+      this.data = more
+    }
+    const { data, wall } = this
+    data[i++] = p[0]
+    data[i++] = p[1]
+    data[i++] = p[2]
+    data[i++] = nx
+    data[i++] = ny
+    data[i++] = nz
+    data[i++] = wall.r
+    data[i++] = wall.g
+    data[i++] = wall.b
+    data[i++] = u
+    data[i++] = v
+    data[i++] = this.surface
+    data[i++] = this.trim
+    data[i++] = this.frame
+    data[i++] = s
+    data[i++] = t
+    data[i] = this.bright
     return this.count++
   }
 
@@ -132,7 +182,8 @@ export class Sheet {
     this.corner(b, nx, ny, nz, cell[2], cell[1], spot[2], spot[1])
     this.corner(c, nx, ny, nz, cell[2], cell[3], spot[2], spot[3])
     this.corner(d, nx, ny, nz, cell[0], cell[3], spot[0], spot[3])
-    this.list.push(i, i + 1, i + 2, i, i + 2, i + 3)
+    this.face(i, i + 1, i + 2)
+    this.face(i, i + 2, i + 3)
   }
 
   triangle(a: P3, b: P3, c: P3, spots: readonly number[] = [0, 3, 1, 3, 0, 4]) {
@@ -144,44 +195,55 @@ export class Sheet {
     const i = this.corner(a, nx, ny, nz, 0.5, 0.5, spots[0], spots[1])
     this.corner(b, nx, ny, nz, 0.5, 0.5, spots[2], spots[3])
     this.corner(c, nx, ny, nz, 0.5, 0.5, spots[4], spots[5])
-    this.list.push(i, i + 1, i + 2)
+    this.face(i, i + 1, i + 2)
+  }
+
+  /** All of it as one mesh, and what picks the part of it that is drawn for a camera. */
+  mesh(material: THREE.Material) {
+    const g = this.build()
+    const mesh = new THREE.Mesh(g, material)
+    const { seen, shade } = this.relief
+    const fixed = [seen.length, seen.length + this.fine.length, seen.length + this.fine.length + this.index.length, seen.length + this.fine.length + this.index.length + this.shade.length] as const
+    const near = new Near(g, this.lumps, seen.list, shade.list, fixed)
+    mesh.onBeforeShadow = () => g.setDrawRange(...near.shadow)
+    mesh.onAfterShadow = () => g.setDrawRange(...near.seen)
+    return { mesh, near }
   }
 
   build() {
     const g = new THREE.BufferGeometry()
-    const put = (name: string, list: number[], n: number) => g.setAttribute(name, new THREE.Float32BufferAttribute(list, n))
-    put('position', this.position, 3)
-    put('normal', this.normal, 3)
-    put('color', this.color, 3)
-    put('uv', this.uv, 2)
-    put('kind', this.kind, 3)
-    put('spot', this.spot, 3)
-    // First what throws no shadow, then the walls, then what stands out from them: all of it, until `Near` picks.
-    const { index, fine, lumps } = this
-    const all = new Uint32Array(this.triangles * 3)
+    const all = new THREE.InterleavedBuffer(this.data.subarray(0, this.count * WIDE), WIDE)
+    let at = 0
+    for (const [name, n] of CORNER) {
+      g.setAttribute(name, new THREE.InterleavedBufferAttribute(all, n, at))
+      at += n
+    }
+    // What is only seen comes first, then what is seen and throws a shadow, then what only throws one. So both are
+    // one piece of the list, and what stands out from walls can come and go at both ends.
+    const lists = [this.relief.seen, this.fine, this.index, this.shade, this.relief.shade]
+    const index = new Uint32Array(lists.reduce((sum, l) => sum + l.length, 0))
     let n = 0
-    for (const list of [fine, index, ...lumps.map((l) => l.index), ...lumps.map((l) => l.fine)]) {
-      all.set(list, n)
+    for (const { list } of lists) {
+      index.set(list, n)
       n += list.length
     }
-    g.setIndex(new THREE.BufferAttribute(all, 1))
+    g.setIndex(new THREE.BufferAttribute(index, 1))
+    g.setDrawRange(0, n - this.shade.length - this.relief.shade.length)
     return g
-  }
-
-  /** The picker for a geometry this has built. */
-  near(geometry: THREE.BufferGeometry) {
-    return new Near(geometry, this.lumps, this.fine.length, this.fine.length + this.index.length)
   }
 }
 
-/** What stands out from one house: the corners of what throws a shadow, and of the rest. */
+/** What stands out from one house, and where its faces start among those of all houses. */
 interface Lump {
   x: number
   z: number
   r: number
-  index: number[]
-  fine: number[]
+  seen: number
+  shade: number
 }
+
+/** The colour of a flat roof when nothing is known about it. */
+const GRAVEL = '#8d8b86'
 
 /** How far off balconies, pillars and mouldings are still drawn. Beyond, the picture on the wall is enough. */
 const REACH = 165
@@ -190,14 +252,16 @@ const REACH = 165
 export class Near {
   private last = new THREE.Vector3(Infinity, 0, 0)
   private shown = ''
-  private readonly lumps: { x: number; z: number; r: number; index: Uint32Array; fine: Uint32Array }[]
-  /** Where shadows start and end in the list, and where all of it ends. */
+  private readonly lumps: { x: number; z: number; r: number; seen: Uint32Array; shade: Uint32Array }[]
+  /** The pieces of the list that are drawn, and that throw shadows. */
+  seen: [from: number, count: number]
   shadow: [from: number, count: number]
-  count = Infinity
 
-  constructor(private readonly geometry: THREE.BufferGeometry, lumps: readonly Lump[], private readonly from: number, private readonly walls: number) {
-    this.lumps = lumps.map((l) => ({ ...l, index: Uint32Array.from(l.index), fine: Uint32Array.from(l.fine) }))
-    this.shadow = [from, walls - from + lumps.reduce((sum, l) => sum + l.index.length, 0)]
+  /** `fixed` says where in the list the faces of the walls start, where those start and end that are seen and throw a shadow, and where the walls end. */
+  constructor(private readonly geometry: THREE.BufferGeometry, lumps: readonly Lump[], seen: Uint32Array, shade: Uint32Array, private readonly fixed: readonly [number, number, number, number]) {
+    this.lumps = lumps.map((l, i) => ({ x: l.x, z: l.z, r: l.r, seen: seen.slice(l.seen, lumps[i + 1]?.seen), shade: shade.slice(l.shade, lumps[i + 1]?.shade) })).filter((l) => l.seen.length + l.shade.length)
+    this.seen = [0, fixed[2]]
+    this.shadow = [fixed[1], fixed[3] + shade.length - fixed[1]]
   }
 
   look(camera: THREE.Vector3) {
@@ -209,26 +273,40 @@ export class Near {
     this.shown = names
     const list = this.geometry.index!
     const all = list.array as Uint32Array
-    let n = this.walls
-    for (const part of ['index', 'fine'] as const) {
-      for (const l of near) {
-        all.set(l[part], n)
-        n += l[part].length
-      }
-      if (part === 'index') this.shadow = [this.from, n - this.from]
+    const [walls, both, shade, end] = this.fixed
+    let [from, to] = [walls, end]
+    for (const l of near) {
+      all.set(l.seen, (from -= l.seen.length))
+      all.set(l.shade, to)
+      to += l.shade.length
     }
-    this.count = n
-    this.geometry.setDrawRange(0, n)
-    if (n > this.walls) list.addUpdateRange(this.walls, n - this.walls)
-    list.needsUpdate = true
+    this.seen = [from, shade - from]
+    this.shadow = [both, to - both]
+    this.geometry.setDrawRange(...this.seen)
+    if (from < walls) list.addUpdateRange(from, walls - from)
+    if (to > end) list.addUpdateRange(end, to - end)
+    if (near.length) list.needsUpdate = true
   }
 }
 
-const hexes = new Map<string, number>()
-function packed(color: string) {
-  let hex = hexes.get(color)
-  if (hex === undefined) hexes.set(color, (hex = new THREE.Color(color).getHex()))
-  return hex
+/**
+ * The ground floor of a street is never one shop after another: what stands in the place of the
+ * plain picture when a record does not say more.
+ */
+const MIXED: Partial<Record<Window, Window[]>> = {
+  shop: ['shop', 'awning', 'entry', 'shop', 'plinth', 'shutter', 'awning'],
+  shopArch: ['shopArch', 'archDoor', 'shopArch', 'archAwning', 'shopArch', 'door'],
+}
+
+/** Colours by name, read once each: there are few of them and thousands of walls. */
+const paints = new Map<string, { color: THREE.Color; hex: number }>()
+function paintOf(name: string) {
+  let paint = paints.get(name)
+  if (!paint) {
+    const color = new THREE.Color(name)
+    paints.set(name, (paint = { color, hex: color.getHex() }))
+  }
+  return paint
 }
 
 /** A stretch of wall without a sharp corner in it. Bays run on through slight bends. */
@@ -336,31 +414,38 @@ export interface Ledge {
   back: number
   /** On the roof, behind its edge, instead of on a balcony. */
   roof: boolean
+  /** People are known to stand there. */
+  people?: boolean
   /** The outline of the house. */
   house: readonly THREE.Vector2[]
 }
 
 /** Draws whole buildings, storey by storey. `open` takes the faces with holes in them. */
 export class Mason {
+  /** Every picture in use, each with what the wall round it is made of. */
+  readonly pictures = new Set<number>()
+
   constructor(private readonly solid: Sheet, private readonly open: Sheet) {}
 
   /** Every balcony and every flat roof that a street sees. */
   readonly ledges: Ledge[] = []
 
-  private ledge(ring: Ring, run: Run, s0: number, s1: number, y: number, out: number, high: number, roof = false) {
+  private ledge(ring: Ring, run: Run, s0: number, s1: number, y: number, out: number, high: number, roof = false, people = false) {
     const cuts = [s0, ...run.along.filter((s) => s > s0 + 0.6 && s < s1 - 0.6), s1]
     for (let i = 0; i + 1 < cuts.length; i++) {
       const [b, a] = [ring.at(run, cuts[i] + 1e-4, out), ring.at(run, cuts[i + 1], out)]
-      this.ledges.push({ a: [a.x, y, a.y], b: [b.x, y, b.y], high, back: out, roof, house: ring.pts })
+      this.ledges.push({ a: [a.x, y, a.y], b: [b.x, y, b.y], high, back: out, roof, people, house: ring.pts })
     }
   }
 
-  private set(look: Look, w: Window, finish: Finish, wall = look.wall) {
+  private set(look: Look, w: Window, finish: Finish, wall = look.wall, flag = 0) {
     const to = isOpen(w) ? this.open : this.solid
     to.surface = surfaceOf(w, finish)
-    to.wall.copy(hue(wall))
-    to.trim = packed(look.trim)
-    to.frame = packed(look.frame)
+    this.pictures.add(to.surface)
+    to.surface += flag
+    to.wall = paintOf(wall).color
+    to.trim = paintOf(look.trim).hex
+    to.frame = paintOf(look.frame).hex
     return to
   }
 
@@ -385,6 +470,13 @@ export class Mason {
     this.open.lump(x, z, r)
   }
 
+  /** Draws something that is only there for its shadow. */
+  private shade(draw: () => void) {
+    this.solid.unseen = true
+    draw()
+    this.solid.unseen = false
+  }
+
   set bright(v: number) {
     this.solid.bright = this.open.bright = v
   }
@@ -400,6 +492,15 @@ export class Mason {
       to.quad([q.x, y0, q.y], [p.x, y0, p.y], [r.x, y1, r.y], [t.x, y1, t.y],
         [turn - cuts[i + 1] / bay, v[0], turn - cuts[i] / bay, v[1]], [-cuts[i + 1], y0 - foot, -cuts[i], y1 - foot])
     }
+  }
+
+  /** A shelf wide enough for its shadow to be seen on the wall below. */
+  private slab(look: Look, ring: Ring, run: Run, s0: number, s1: number, y: number, high: number, out: number) {
+    this.trifle(() => this.shelf(look, ring, run, s0, s1, y, high, out))
+    this.shade(() => {
+      const [p, q, r, t] = [ring.at(run, s0, 0), ring.at(run, s1, 0), ring.at(run, s0, out), ring.at(run, s1, out)]
+      this.set(look, 'blank', 'render').quad([q.x, y, q.y], [p.x, y, p.y], [r.x, y, r.y], [t.x, y, t.y])
+    })
   }
 
   /** A shelf that runs along a wall: its underside and face, and its top where cameras look down on it. */
@@ -421,8 +522,9 @@ export class Mason {
   }
 
   /** A pillar on the face of a wall. */
-  private post(look: Look, ring: Ring, run: Run, s: number, y: number, high: number, round: boolean, finish: Finish) {
-    const [half, out] = round ? [0.27, 0.42] : [0.3, 0.2]
+  private post(look: Look, ring: Ring, run: Run, s: number, y: number, high: number, sort: NonNullable<Row['posts']>, finish: Finish) {
+    const round = sort === 'round'
+    const [half, out] = { round: [0.27, 0.42], flat: [0.3, 0.2], broad: [0.56, 0.26] }[sort]
     const to = this.set(look, round ? 'trim' : 'blank', round ? 'render' : finish, round ? undefined : look.trim)
     const [a, b] = [Math.max(0, s - half), Math.min(run.long, s + half)]
     const face = round ? [[a, 0], [a + 0.12, out * 0.8], [s, out], [b - 0.12, out * 0.8], [b, 0]] : [[a, 0], [a, out], [b, out], [b, 0]]
@@ -432,11 +534,14 @@ export class Mason {
       to.quad([q.x, y, q.y], [p.x, y, p.y], [p.x, y + high, p.y], [q.x, y + high, q.y], [0, 0, 1, 1], [0, 3, 0.6, 3 + high])
     }
     this.shelf(look, ring, run, Math.max(0, a - 0.1), Math.min(run.long, b + 0.1), y + high - 0.42, 0.42, out + 0.12, 0, false, false)
+    if (sort !== 'broad') return
+    this.shelf(look, ring, run, Math.max(0, a - 0.06), Math.min(run.long, b + 0.06), y + high - 0.95, 0.42, out + 0.05, 0, false, false)
+    this.shelf(look, ring, run, Math.max(0, a - 0.1), Math.min(run.long, b + 0.1), y, 0.55, out + 0.07, 0, false, false)
   }
 
-  private balcony(look: Look, ring: Ring, run: Run, s0: number, s1: number, y: number, high: number, sort: 'iron' | 'stone' | 'glazed', out: number) {
-    this.shelf(look, ring, run, s0, s1, y - 0.16, 0.2, out + 0.06)
-    if (sort !== 'glazed') this.ledge(ring, run, s0 + 0.15, s1 - 0.15, y + 0.05, out * 0.6, high)
+  private balcony(look: Look, ring: Ring, run: Run, s0: number, s1: number, y: number, high: number, sort: 'iron' | 'stone' | 'glazed', out: number, people?: boolean) {
+    this.slab(look, ring, run, s0, s1, y - 0.16, 0.2, out + 0.06)
+    if (sort !== 'glazed') this.ledge(ring, run, s0 + 0.15, s1 - 0.15, y + 0.05, out * 0.6, high, false, people)
     // Brackets under both ends. A slab that runs on round the corner has none, where they would lean out like spikes.
     if (s0 > 0.25 && s1 < run.long - 0.25) for (const s of [s0 + 0.35, s1 - 0.35]) {
       const to = this.set(look, 'trim', 'render')
@@ -464,6 +569,67 @@ export class Mason {
     return row.w
   }
 
+  /** The picture of a bay in a street that people walk along, where houses share a kind of front but not every shop. */
+  private static mixed(row: Row, i: number, n: number, seed: number): Window {
+    const w = Mason.bay(row, i, n)
+    const list = row.every || row.ends || row.middle ? undefined : MIXED[w]
+    return list ? list[Math.floor(random((seed >> 6) * 31 + (i >> 1) + 7)() * list.length)] : w
+  }
+
+  /** A lamp with two globes on an iron arm. */
+  private lamp(look: Look, ring: Ring, run: Run, s: number, y: number) {
+    const iron = this.set(look, 'blank', 'render', '#2a2620')
+    const [p, q] = [ring.at(run, s, 0), ring.at(run, s, 0.95)]
+    for (const [y0, y1] of [[y, y + 0.09], [y - 0.55, y - 0.02]]) iron.quad([p.x, y0, p.y], [q.x, y0 + (y1 - y0) * 0.8, q.y], [q.x, y1, q.y], [p.x, y1 - (y0 < y ? 0.4 : 0), p.y])
+    const [l, r] = [ring.at(run, Math.max(0, s - 0.5), 0.9), ring.at(run, Math.min(run.long, s + 0.5), 0.9)]
+    iron.quad([l.x, y, l.y], [r.x, y, r.y], [r.x, y + 0.09, r.y], [l.x, y + 0.09, l.y])
+    const glass = this.set(look, 'blank', 'render', '#f2ead2')
+    for (const m of [l, r]) for (let k = 0; k < 4; k++) {
+      const [a, b] = [(k / 4) * Math.PI * 2, ((k + 1) / 4) * Math.PI * 2]
+      const at = (t: number): P3 => [m.x + Math.cos(t) * 0.24, y + 0.32, m.y + Math.sin(t) * 0.24]
+      glass.triangle(at(a), at(b), [m.x, y + 0.6, m.y])
+      glass.triangle(at(b), at(a), [m.x, y + 0.07, m.y])
+    }
+  }
+
+  /**
+   * Creeper over part of a wall, from one place along the outline to another: a loose skin with an
+   * uneven edge, thin in places so that the house shows through.
+   */
+  creeper(pts: THREE.Vector2[], from: readonly [number, number], to: readonly [number, number], y: number, high: number, greens: readonly string[]) {
+    const ring = new Ring(pts)
+    const [whole] = [{ corners: [...pts.keys(), 0], along: [0], long: 0, front: true, hidden: false } as Run]
+    pts.forEach((p, i) => whole.along.push((whole.long += p.distanceTo(pts[(i + 1) % pts.length]))))
+    const nearest = ([x, z]: readonly [number, number]) => {
+      let [best, at] = [Infinity, 0]
+      for (let s = 0; s < whole.long; s += 0.25) {
+        const d = ring.at(whole, s, 0).distanceToSquared(new THREE.Vector2(x, z))
+        if (d < best) [best, at] = [d, s]
+      }
+      return at
+    }
+    let [s0, s1] = [nearest(from), nearest(to)]
+    if (Math.abs(s1 - s0) > whole.long / 2) s0 < s1 ? (s0 += whole.long) : (s1 += whole.long)
+    if (s0 > s1) [s0, s1] = [s1, s0]
+    const [n, m] = [Math.ceil((s1 - s0) / 1.15), Math.ceil(high / 1.15)]
+    const next = random(77)
+    const wave = (a: number, b: number) => Math.sin(a * 0.9 + 1) * Math.cos(b * 0.7) * 0.5 + Math.sin(a * 0.37 + b * 0.53) * 0.5
+    const grid = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j): P3 => {
+      const p = ring.at(whole, (s0 + ((s1 - s0) * i) / n) % whole.long, 0.2 + (0.35 + 0.3 * wave(i, j) + next() * 0.22) * (j === m ? 0.4 : 1))
+      return [p.x, y + (high * j) / m, p.y]
+    }))
+    const look: Look = { bay: 1, rows: [], wall: greens[0], trim: greens[0], frame: greens[0], finish: 'leaves', cornice: 0, roof: { form: 'flat' } }
+    // How high it has climbed in each column.
+    const tall = Array.from({ length: n }, (_, i) => m * (0.8 + 0.22 * Math.sin(i * 0.8 + 0.6) + 0.1 * Math.sin(i * 2.3)) * Math.min(1, 0.45 + Math.min(i + 0.5, n - i - 0.5) * 0.3))
+    for (let i = 0; i < n; i++) for (let j = 0; j < m && j < tall[i]; j++) {
+      const rim = j + 1.6 > tall[i] || i === 0 || i === n - 1
+      const thin = next() < 0.13
+      const sheet = this.set(look, rim || thin ? 'ivy' : 'blank', 'leaves', greens[Math.floor(next() * greens.length)])
+      const [u, v] = [(i % 3) / 3, (j % 3) / 3]
+      sheet.quad(grid[i + 1][j], grid[i][j], grid[i][j + 1], grid[i + 1][j + 1], rim ? [0, j + 1.6 > tall[i] ? 0 : v, 1, 1] : [u, v, u + 0.34, v + 0.34], [i * 1.15, j * 1.15 + 3, (i + 1) * 1.15, (j + 1) * 1.15 + 3])
+    }
+  }
+
   /** One storey of one run. */
   private storey(look: Look, ring: Ring, run: Run, row: Row, y: number, level: number, turn: number, rich: boolean) {
     const n = Math.max(1, Math.round(run.long / look.bay))
@@ -473,11 +639,12 @@ export class Mason {
     const y1 = y + row.h
     let from = 0
     while (from < n) {
-      const w = narrow ? 'blank' : Mason.bay(row, from, n)
+      const pick = (i: number) => (rich ? Mason.mixed(row, i, n, turn) : Mason.bay(row, i, n))
+      const w = narrow ? 'blank' : pick(from)
       let to = from + 1
-      while (to < n && (narrow || Mason.bay(row, to, n) === w)) to++
+      while (to < n && (narrow || pick(to) === w)) to++
       const [s0, s1] = [from * wide, to * wide]
-      this.strip(this.set(look, w, finish, row.wall), ring, run, s0, s1, y, y1, 0, wide, level, [0, 1], turn)
+      this.strip(this.set(look, w, finish, row.wall, finish === 'lime' || narrow ? 0 : BANDED), ring, run, s0, s1, y, y1, 0, wide, level, [0, 1], turn)
       if (isOpen(w)) {
         // The real wall stands back behind the open front, with a floor and a ceiling between.
         const deep = row.deep ?? 2
@@ -496,15 +663,16 @@ export class Mason {
   private dress(look: Look, ring: Ring, run: Run, row: Row, y: number, n: number, wide: number, narrow: boolean, finish: Finish) {
     this.trifle(() => {
       if (row.course) this.shelf(look, ring, run, 0, run.long, y + row.h - 0.14, 0.26, 0.2, 0, false, false)
-      if (row.posts && !narrow) for (let i = 0; i <= n; i++) this.post(look, ring, run, i * wide, y, row.h, row.posts === 'round', finish)
+      if (row.posts && !narrow) for (let i = 0; i <= n; i++) this.post(look, ring, run, i * wide, y, row.h, row.posts, finish)
+      if (row.lamps && !narrow) for (let i = 1; i < n; i += row.lamps) this.lamp(look, ring, run, i * wide, y + row.h - 1.1)
     })
     if (row.balcony && !narrow) {
-      const { every, from: first, wide: bays = every ? 1 : n, sort = 'iron', out = sort === 'glazed' ? 1.25 : 0.95 } = row.balcony
+      const { every, from: first, wide: bays = every ? 1 : n, sort = 'iron', out = sort === 'glazed' ? 1.25 : 0.95, people } = row.balcony
       const step = every ?? n
       const start = first ?? Math.floor(((n - bays) % step) / 2)
       for (let i = start; i + bays <= n; i += step) {
         const pad = bays === n ? 0.25 : wide * 0.1
-        this.balcony(look, ring, run, i * wide + pad, (i + bays) * wide - pad, y + 0.05, row.h, sort, out)
+        this.balcony(look, ring, run, i * wide + pad, (i + bays) * wide - pad, y + 0.05, row.h, sort, out, people)
       }
     }
   }
@@ -518,21 +686,28 @@ export class Mason {
     const runs = ring.runs(judge)
     const top = level + look.rows.reduce((sum, r) => sum + r.h, 0)
     for (const run of runs) {
-      if (!floating && !run.hidden) this.trifle(() => this.foot(look, ring, run, level, ground, turn))
+      if (!floating && !run.hidden) this.trifle(() => this.foot(look, ring, run, level, ground, turn, rich))
       if (run.hidden) {
         this.strip(this.set(look, 'blank', look.finish), ring, run, 0, run.long, floating ? level : level - 3, top, 0, run.long, level)
         continue
       }
-      if (run.front && rich) {
+      const walls = () => {
+        if (!run.front || !rich) return this.simple(look, ring, run, level, turn)
         let y = level
         for (const row of look.rows) {
           this.storey(look, ring, run, row, y, level, turn, true)
           y += row.h
         }
-      } else this.simple(look, ring, run, level, turn)
+      }
+      // One face throws the shadow for all storeys, unless light falls in between pillars.
+      if (this.solid.small || look.rows.length < 2 || look.rows.some((r) => isOpen(r.w))) walls()
+      else {
+        this.trifle(walls)
+        this.shade(() => this.strip(this.set(look, 'blank', look.finish), ring, run, 0, run.long, level - 3, top + (look.top ? look.topHigh ?? 0.9 : 0.5), 0, run.long, level))
+      }
       turn += Math.max(1, Math.round(run.long / look.bay))
     }
-    this.crown(look, ring, runs, top, rich)
+    this.trifle(() => this.crown(look, ring, runs, top, rich))
     this.roof(look, ring, runs, top, rich)
     if (floating) for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(pts, [])) this.set(look, 'blank', 'render').triangle([pts[a].x, level, pts[a].y], [pts[b].x, level, pts[b].y], [pts[c].x, level, pts[c].y])
     return top
@@ -542,10 +717,16 @@ export class Mason {
   private simple(look: Look, ring: Ring, run: Run, level: number, turn: number) {
     const n = Math.max(1, Math.round(run.long / look.bay))
     const narrow = run.long < look.bay * 0.55
+    if (!run.front) {
+      const high = look.rows.reduce((sum, r) => sum + r.h, 0)
+      const last = look.rows[look.rows.length - 1]
+      this.strip(this.set(look, narrow ? 'blank' : look.back ?? (isOpen(last.w) ? 'bare' : last.w), look.finish, last.wall), ring, run, 0, run.long, level, level + high, 0, run.long / n, level, [0, look.rows.length], turn)
+      return
+    }
     let y = level
     for (let i = 0; i < look.rows.length;) {
       const row = look.rows[i]
-      const show = (r: Row): Window => (narrow ? 'blank' : !run.front && look.back ? look.back : isOpen(r.w) ? 'porch' : r.w)
+      const show = (r: Row): Window => (narrow ? 'blank' : isOpen(r.w) ? 'porch' : r.w)
       let j = i + 1
       while (j < look.rows.length && show(look.rows[j]) === show(row) && Math.abs(look.rows[j].h - row.h) < 1 && look.rows[j].wall === row.wall) j++
       const high = look.rows.slice(i, j).reduce((sum, r) => sum + r.h, 0)
@@ -556,8 +737,10 @@ export class Mason {
   }
 
   /** From the ground floor down to the land. Where the street falls away far enough there is a storey under it. */
-  private foot(look: Look, ring: Ring, run: Run, level: number, ground: (x: number, z: number) => number, turn: number) {
-    const n = Math.max(1, Math.round(run.long / look.bay))
+  private foot(look: Look, ring: Ring, run: Run, level: number, ground: (x: number, z: number) => number, turn: number, rich: boolean) {
+    // Every bay is measured only where somebody can see how the street falls.
+    const seen = rich && run.front && run.long >= look.bay
+    const n = seen ? Math.max(1, Math.round(run.long / look.bay)) : 1
     const wide = run.long / n
     const land = Array.from({ length: n + 1 }, (_, i) => {
       const p = ring.at(run, i * wide, 0.5)
@@ -566,7 +749,7 @@ export class Mason {
     const low = Math.min(...land) - 1.5
     const finish = look.rows[0].finish ?? look.finish
     this.strip(this.set(look, 'blank', finish, look.rows[0].wall), ring, run, 0, run.long, low, level, 0, wide, level - 1)
-    if (!run.front || run.hidden || run.long < look.bay) return
+    if (!seen) return
     for (let i = 0; i < n; i++) {
       const drop = level - Math.max(land[i], land[i + 1])
       if (drop < 2.4) continue
@@ -583,8 +766,8 @@ export class Mason {
       if (rich && run.front && look.roof.form === 'flat' && run.long > 5) this.ledge(ring, run, 1, run.long - 1, y + 0.05, -0.75, 3, true)
       if (out && rich && run.front) {
         this.relief(() => this.trifle(() => this.shelf(look, ring, run, 0, run.long, y - out * 0.95, out * 0.45, out * 0.45, 0, false, false)))
-        this.shelf(look, ring, run, 0, run.long, y - out * 0.5, out * 0.55, out)
-      } else if (out && run.front) this.shelf(look, ring, run, 0, run.long, y - out * 0.6, out * 0.6, out * 0.8)
+        this.slab(look, ring, run, 0, run.long, y - out * 0.5, out * 0.55, out)
+      } else if (out && run.front) this.shelf(look, ring, run, 0, run.long, y - out * 0.6, out * 0.6, out * 0.8, 0, false, false)
       if (!top || top === 'plain' || !rich || !run.front) {
         if (top || look.roof.form === 'flat') this.strip(this.set(look, 'blank', 'render'), ring, run, 0, run.long, y, y + (top ? topHigh : 0.6), 0, 2, y - 3)
         continue
@@ -666,16 +849,20 @@ export class Mason {
           })
         }
       }
-      this.lid(look, upper, flat, slope ? finish : 'gravel', slope ? color : '#8d8b86')
+      this.lid(look, upper, flat, slope ? finish : 'gravel', slope ? color : GRAVEL)
       return
     }
     if (form === 'flat' || form === 'hip') {
       if (form === 'hip') {
         const upper = ring.inset(lean)
         const flat = upper === ring.pts ? y + 0.05 : y + h
-        if (upper !== ring.pts) for (const run of runs) this.strip(paint(), ring, run, 0, run.long, y, flat, 0.35, run.long, y - 3, [0, 1], 0, -lean - 0.35)
+        if (upper !== ring.pts) for (const run of runs) {
+          // Behind a parapet, or over the edge of the wall where there is none.
+          const eave = look.top ? -0.3 : 0.35
+          this.strip(paint(), ring, run, 0, run.long, y, flat, eave, run.long, y - 3, [0, 1], 0, -lean - eave)
+        }
         this.lid(look, upper, flat, finish, color)
-      } else this.lid(look, ring.pts, y + 0.03, 'gravel', color === '#8b9096' ? '#8d8b86' : color)
+      } else this.lid(look, ring.pts, y + 0.03, 'gravel', color === '#8b9096' ? GRAVEL : color)
       return
     }
     // Something round on a tower: how wide it is at each height.
@@ -722,8 +909,9 @@ export class Mason {
     to.quad([q.x, y + high, q.y], [p.x, y + high, p.y], [t.x, y + high + 0.1, t.y], [r.x, y + high + 0.1, r.y])
   }
 
+  /** A flat roof. One that nobody gave a colour has the colours it has from above. */
   private lid(look: Look, pts: THREE.Vector2[], y: number, finish: Finish, color: string) {
-    const to = this.set(look, 'blank', finish, color)
+    const to = this.set(look, 'blank', finish, color, color === GRAVEL ? ROOFED : 0)
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(pts, [])) {
       const [a, b, c] = [pts[k], pts[j], pts[i]]
       to.triangle([a.x, y, a.y], [b.x, y, b.y], [c.x, y, c.y], [a.x, a.y + 3000, b.x, b.y + 3000, c.x, c.y + 3000])

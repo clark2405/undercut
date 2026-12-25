@@ -233,33 +233,47 @@ const pipes: Shape = (k) => {
   }
 }
 
-/** Three towers shaped like flames: blades with one side almost upright, and the other bent right over to meet it at the tip. */
-const flames: Shape = (k, [glass = '#6f9fcb', pale = '#bcd8ef']) => {
-  const { w, d, h } = k.s
-  const spots = [[-0.32, -0.1, 1, 0.3], [0.3, -0.24, 0.93, 2.5], [0.08, 0.34, 0.86, 4.4]]
-  const floors = 30
-  const [low, high] = [new THREE.Color(glass), new THREE.Color(pale)]
-  for (const [x, z, f, turn] of spots) {
-    const t = k.part(x * w, 0, z * d, turn)
+/**
+ * Three towers shaped like flames, in a ring: each stands almost upright on the side away from the
+ * others, and its other side swells out, then bends right over to meet it at a blunt tip.
+ */
+const flames: Shape = (k, [glass = '#4f7cab', pale = '#a9c4dd', edge = '#e8eef2']) => {
+  const { h, fx, fz } = k.s
+  // Metres east and south of the middle of the three, by their outlines on the map, and the share of the full height.
+  const spots = [[16, -82, 0.89], [35, 85, 1], [-50, -4, 0.91]]
+  const [floors, sides] = [28, 14]
+  const [low, high, rim] = [glass, pale, edge].map((c) => new THREE.Color(c))
+  for (const [x, z, f] of spots) {
+    const far = Math.hypot(x, z)
+    const turn = Math.atan2(-x / far, z / far) - Math.atan2(fz, fx)
+    const t = k.part(x * fz - z * fx, 0, x * fx + z * fz, turn)
     const ring = (g: number): [number, number][] => {
-      const outer = 28 + 9 * Math.sin(Math.min(1, g * 1.3) * Math.PI) - 50 * g ** 2.7
-      const inner = -27 - 3 * Math.sin(g * Math.PI) + 4 * g
-      const deep = 17 * (1 + 0.12 * Math.sin(g * Math.PI)) * (1 - g ** 3) ** 0.8 + 0.3
-      // Round on the outside and sharp along the inner edge, like a leaf.
-      return Array.from({ length: 12 }, (_, i) => {
-        const a = (i / 12) * Math.PI * 2
+      const bent = 29 + 8 * Math.sin(Math.min(1, g * 1.25) * Math.PI) - 47 * g ** 3.1
+      const upright = -27 - 4.5 * Math.sin(g * Math.PI * 0.9) - 1.5 * g
+      const deep = 21 * (1 + 0.1 * Math.sin(g * Math.PI)) * (1 - g ** 3.4) ** 0.75 + 1
+      // Round where it stands upright, and sharp along the edge that bends.
+      return Array.from({ length: sides }, (_, i) => {
+        const a = (i / sides) * Math.PI * 2
         const c = Math.cos(a)
-        return [(outer + inner) / 2 + (c * (outer - inner)) / 2, Math.sin(a) * deep * (c < 0 ? 1 + c * 0.35 : 1)]
+        return [(bent + upright) / 2 + (c * (bent - upright)) / 2, Math.sin(a) * deep * (c > 0 ? 1 - c * 0.3 : 1)]
       })
     }
     for (let i = 0; i < floors; i++) {
       const [a, b] = [i / floors, (i + 1) / floors]
-      // Every second band of floors shows as a darker line round the glass.
-      const color = low.clone().lerp(high, THREE.MathUtils.smoothstep(a, 0.35, 0.95)).multiplyScalar(i % 2 ? 1 : 0.84)
-      t.prism(ring(a), a * h * f + 0.01, (h * f) / floors, `#${color.getHexString()}`, 'plain', 'none', ring(b))
-      if (k.night && i % 3 === 0) for (let q = 0; q < 12; q += 2) {
-        const [p0, p1] = [ring(a)[q], ring(b + 2 / floors > 1 ? 1 : b + 2 / floors)[q]]
-        t.beam([p0[0] * 1.02, a * h * f, p0[1] * 1.02], [p1[0] * 1.02, Math.min(1, b + 2 / floors) * h * f, p1[1] * 1.02], 0.9, ['#ff7a1e', '#ffb03a', '#ff4a1a'][(q >> 1) % 3], 'light')
+      const [p, q] = [ring(a), ring(b)]
+      for (let j = 0; j < sides; j++) {
+        const m = (j + 1) % sides
+        const side = (j + 0.5) / sides
+        // The sky shows in the glass by day, more of it higher up, so it is as bright on the side away from the sun. The edge that bends is clad in white metal.
+        const color = low.clone().lerp(high, THREE.MathUtils.smoothstep(a, 0.3, 0.95) * 0.75 + 0.2 * Math.sin(side * Math.PI * 4) ** 2)
+        if (j === 0 || j === sides - 1) color.lerp(rim, 0.85)
+        else color.multiplyScalar(i % 2 ? 1 : 0.9)
+        t.quad([p[j][0], a * h * f, p[j][1]], [p[m][0], a * h * f, p[m][1]], [q[m][0], b * h * f, q[m][1]], [q[j][0], b * h * f, q[j][1]], `#${color.getHexString()}`, k.night ? 'plain' : 'light')
+      }
+      if (k.night && i % 3 === 0) for (let j = 0; j < sides; j += 2) {
+        const top = Math.min(1, b + 2 / floors)
+        const [p0, p1] = [p[j], ring(top)[j]]
+        t.beam([p0[0] * 1.02, a * h * f, p0[1] * 1.02], [p1[0] * 1.02, top * h * f, p1[1] * 1.02], 0.9, ['#ff7a1e', '#ffb03a', '#ff4a1a'][(j >> 1) % 3], 'light')
       }
     }
   }

@@ -54,6 +54,17 @@ describe('what only Baku has', async () => {
     expect(low).toBe(0)
   })
 
+  it('puts lamps and kerbs beside the houses, and none inside them', () => {
+    const count = (clear: Site['clear']) => {
+      const [out, seats] = [new Builder(), new Builder()]
+      own.build!({ course, out, lamps: new Builder(), seats, bright: 0.66, night: false, level: () => 0, free: () => false, clear })
+      return out.build().getAttribute('position').count + seats.build().getAttribute('position').count
+    }
+    // Most of the old town is too near a house for anything big.
+    expect(count(() => true)).toBeGreaterThan(count(() => false) + 1000)
+    expect(count(undefined)).toBe(count(() => false))
+  })
+
   it('plants its trees beside the road and not in the sea', () => {
     const trees = own.trees!(course)
     expect(trees.length).toBeGreaterThan(1000)

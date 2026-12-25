@@ -70,6 +70,8 @@ export class Course {
   /** One entry per track point: x, height, z, and the road to the left and right. */
   private readonly points: number[][]
   private readonly fine: { x: Float64Array; y: Float64Array; z: Float64Array }
+  /** The middle point of every group of those: x, z and y, one after the other. */
+  private readonly some: Float64Array
 
   private sides?: number[]
   private from?: number[]
@@ -109,6 +111,11 @@ export class Course {
       // The land lies as high as the low side of a banked road.
       this.fine.y[i] = p.y - Math.abs(p.tilt ?? 0) * HALF
       this.fine.z[i] = p.z
+    }
+    this.some = new Float64Array(Math.ceil(n / GROUP) * 3)
+    for (let g = 0; g * GROUP < n; g++) {
+      const m = Math.min(g * GROUP + GROUP / 2, n - 1)
+      this.some.set([this.fine.x[m], this.fine.z[m], this.fine.y[m]], g * 3)
     }
   }
 
@@ -287,21 +294,39 @@ export class Course {
     let weight = 0
     let best = Infinity
     let at = 0
-    const add = (i: number, d2: number, count: number) => {
-      const w = count / (d2 + 4) ** 2
-      sum += y[i] * w
-      weight += w
-      if (d2 < best) {
-        best = d2
-        at = i
-      }
-    }
-    for (let i = 0; i < x.length; i += GROUP) {
-      const m = Math.min(i + GROUP / 2, x.length - 1)
-      const d2 = (x[m] - px) ** 2 + (z[m] - pz) ** 2
+    const n = x.length
+    const { some } = this
+    let next = 0
+    // Worlds ask for tens of thousands of places, so this does without anything that takes time.
+    for (let i = 0; i < n; i += GROUP) {
+      const ox = some[next] - px
+      const oz = some[next + 1] - pz
+      const far = ox * ox + oz * oz
+      next += 3
       // One point stands in for its neighbours when they are all far away.
-      if (d2 > 120 ** 2) add(m, d2, GROUP)
-      else for (let k = i; k < Math.min(i + GROUP, x.length); k++) add(k, (x[k] - px) ** 2 + (z[k] - pz) ** 2, 1)
+      if (far > 14400) {
+        const w = GROUP / ((far + 4) * (far + 4))
+        sum += some[next - 1] * w
+        weight += w
+        if (far < best) {
+          best = far
+          at = Math.min(i + GROUP / 2, n - 1)
+        }
+        continue
+      }
+      const end = Math.min(i + GROUP, n)
+      for (let k = i; k < end; k++) {
+        const dx = x[k] - px
+        const dz = z[k] - pz
+        const d2 = dx * dx + dz * dz
+        const w = 1 / ((d2 + 4) * (d2 + 4))
+        sum += y[k] * w
+        weight += w
+        if (d2 < best) {
+          best = d2
+          at = k
+        }
+      }
     }
     const away = Math.sqrt(best)
     let height = sum / weight

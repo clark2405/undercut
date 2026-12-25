@@ -29,7 +29,7 @@ function faces(site: Site, l: Ledge) {
   return { away: s.away, up: m[1] - s.y, faces: ((c.x - m[0]) * (out[0] - m[0]) + (c.z - m[2]) * (out[2] - m[2])) / (s.away || 1) }
 }
 
-/** People on the balconies and roofs that look at the road from within `near` metres. `share` of the places are taken. */
+/** People on the balconies and roofs that look at the road from within `near` metres. `share` of the places are taken, and nearly all where people are known to stand. */
 export function guests(site: Site, { near = 45, share = 0.4, roofs = 0.5, seed = 41 }: { near?: number; share?: number; roofs?: number; seed?: number } = {}) {
   const next = random(seed)
   for (const l of site.ledges ?? []) {
@@ -37,7 +37,7 @@ export function guests(site: Site, { near = 45, share = 0.4, roofs = 0.5, seed =
     if (away > near || up > 34 || way < 0.35) continue
     const n = Math.max(1, Math.round(longOf(l) / 3.6))
     for (let i = 0; i < n; i++) {
-      if (next() > (l.roof ? roofs : share)) continue
+      if (next() > (l.people ? 0.92 : l.roof ? roofs : share)) continue
       const f = next() * 0.25
       people(site.seats, onLedge(l, (i + f) / n), onLedge(l, (i + f + 0.7) / n), next(), undefined, STANDING)
     }

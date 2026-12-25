@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { GroundLook } from './env-ground'
 import { random } from './textures'
 import type { Theme } from './theme'
 
@@ -16,7 +17,13 @@ type Shape = 'flat' | 'round' | 'low' | 'point' | 'ogee' | 'oval'
 
 /** Draws one picture, with x to the right and y down, both from 0 to 256. */
 class Brush {
-  constructor(readonly ctx: CanvasRenderingContext2D, readonly holes: CanvasRenderingContext2D, readonly next: () => number) {}
+  /** `glazed` is off for what never has a hole, which is quicker to draw. */
+  constructor(readonly ctx: CanvasRenderingContext2D, readonly holes: CanvasRenderingContext2D, readonly next: () => number, private readonly glazed = true) {}
+
+  /** Both canvases that a stroke goes to, with the ink for each. */
+  private on(ink: string) {
+    return (this.glazed ? [[this.ctx, ink], [this.holes, '#000']] : [[this.ctx, ink]]) as [CanvasRenderingContext2D, string][]
+  }
 
   /** Light from 0 to 255, then how much of it is trim and how much is window frame. */
   private ink(light: number, trim = 0, frame = 0) {
@@ -54,7 +61,7 @@ class Brush {
   }
 
   shape(shape: Shape, light: number, x: number, y: number, w: number, h: number, trim = 0, frame = 0) {
-    for (const [ctx, ink] of [[this.ctx, this.ink(light, trim, frame)], [this.holes, '#000']] as const) {
+    for (const [ctx, ink] of this.on(this.ink(light, trim, frame))) {
       this.outline(ctx, shape, x, y, w, h)
       ctx.fillStyle = ink
       ctx.fill()
@@ -82,7 +89,7 @@ class Brush {
   }
 
   line(points: [number, number][], thick: number, light: number, trim = 0, frame = 0) {
-    for (const [ctx, ink] of [[this.ctx, this.ink(light, trim, frame)], [this.holes, '#000']] as const) {
+    for (const [ctx, ink] of this.on(this.ink(light, trim, frame))) {
       ctx.beginPath()
       points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
       ctx.lineWidth = thick
@@ -93,7 +100,7 @@ class Brush {
   }
 
   ring(x: number, y: number, r: number, thick: number, light: number, trim = 0, frame = 0, from = 0, to = 7) {
-    for (const [ctx, ink] of [[this.ctx, this.ink(light, trim, frame)], [this.holes, '#000']] as const) {
+    for (const [ctx, ink] of this.on(this.ink(light, trim, frame))) {
       ctx.beginPath()
       ctx.arc(x, y, r, from, to)
       ctx.lineWidth = thick
@@ -123,7 +130,7 @@ class Brush {
   }
 
   private clip(shape: Shape, x: number, y: number, w: number, h: number, edge: number) {
-    for (const [ctx, ink] of [[this.ctx, this.ink(edge ? 236 : 226, edge ? 1 : 0)], [this.holes, '#000']] as const) {
+    for (const [ctx, ink] of this.on(this.ink(edge ? 236 : 226, edge ? 1 : 0))) {
       ctx.save()
       this.outline(ctx, shape, x, y, w, h)
       ctx.lineWidth = 5
@@ -277,6 +284,80 @@ export const WINDOWS = {
     b.box(190, 126, 88, 5, 168, 0, 1)
     b.box(150, 34, 244, 188, 12, 0, 1)
     b.course(30, 12)
+  },
+  /** A shop under a striped awning that hangs out over the pavement. */
+  awning: (b: Brush) => {
+    wall(b)
+    b.box(90, 26, 60, 204, 196)
+    b.hole('flat', 36, 118, 184, 126)
+    for (const x of [92, 160]) b.box(190, x, 112, 5, 140, 0, 1)
+    b.box(150, 30, 242, 196, 14, 0, 1)
+    b.box(60, 24, 118, 208, 10)
+    for (let i = 0; i < 9; i++) {
+      const x = 18 + i * 24.4
+      b.box(i % 2 ? 236 : 214, x, 54, 24.5, 58, i % 2, 1 - (i % 2))
+      b.shape('oval', i % 2 ? 214 : 190, x, 104, 24.5, 18, i % 2, 1 - (i % 2))
+    }
+    b.tone(-0.12, 18, 88, 220, 24)
+    b.course(30, 12)
+  },
+  /** The way into the flats: a pair of wooden doors between flat pillars, under a shelf. */
+  entry: (b: Brush) => {
+    wall(b)
+    for (const x of [40, 192]) {
+      b.box(246, x, 62, 24, 194, 1)
+      b.tone(-0.25, x + 18, 74, 6, 182)
+      b.box(252, x - 5, 58, 34, 14, 1)
+    }
+    b.box(70, 64, 72, 128, 184)
+    b.hole('flat', 74, 80, 108, 40)
+    b.box(200, 125, 78, 5, 44, 0, 1)
+    b.box(168, 70, 126, 116, 130, 0, 1)
+    for (const x of [76, 131]) for (const y of [134, 194]) {
+      b.box(120, x, y, 49, 52, 0, 1)
+      b.box(190, x + 6, y + 6, 37, 40, 0, 1)
+    }
+    b.box(50, 126, 126, 3, 130, 0, 1)
+    b.course(36, 16)
+  },
+  /** A closed shop behind a roller shutter. */
+  shutter: (b: Brush) => {
+    wall(b)
+    b.box(90, 34, 58, 188, 198)
+    b.box(214, 40, 62, 176, 190, 0.6)
+    for (let y = 66; y < 250; y += 8) b.tone(-0.26, 40, y, 176, 3)
+    b.box(175, 36, 58, 184, 14, 0, 1)
+    b.course(30, 12)
+  },
+  /** Two windows over a base of big stones, where there is no shop. */
+  plinth: (b: Brush) => {
+    wall(b)
+    for (const x of [34, 142]) {
+      b.window('low', x, 62, 78, 112, { edge: 8, bars: 1, cross: 0.32 })
+      for (let i = 1; i < 6; i++) b.box(120, x + i * 13, 70, 2.5, 100, 0, 1)
+    }
+    b.course(196, 10)
+    for (const y of [214, 236]) b.tone(-0.24, 0, y, SIZE, 3)
+    for (const x of [30, 118, 206]) b.tone(-0.24, x, 206, 3, 50)
+  },
+  /** An arch with a panelled door in it and a fan of glass above. */
+  archDoor: (b: Brush) => {
+    wall(b)
+    b.window('round', 52, 34, 152, 222, { edge: 16, sill: false, cross: 0.36, bars: 3 })
+    b.box(232, 58, 116, 26, 140, 1)
+    b.box(232, 172, 116, 26, 140, 1)
+    b.box(160, 84, 116, 88, 140, 0, 1)
+    for (const x of [90, 131]) for (const y of [126, 190]) b.box(112, x, y, 35, 54, 0, 1)
+    b.box(50, 127, 116, 3, 140, 0, 1)
+    b.box(252, 116, 8, 24, 34, 1)
+  },
+  /** An arched shop window with a small round awning. */
+  archAwning: (b: Brush) => {
+    wall(b)
+    b.window('round', 40, 32, 176, 224, { edge: 14, sill: false, cross: 0, bars: 2 })
+    for (let i = 0; i < 8; i++) b.box(i % 2 ? 236 : 205, 40 + i * 22, 104, 22, 34, i % 2, 1 - (i % 2))
+    b.box(50, 44, 138, 168, 9)
+    b.box(252, 116, 8, 24, 34, 1)
   },
   /** A shop in a round arch. */
   shopArch: (b: Brush) => {
@@ -465,6 +546,15 @@ export const WINDOWS = {
     for (let x = 3; x < 256; x += 16) b.box(225, x, 205, 8, 41, 1)
     b.box(240, 0, 246, SIZE, 10, 1)
   },
+  /** Loose leaves with holes between them, for the edge of a creeper. */
+  ivy: (b: Brush) => {
+    b.hole('flat', 0, 0, SIZE, SIZE)
+    for (let i = 0; i < 400; i++) {
+      const [a, far] = [b.next() * 6.3, Math.sqrt(b.next()) * 150]
+      const size = 11 + b.next() * 14
+      b.shape('oval', 105 + b.next() * 140, 128 + Math.cos(a) * far - size / 2, 150 + Math.sin(a) * far * 0.95 - size / 2, size, size * 0.8)
+    }
+  },
   /** Columns under a beam. */
   openPosts: (b: Brush) => {
     b.hole('flat', 0, 0, SIZE, SIZE)
@@ -511,12 +601,12 @@ const FINISHES = {
     for (let i = 0; i < 16; i++) b.tone(-0.05, b.next() * 256, b.next() * 120, 3 + b.next() * 12, 60 + b.next() * 130)
   }],
   /** Sawn stone in even courses of about 35 cm. */
-  ashlar: [4.2, (b: Brush) => {
-    b.stones(12, 34, 64, 1.4, 0.13, 20)
+  ashlar: [3.3, (b: Brush) => {
+    b.stones(12, 30, 62, 1.4, 0.1, 22)
     b.speckle(700, 0.09)
   }],
   /** Heavy blocks with deep joints, as on ground floors. */
-  rustic: [4.2, (b: Brush) => {
+  rustic: [3.5, (b: Brush) => {
     b.stones(8, 56, 88, 3.4, 0.24, 14)
     b.speckle(700, 0.09)
   }],
@@ -553,15 +643,15 @@ const FINISHES = {
   /** Creeper that covers a wall from top to bottom. */
   leaves: [3.2, (b: Brush) => {
     b.box(96, 0, 0, SIZE, SIZE)
-    for (let i = 0; i < 2600; i++) {
-      const [x, y, big] = [b.next() * 256, b.next() * 256, 4 + b.next() * 9]
+    for (let i = 0; i < 1100; i++) {
+      const [x, y, big] = [b.next() * 256, b.next() * 256, 7 + b.next() * 10]
       const light = 70 + b.next() * 175 * (1 - (i % 3) * 0.2)
       for (const o of [0, -SIZE]) b.shape('oval', light, x + o, y, big, big * 0.8)
     }
   }],
   gravel: [5, (b: Brush) => {
     wall(b)
-    b.speckle(4000, 0.4, 3)
+    b.speckle(1500, 0.4, 5)
   }],
 } satisfies Record<string, [metres: number, paint: (b: Brush) => void]>
 
@@ -572,38 +662,50 @@ const WALLS = Object.keys(FINISHES) as Finish[]
 const FIRST_OPEN = NAMES.indexOf('openArch')
 /** Whether a picture has open holes instead of glass. */
 export const isOpen = (w: Window) => NAMES.indexOf(w) >= FIRST_OPEN
+/** Added to the number of a picture: a moulding between its storeys, and a flat roof. */
+export const [BANDED, ROOFED] = [1024, 2048]
 /** One number for a picture and what the wall round it is made of. */
 export const surfaceOf = (w: Window, finish: Finish) => NAMES.indexOf(w) + 64 * WALLS.indexOf(finish)
 
+/** Everything painted so far. Each picture is painted once, and only if a building wants it. */
 let pictures: Uint8Array | null = null
+const painted = new Set<number>()
 
-function paint() {
+function paint(wanted: Iterable<number>) {
   const all = [...NAMES.map((n) => WINDOWS[n]), ...WALLS.map((n) => FINISHES[n][1])]
-  const out = new Uint8Array(SIZE * SIZE * 4 * all.length)
-  const [ctx, holes] = [0, 1].map(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = SIZE
-    return canvas.getContext('2d', { willReadFrequently: true })!
-  })
-  all.forEach((draw, layer) => {
+  pictures ??= new Uint8Array(SIZE * SIZE * 4 * all.length)
+  const out = pictures
+  const layers = new Set<number>()
+  for (const s of wanted) layers.add(s % 64).add(NAMES.length + Math.floor(s / 64))
+  let [ctx, holes]: (CanvasRenderingContext2D | null)[] = [null, null]
+  for (const layer of layers) {
+    if (painted.has(layer)) continue
+    painted.add(layer)
+    if (!ctx || !holes) [ctx, holes] = [0, 1].map(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = SIZE
+      return canvas.getContext('2d', { willReadFrequently: true })!
+    })
+    const glazed = layer < NAMES.length
     holes.fillStyle = '#000'
     holes.fillRect(0, 0, SIZE, SIZE)
-    draw(new Brush(ctx, holes, random(layer + 7)))
-    const [a, b] = [ctx, holes].map((c) => new Uint32Array(c.getImageData(0, 0, SIZE, SIZE).data.buffer))
+    all[layer](new Brush(ctx, holes, random(layer + 7), glazed))
+    const from = new Uint32Array(ctx.getImageData(0, 0, SIZE, SIZE).data.buffer)
+    const cut = glazed ? new Uint32Array(holes.getImageData(0, 0, SIZE, SIZE).data.buffer) : null
     const to = new Uint32Array(out.buffer, layer * SIZE * SIZE * 4, SIZE * SIZE)
     // The first row of a texture array is its bottom.
     for (let y = 0; y < SIZE; y++) {
-      const [from, at] = [y * SIZE, (SIZE - 1 - y) * SIZE]
-      for (let x = 0; x < SIZE; x++) to[at + x] = (a[from + x] & 0xffffff) | ((255 - (b[from + x] & 255)) << 24)
+      const [row, at] = [y * SIZE, (SIZE - 1 - y) * SIZE]
+      if (cut) for (let x = 0; x < SIZE; x++) to[at + x] = (from[row + x] & 0xffffff) | ((255 - (cut[row + x] & 255)) << 24)
+      else to.set(from.subarray(row, row + SIZE), at)
     }
-  })
+  }
   return out
 }
 
-/** One material for all fronts, and one with holes in it. Both use the same pictures. */
-export function frontMaterials(theme: Theme, wet: { value: number }) {
-  pictures ??= paint()
-  const texture = new THREE.DataArrayTexture(pictures as Uint8Array<ArrayBuffer>, SIZE, SIZE, NAMES.length + WALLS.length)
+/** `used` says which pictures the buildings have, as `surfaceOf` numbers them. */
+export function frontMaterials(theme: Theme, wet: { value: number }, used: Iterable<number>, land?: Pick<GroundLook, 'photo' | 'photoArea'>) {
+  const texture = new THREE.DataArrayTexture(paint(used) as Uint8Array<ArrayBuffer>, SIZE, SIZE, NAMES.length + WALLS.length)
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping
   texture.magFilter = THREE.LinearFilter
   texture.minFilter = THREE.LinearMipmapLinearFilter
@@ -614,7 +716,7 @@ export function frontMaterials(theme: Theme, wet: { value: number }) {
   const make = (open: boolean) => {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 })
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { fronts: { value: texture }, wet })
+      Object.assign(shader.uniforms, { fronts: { value: texture }, wet }, land && { photo: land.photo, photoArea: land.photoArea })
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec3 kind;
@@ -631,29 +733,64 @@ export function frontMaterials(theme: Theme, wet: { value: number }) {
           uniform highp sampler2DArray fronts;
           uniform float wet;
           float pane = 0.0;
+          ${land ? 'uniform sampler2D photo;\n          uniform vec4 photoArea;' : ''}
           const float across[${WALLS.length}] = float[](${WALLS.map((w) => FINISHES[w][0].toFixed(2)).join(', ')});
           float dice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
           vec3 unpack(float c) { vec3 v = floor(mod(vec3(c / 65536.0, c / 256.0, c), 256.0)) / 255.0; return v * v; }`)
         .replace('#include <color_fragment>', `
-          int made = int(vKind.x) / 64;
-          vec4 cell = texture(fronts, vec3(vCell, float(int(vKind.x) % 64)));
+          int code = int(vKind.x + 0.5);
+          bool roofTop = code >= ${ROOFED};
+          bool banded = !roofTop && code >= ${BANDED};
+          code = code % ${BANDED};
+          int made = code / 64;
+          int which = code % 64;
+          vec4 cell = texture(fronts, vec3(vCell, float(which)));
           ${open ? 'if (cell.a < 0.5) discard;' : 'pane = 1.0 - cell.a;'}
           float stone = texture(fronts, vec3(vSpot.xy / across[made], float(${NAMES.length} + made))).r;
           stone = mix(stone, 0.93, cell.g * 0.75);
           // Walls are darker and dirtier near the ground, and no two stretches are quite the same.
           float foot = smoothstep(-0.5, 2.6, vSpot.y);
+          stone *= 0.97 + 0.03 * sin(vSpot.x * 0.41 + 2.0 * sin(vSpot.y * 0.33));
           float light = cell.r * stone;
           vec3 trim = unpack(vKind.y);
           vec3 frame = unpack(vKind.z);
+          ${open ? '' : `// What stands out from the wall throws a shadow on what is below it, and windows lie deep in it.
+          vec4 above = texture(fronts, vec3(vCell + vec2(0.012, 0.03), float(which)));
+          float lip = pane * above.a;
+          light *= 1.0 - 0.3 * smoothstep(0.5, 0.9, above.g) * (1.0 - smoothstep(0.1, 0.5, cell.g)) * cell.a;
+          if (banded) {
+            float up = fract(vCell.y);
+            float soft = min(fwidth(vCell.y), 0.05);
+            float ledge = smoothstep(0.952 - soft, 0.952, up);
+            cell.g = mix(cell.g, 1.0, ledge);
+            light *= mix(1.0 - 0.38 * smoothstep(0.9, 0.95, up) * (1.0 - ledge), 1.07, ledge);
+          }`}
           diffuseColor.rgb = mix(mix(vColor.rgb, trim, cell.g), frame, cell.b) * light * light * 1.32 * mix(0.8, 1.0, foot) * vSpot.z;
           vec2 room = floor(vCell);
           float own = dice(mod(room, 311.0) + vKind.x);
           // Behind some windows hang curtains or blinds, to different heights.
           float cloth = step(0.45, own) * smoothstep(0.0, 0.02, fract(vCell.y) - (0.8 - 0.75 * dice(mod(room, 311.0) + 4.0)));
           vec3 inside2 = mix(vec3(0.05, 0.064, 0.078), vec3(0.24, 0.225, 0.2), cloth * 0.75) * (0.7 + 0.6 * own) * min(1.0, vSpot.z * 1.6);
+          ${open ? '' : `// Shops have goods in the window, on shelves and stands, under warm lamps.
+          if (which >= ${NAMES.indexOf('shop')} && which <= ${NAMES.indexOf('shopArch')}) {
+            vec2 shelf = floor(fract(vCell) * vec2(11.0, 9.0));
+            float ware = dice(shelf + mod(room, 311.0) * 7.0);
+            vec3 goods = mix(vec3(0.3, 0.22, 0.13), mix(vec3(0.34, 0.1, 0.07), vec3(0.09, 0.16, 0.22), step(0.5, own)), step(0.72, ware));
+            inside2 = mix(inside2, goods * (0.35 + 0.6 * ware), 0.55 * smoothstep(0.62, 0.3, fract(vCell.y)) + 0.12);
+          }
+          inside2 *= 1.0 - 0.55 * lip;`}
           // Whole walls of glass have the colour of the building.
-          if (int(vKind.x) % 64 == ${NAMES.indexOf('curtain')}) inside2 = mix(inside2, vColor.rgb * vSpot.z * 0.7, 0.85);
+          bool mirror = which == ${NAMES.indexOf('curtain')};
+          if (mirror) inside2 = mix(inside2, vColor.rgb * vSpot.z * 1.25, 0.9);
           diffuseColor.rgb = mix(diffuseColor.rgb, inside2, pane);
+          ${land ? `if (roofTop) {
+            // Flat roofs have the colours they have from above, with seams, patches and pale edges of their own.
+            vec2 seen = (vec2(vSpot.x, vSpot.y - 3000.0) - photoArea.xy) / photoArea.z;
+            vec3 real = photoArea.w > 0.5 ? min(texture2D(photo, vec2(seen.x, 1.0 - seen.y)).rgb, vec3(0.62, 0.58, 0.52)) : vColor.rgb;
+            vec2 sheet = abs(fract(vSpot.xy / vec2(5.5, 9.0)) - 0.5);
+            float patch2 = dice(floor(vSpot.xy / vec2(5.5, 9.0)));
+            diffuseColor.rgb = real * (0.5 + 0.5 * stone) * (0.82 + 0.3 * patch2) * (1.0 - 0.25 * smoothstep(0.47, 0.49, max(sheet.x, sheet.y))) * vSpot.z * 1.5;
+          }` : ''}
           diffuseColor.rgb *= 1.0 - 0.22 * wet;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.9, 0.55, wet), 0.1, pane);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pane * 0.35;')
@@ -661,9 +798,9 @@ export function frontMaterials(theme: Theme, wet: { value: number }) {
           float on = step(0.62, dice(mod(room, 311.0) + vKind.x + 9.0));
           totalEmissiveRadiance += pane * on * mix(vec3(1.0, 0.68, 0.34), vec3(1.0, 0.86, 0.66), own) * (0.3 + 0.7 * own) * ${(lamps * 0.4).toFixed(2)};` : `
           // Light that streets throw back into their shaded side.
-          totalEmissiveRadiance += diffuseColor.rgb * (1.0 - pane) * ${theme.sky === 'day' ? '0.4' : '0.16'};`)
+          totalEmissiveRadiance += diffuseColor.rgb * (mirror ? 0.9 : 1.0 - pane) * ${theme.sky === 'day' ? '0.4' : '0.16'};`)
     }
-    material.customProgramCacheKey = () => `front${open}${lamps}`
+    material.customProgramCacheKey = () => `front${open}${lamps}${!!land}`
     return material
   }
   return { solid: make(false), open: make(true), texture }

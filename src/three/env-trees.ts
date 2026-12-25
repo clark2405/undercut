@@ -398,8 +398,9 @@ export function treeSheet(sun: THREE.Vector3, kinds: Species[] = USUAL) {
   })
 }
 
+/** Greyer than bark looks close up: the evening sun and the tint of the leaves both warm it. */
 const BARK: Record<Species, string> = {
-  broadleaf: '#5d5344', conifer: '#4e4034', pine: '#5f4a3d', palm: '#857a64',
+  broadleaf: '#474640', conifer: '#4e4034', pine: '#4f463f', palm: '#857a64',
   gum: '#a99e8b', fig: '#5b544b', cypress: '#4a3f36', date: '#766650', umbrella: '#7d5a45', oak: '#4f473e', scrub: '#5a5040',
 }
 /** Leaves of the kinds a circuit can ask for: needles or not, how dark and light, their hue, and how many of what shape. */

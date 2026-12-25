@@ -138,7 +138,7 @@ export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?
 /** `over` has the colours one circuit lays over its land. */
 export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
   const c = (hex: string) => ({ value: new THREE.Color(hex) })
-  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue} ${!!over} ${!!place.wild}`, {
+  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue} ${!!over} ${!!place.wild} ${place.slabs ?? ''}`, {
     vertexHead: 'attribute float away;\nattribute float brink;\nvarying float vAway;\nvarying float vBrink;',
     // Only the strip beside the road has a brink: 1 at the edge of the tarmac or kerb, and 0 five metres out.
     vertex: 'vAway = away;\nvBrink = brink;',
@@ -249,6 +249,18 @@ export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
         vec4 coat = texture2D(over, vec2(laid.x, 1.0 - laid.y));
         float hold = step(0.0, laid.x) * step(laid.x, 1.0) * step(0.0, laid.y) * step(laid.y, 1.0) * smoothstep(0.3, 0.7, coat.a);
         vec3 hue = pow(coat.rgb / max(coat.a, 0.01), vec3(2.2)) * (0.66 + 0.5 * texture2D(tone, at / 1.9).r) * (0.86 + 0.28 * broad);
+        ${place.slabs === undefined ? '' : `// Pavements are laid in slabs, in line with the streets. Only what is grey is paved, and now and then a slab is newer.
+        float dull = smoothstep(0.42, 0.24, (max(coat.r, max(coat.g, coat.b)) - min(coat.r, min(coat.g, coat.b))) / max(max(coat.r, coat.g), 0.01)) * (1.0 - smoothstep(150.0, 260.0, vAway));
+        vec2 laid2 = mat2(${Math.cos(place.slabs).toFixed(3)}, ${(-Math.sin(place.slabs)).toFixed(3)}, ${Math.sin(place.slabs).toFixed(3)}, ${Math.cos(place.slabs).toFixed(3)}) * at / vec2(1.8, 0.9);
+        laid2.x += 0.5 * mod(floor(laid2.y), 2.0);
+        vec2 joint = (0.5 - abs(fract(laid2) - 0.5)) * vec2(1.8, 0.9);
+        float blurred = fwidth(at.x) + fwidth(at.y);
+        float each = fract(sin(dot(floor(laid2), vec2(12.9898, 78.233))) * 43758.5453);
+        float crisp = smoothstep(0.7, 0.08, blurred);
+        hue *= 1.0 + dull * crisp * (0.34 * (each - 0.5) - 0.42 * smoothstep(0.05 + blurred, 0.015, min(joint.x, joint.y)));
+        // Broad bands of paler stone run through it, which show from further off.
+        vec2 band = abs(fract(laid2 * vec2(1.8, 0.9) / 7.2) - 0.5);
+        hue *= 1.0 + dull * 0.3 * smoothstep(0.445, 0.46, max(band.x, band.y));`}
         land = mix(land, hue, hold * 0.93);
         slopes *= 1.0 - 0.6 * hold;` : ''}
       // Leaf litter under the trees shows through where it is always shaded.

@@ -49,8 +49,12 @@ export function pitArea(course: Course, replay: Replay, circuit: Circuit | null)
   const paddock = planPaddock(layout, course, circuit)
   const [xs, zs] = [layout.line.map((p) => p[0]), layout.line.map((p) => p[1])]
   const [x0, x1, z0, z1] = [Math.min(...xs) - 5, Math.max(...xs) + 5, Math.min(...zs) - 5, Math.max(...zs) + 5]
+  const deep = Math.max(...[layout.wall, layout.front, layout.back].map(Math.abs)) + 10
   return (x, z, margin = 0) => {
     if (paddock?.covers(x, z, margin)) return true
+    // Most of the world is nowhere near, and looking along the whole lane takes long.
+    const far = deep + margin
+    if (x < x0 - far || x > x1 + far || z < z0 - far || z > z1 + far) return false
     const { u, out } = layout.locate(x, z)
     // The lane itself, all the way from the road and back to it.
     if (x > x0 - margin && x < x1 + margin && z > z0 - margin && z < z1 + margin && layout.line.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < (5 + margin) ** 2)) return true
