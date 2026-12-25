@@ -5,7 +5,8 @@ import type { Course } from '../engine/course'
 import type { PitStops } from '../engine/pitstops'
 import type { Replay } from '../engine/replay'
 import type { Tyre } from '../engine/types'
-import { carDimensions, type CarState, createWheel, wheelLook } from './cars'
+import { type WheelFace, WheelFaces } from './car-wheels'
+import { carDimensions, type CarState, createWheel } from './cars'
 import { liveryFor } from './liveries'
 import { Paddock, paddockShot } from './paddock'
 import { planPaddock } from './paddock-plan'
@@ -86,8 +87,9 @@ export class PitLane implements LooseWheels {
   private lights: THREE.InstancedMesh | null = null
   private readonly hubs: ReturnType<typeof carDimensions>['hubs']
   private used = 0
-  /** Wheel colour and kind of each car. */
-  private readonly rims: ReturnType<typeof wheelLook>[]
+  /** What fills the wheels of each car. */
+  private readonly faces: WheelFaces
+  private readonly worn: WheelFace[]
   private readonly m = new THREE.Matrix4()
   private readonly n = new THREE.Matrix4()
 
@@ -96,7 +98,8 @@ export class PitLane implements LooseWheels {
     const season = Number(meta.date.slice(0, 4))
     this.object.name = 'pits'
     this.hubs = carDimensions(season).hubs
-    this.rims = meta.drivers.map((d) => wheelLook(liveryFor(meta.id, d)))
+    this.worn = meta.drivers.map((d) => liveryFor(meta.id, d).wheel ?? 'plain')
+    this.faces = WheelFaces.of(this.worn)
     this.motion = motionFor(course, replay, circuit)
     this.layout = this.motion?.layout ?? null
     this.stops = this.layout?.pits ?? null
@@ -215,7 +218,7 @@ export class PitLane implements LooseWheels {
     wheels.count = this.used
     wheels.visible = this.used > 0
     wheels.instanceMatrix.needsUpdate = true
-    for (const name of ['wheel', 'rim', 'style']) wheels.geometry.getAttribute(name).needsUpdate = true
+    for (const name of ['wheel', 'face']) wheels.geometry.getAttribute(name).needsUpdate = true
     this.signal(t)
   }
 
@@ -228,18 +231,16 @@ export class PitLane implements LooseWheels {
     this.m.makeRotationY(yaw).setPosition(...at).premultiply(frame)
     this.m.multiply(this.n.makeRotationX(roll)).multiply(this.n.makeScale(this.hubs[wheel].width / rear, 1, 1))
     wheels.setMatrixAt(i, this.m)
-    const { color, style } = this.rims[car]
     const own = (name: string) => wheels.geometry.getAttribute(name) as THREE.InstancedBufferAttribute
     own('wheel').setXY(i, TYRES.indexOf(tyre as Tyre), 0)
-    own('rim').setXYZ(i, color.r, color.g, color.b)
-    own('style').setX(i, style)
+    own('face').setXY(i, ...this.faces.at(this.worn[car], wheel > 1))
   }
 
   private loose(season: number): THREE.InstancedMesh {
-    const { geometry, material } = createWheel(season, 'M')
+    const { geometry, material } = createWheel(season, 'M', 'rear', this.faces)
     const count = CREWS * 8
     const own = geometry.clone()
-    for (const [name, size] of [['wheel', 2], ['rim', 3], ['style', 1]] as const) {
+    for (const [name, size] of [['wheel', 2], ['face', 2]] as const) {
       own.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage))
     }
     const mesh = new THREE.InstancedMesh(own, material, count)
@@ -290,6 +291,7 @@ export class PitLane implements LooseWheels {
   }
 
   dispose(): void {
+    this.faces.dispose()
     this.object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
       if (o instanceof THREE.InstancedMesh) o.dispose()

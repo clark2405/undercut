@@ -4,6 +4,7 @@ import type { Course } from '../engine/course'
 import { Cameras, type Sight } from './cameras'
 import { layDecals, placesFor } from './car-decals'
 import { buildCar, carDimensions, podOf } from './cars'
+import { CAB } from './cockpit-shape'
 
 /** A flat, straight road with nothing beside it. */
 const road = {
@@ -36,10 +37,10 @@ describe.each([2025, 2026])('the camera on the airbox in %i', (season) => {
     }
     // The left of the car is on the left of the picture.
     expect(at(hubs[0].x, tyreRadius, hubs[0].z).x).toBeLessThan(0)
-    const halo = at(0, 0.9, front - 1.32)
+    const halo = at(0, 0.9, front + CAB - 1.32)
     expect(halo.y).toBeGreaterThan(-0.2)
     expect(halo.y).toBeLessThan(0.1)
-    expect(at(0, 0.65, front - 1.4).y).toBeGreaterThan(-0.95)
+    expect(at(0, 0.65, front + CAB - 1.4).y).toBeGreaterThan(-0.95)
   })
 
   it('cuts no name on the halo in half, on any screen', () => {
@@ -62,13 +63,13 @@ describe.each([2025, 2026])('the camera on the airbox in %i', (season) => {
   })
 
   it('is bolted to the car, uphill, round a bend and on the jacks', () => {
-    const still = look(16 / 9)(0, 0.9, front - 1.32)
+    const still = look(16 / 9)(0, 0.9, front + CAB - 1.32)
     const [dx, dz, slope] = [Math.sin(0.7), Math.cos(0.7), 0.09]
     const car = { x: 40, y: 3, z: -25, dx, dz, slope, lift: 0.08 }
     const at = look(16 / 9, car)
     const forward = new THREE.Vector3(dx, slope, dz).normalize()
     const up = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(dz, 0, -dx))
-    const halo = new THREE.Vector3(car.x, car.y + car.lift, car.z).addScaledVector(up, 0.9).addScaledVector(forward, front - 1.32)
+    const halo = new THREE.Vector3(car.x, car.y + car.lift, car.z).addScaledVector(up, 0.9).addScaledVector(forward, front + CAB - 1.32)
     expect(at(halo.x, halo.y, halo.z).distanceTo(still)).toBeLessThan(1e-3)
   })
 })

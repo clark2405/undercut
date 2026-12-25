@@ -53,17 +53,15 @@ describe('liveries', () => {
     expect(car.finish).not.toBe('chrome')
   })
 
-  it('colours a wheel only where a report says so', () => {
-    const wheels = (id: string, team: string) => {
-      const { rim, wheel } = liveryFor(id, { team, code: 'NOR', color: '#888888' })
-      return { rim, wheel }
+  it('gives every team of a season wheels of its own', () => {
+    for (const [season, teams] of Object.entries(TEAMS)) {
+      const wheels = Object.values(teams).map((l) => l.wheel)
+      expect(wheels.every(Boolean), season).toBe(true)
+      expect(new Set(wheels).size, season).toBe(wheels.length)
     }
-    expect(wheels('2025-bahrain', 'McLaren')).toEqual({ rim: undefined, wheel: 'arcs' })
-    expect(wheels('2026-chinese', 'McLaren')).toEqual({ rim: undefined, wheel: 'spokes' })
-    expect(wheels('2025-bahrain', 'Mercedes')).toEqual({ rim: undefined, wheel: undefined })
-    expect(wheels('2026-chinese', 'Audi').wheel).toBe(10)
-    const painted = Object.values(TEAMS).flatMap((teams) => Object.values(teams)).filter((l) => l.rim)
-    expect(painted).toEqual([])
+    // A one-off can bring its own.
+    const car = { team: 'Ferrari', code: 'LEC', color: '#888888' }
+    expect(liveryFor('2025-italian', car).wheel).not.toBe(liveryFor('2025-bahrain', car).wheel)
   })
 
   it('falls back to the team colour', () => {
