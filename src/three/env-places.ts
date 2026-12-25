@@ -1,7 +1,8 @@
 import type { Layer } from './env-textures'
 import type { Theme } from './theme'
 
-export type Species = 'broadleaf' | 'conifer' | 'pine' | 'palm'
+/** Trees of the world: the four usual ones, and others that a circuit can ask for by name. */
+export type Species = 'broadleaf' | 'conifer' | 'pine' | 'palm' | 'gum' | 'fig' | 'cypress' | 'date' | 'umbrella' | 'oak' | 'scrub'
 
 export interface Place {
   /** What open land is made of. */
@@ -124,7 +125,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   hungaroring: { like: PARK, wooded: 0.4, ground: '#77753f', verge: '#7b7943', hills: [[0, 360, 110], [35, 100, 280], [120, 80, 190], [250, 60, 170]] },
   zandvoort: { like: PARK, crowns: 0.55, water: '#3b545a', ground: '#86804a', verge: '#7f8244', kerb: ['#e2621b', '#e9e9e6'], paint: ['#a9694c', '#b87a58', '#d9cfbd', '#96583f', '#c9b79c'], tiles: '#a2472f', walls: { low: ['house'], middle: ['house', 'balcony'], tall: ['balcony'] }, trees: [['broadleaf', 0.6], ['pine', 0.4]], hills: [[0, 360, 16]] },
   catalunya: { like: PARK, wooded: 0.4, ground: '#666a38', verge: '#6b703e', trees: [['pine', 0.7], ['broadleaf', 0.3]], hills: [[0, 360, 60], [330, 150, 190]], tiles: '#a86444', paint: ITALY.paint },
-  melbourne: { like: PARK, tar: '#454547', ground: '#716e41', verge: '#4e6d2b', tiles: '#8a5d50', walls: { low: ['house', 'shed', 'suite'], middle: ['suite', 'office'], tall: ['glass', 'office'] }, water: '#3f5450', kerb: ['#1f8a45', '#f0c814', '#e9e9e6', '#1f8a45'], hills: [[0, 360, 8]], skyline: [345, 40, 3200, 290, 60] },
+  melbourne: { like: PARK, tar: '#454547', ground: '#696a3f', trees: [['gum', 0.45], ['fig', 0.35], ['cypress', 0.2]], paint: ['#f0ede5', '#dfe2e2', '#f6f4ee', '#cfc3b0', '#ffffff', '#e6dac6', '#6f7a80', '#fbf8f0', '#b98a6e'], verge: '#4e6d2b', tiles: '#8a5d50', walls: { low: ['house', 'shed', 'suite'], middle: ['balcony', 'suite', 'office', 'balcony'], tall: ['balcony', 'glass', 'balcony', 'office'] }, water: '#3f5450', kerb: ['#1f8a45', '#f0c814', '#e9e9e6', '#1f8a45'], hills: [[0, 360, 8]], skyline: [345, 44, 3300, 120, 60] },
   'mexico-city': { like: PARK, ground: '#5b6a36', walls: { low: ['house', 'office', 'shed'], middle: ['office', 'suite'], tall: ['glass', 'office'] }, hills: [[0, 360, 60], [225, 120, 300]] },
   // The one circuit here whose kerbs are known to be white, green and yellow.
   interlagos: { like: PARK, wooded: 0.2, kerb: ['#e9e9e6', '#1f7a3d', '#e8c21a'], walls: { low: ['house', 'office'], middle: ['balcony', 'office'], tall: ['balcony', 'glass'] }, paint: ITALY.paint, tiles: '#9a5638', hills: [[0, 360, 55]], trees: [['broadleaf', 0.8], ['palm', 0.2]] },

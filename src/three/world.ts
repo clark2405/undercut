@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { type Circuit, circuitSlug, type Scenery } from '../engine/circuit'
 import type { Course } from '../engine/course'
 import { addBuilding, addSkyline, type Block, builtMaterial, carved, fit, sphereMesh, untangled } from './env-buildings'
-import { asMap, ownOf, paintTexture, type Planted } from './circuits/own'
+import { asMap, ownOf, paintTexture, type Planted, type Own } from './circuits/own'
 import { buildCrossings, crossings, narrowed } from './env-bridge'
 import { Fronts } from './facades'
 import { addBridges, addTown, farArea, farLand, type Span, wetAt } from './env-far'
@@ -12,7 +12,7 @@ import { buildRoad, joined, type Point, roadMaterial, sections, Strip } from './
 import { addBankCrowd, addStand, BANK, crowdMaterial, rise, roofed, slices, type StandPlan, standSeed } from './env-stands'
 import { signTexture } from './env-textures'
 import { addBarriers, addBoards, addFurniture, addGantry, type Barriers, FENCE, fenceMesh, placeBarriers, type Rail } from './env-trackside'
-import { Forest, type Tree, TREE, treeSheet, Tufts } from './env-trees'
+import { Forest, kindsOf, type Tree, TREE, treeSheet, Tufts } from './env-trees'
 import { addQuays, addYachts } from './env-harbour'
 import { Tunnels } from './env-tunnel'
 import { addFootbridges, addLandmarks, type Deck, mooringsOf, type Placed, placeLandmarks, unwanted } from './landmarks'
@@ -240,7 +240,7 @@ export class World {
       addTown(town, far, course, this.place, theme, (x, z) => open(x, z) && !fronts?.has(x, z), (pts) => carved(pts, holes))
       this.spans.push(...addBridges(town, far, course, (p) => this.tunnels.cover(p, 30) > 0 || !!own?.bridged?.some((lap) => Math.abs(p * 100 - lap) < 0.8), (x, z, gap) => !pits?.(x, z, gap) && !taken.some((b) => b.box.distanceToPoint(new THREE.Vector2(x, z)) < gap), (x, z) => wet(x, z) !== null))
     }
-    const trees = this.trees(scenery, own?.trees?.(course))
+    const trees = this.trees(scenery, own?.trees?.(course), own?.island)
     const sun = sunAt(theme)
     const solid = [...houses, ...stands.map((s) => ({ pts: s.block.pts, h: s.plan.tall })), ...sights.filter((s) => s.stand.h > 4).map((s) => ({ pts: s.pts, h: s.stand.h * 0.8 }))]
     const plan = planTexture(area, scenery, theme, this.place, solid, trees.map((t) => ({ x: t.x, z: t.z, r: (TREE[t.species].wide / 2) * t.size, h: TREE[t.species].tall * t.size })), far?.roads.flatMap(([wide, ...line]) => {
@@ -283,10 +283,12 @@ export class World {
     dressed?.meshes.forEach((mesh, i) => this.put(mesh, i === 0))
     this.add(lamps, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), false)
     this.add(signs, new THREE.MeshStandardMaterial({ map: signTexture(course.replay.meta.corners.map((c) => c.n)), roughness: 0.6 }), false)
-    if (!wire.empty) this.put(fenceMesh(wire, theme), false)
+    if (!wire.empty) this.put(fenceMesh(wire, theme, !!own?.curved), false)
 
-    const map = treeSheet(sun)
-    const forest = new Forest([...trees, ...this.farWoods(beyond.spot)], theme, map)
+    const woods = [...trees, ...this.farWoods(beyond.spot)]
+    const kinds = kindsOf(woods)
+    const map = treeSheet(sun, kinds)
+    const forest = new Forest(woods, theme, map, kinds)
     const tufts = this.place.land === 'grass' ? new Tufts(this.strip, this.place.verge, map, this.bare([...scenery.sand, ...scenery.paved, ...asMap(course, own?.bare)], lane)) : null
     // Lights drop their shadows on slow devices, which is the sign to draw less here too.
     let key: THREE.DirectionalLight | null = null
@@ -395,13 +397,13 @@ export class World {
       if (from.y + ((to.y - from.y) * i) / steps > to.y + 9) continue
       for (let u = -1; u <= 1; u++) {
         for (let v = -1; v <= 1; v++) {
-          for (const { a, b } of this.fences.get(patchOf(x + u * 8, z + v * 8)) ?? []) {
+          for (const { a, b, high = FENCE } of this.fences.get(patchOf(x + u * 8, z + v * 8)) ?? []) {
             const [ex, ez] = [b[0] - a[0], b[2] - a[2]]
             const cross = dx * ez - dz * ex
             if (!cross) continue
             const f = ((a[0] - from.x) * ez - (a[2] - from.z) * ex) / cross
             const g = ((a[0] - from.x) * dz - (a[2] - from.z) * dx) / cross
-            if (f > 0 && f < 1 && g >= 0 && g <= 1 && from.y + (to.y - from.y) * f < a[1] + FENCE) return true
+            if (f > 0 && f < 1 && g >= 0 && g <= 1 && from.y + (to.y - from.y) * f < a[1] + high) return true
           }
         }
       }
@@ -681,7 +683,7 @@ export class World {
     }
   }
 
-  private trees(scenery: Scenery, extra: Planted[] = []): Tree[] {
+  private trees(scenery: Scenery, extra: Planted[] = [], island?: Own['island']): Tree[] {
     const { course, theme, place } = this
     const next = random(33)
     const out: Tree[] = []
@@ -711,9 +713,10 @@ export class World {
 
     // Trees a circuit asks for by place stand close to its buildings, but never in one.
     const spot = new THREE.Vector2()
+    const dry = (x: number, z: number) => !!island && ((x - island[0]) / island[2]) ** 2 + ((z - island[1]) / island[3]) ** 2 < 1
     for (const [x, z, size, kind = species(x, z), tint, sunk = 0] of extra) {
       const s = course.survey(x, z)
-      if (s.away < this.fence(s.progress, x, z) + 3 || this.pits?.(x, z, 1) || this.water.some((w) => inside(w.pts, x, z)) || this.taken.some((t) => Math.hypot(t.x - x, t.y - z) < 5)) continue
+      if (s.away < this.fence(s.progress, x, z) + 3 || this.pits?.(x, z, 1) || (!dry(x, z) && this.water.some((w) => inside(w.pts, x, z))) || this.taken.some((t) => Math.hypot(t.x - x, t.y - z) < 5)) continue
       if (this.blocks.some((b) => b.box.distanceToPoint(spot.set(x, z)) < 1.5 && [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([dx, dz]) => inside(b.pts, x + dx, z + dz)))) continue
       const shade = 0.74 + next() * 0.4
       out.push({ x, y: (s.away < 60 ? this.level(x, z, s.y) : s.y) - sunk, z, species: kind, size, turn: next() * 6.28, tint: tint ? new THREE.Color(tint).multiplyScalar(shade * 1.8) : new THREE.Color(shade * (kind === 'conifer' ? 1.1 : 0.9 + next() * 0.3), shade, shade * 0.85) })

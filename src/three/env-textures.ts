@@ -641,6 +641,24 @@ export function fenceTexture() {
   return texture
 }
 
+/** One length of a tall fence between two posts: wires one above the other, a rail along the top, and a few thin uprights. White, to be tinted. */
+export function curvedFenceTexture() {
+  const texture = canvasTexture(512, 512, (ctx) => {
+    ctx.fillStyle = 'rgba(255,255,255,.4)'
+    for (let x = 64; x < 512; x += 64) ctx.fillRect(x, 0, 1.6, 512)
+    ctx.fillStyle = 'rgba(255,255,255,.78)'
+    for (let y = 14; y < 512; y += 16) ctx.fillRect(0, y, 512, 2.6)
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, 512, 7)
+    // The post, lit on one side.
+    ctx.fillRect(0, 0, 17, 512)
+    ctx.fillStyle = 'rgba(0,0,0,.35)'
+    ctx.fillRect(11, 0, 6, 512)
+  })
+  texture.wrapS = THREE.RepeatWrapping
+  return texture
+}
+
 /** Numbers for the boards beside the road: corners first, then the distances 150, 100 and 50. */
 export const BOARD = { across: 8, down: 5 }
 export const DISTANCES = [150, 100, 50]

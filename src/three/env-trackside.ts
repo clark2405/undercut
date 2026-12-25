@@ -5,7 +5,7 @@ import type { Course } from '../engine/course'
 import type { Block } from './env-buildings'
 import type { StandPlan } from './env-stands'
 import { beside, type Point, STEP, type Strip } from './env-road'
-import { AD_COUNT, adCell, BOARD, boardCell, DISTANCES, fenceTexture, layerOf } from './env-textures'
+import { AD_COUNT, adCell, BOARD, boardCell, DISTANCES, curvedFenceTexture, fenceTexture, layerOf } from './env-textures'
 import { type Builder, inside, outline } from './mesh'
 import { random } from './textures'
 import type { Theme } from './theme'
@@ -125,11 +125,15 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
 
 /** Height of a catch fence, with the barrier under it. */
 export const FENCE = 4.6
+/** The side of a tall curved fence: metres in over the road and up, and how far up its picture that is. */
+const CURVE: readonly [inward: number, up: number, v: number][] = [[0, 1.02, 0], [0, 3.7, 0.59], [0.45, 4.6, 0.81], [1.2, 5.05, 1]]
 
 /** A length of catch fence, for what it veils: the two ends of its foot. */
 export interface Rail {
   a: Point
   b: Point
+  /** Metres to its top, where that is not the usual height. */
+  high?: number
 }
 
 /** Steel rail or concrete, tyres where cars run wide, and catch fencing in front of people. Returns where the fences stand. */
@@ -215,7 +219,15 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
         out.quad(foot(i, side, a - 0.95, 1.05), foot(j, side, b - 0.95, 1.05), foot(j, side, b, 1.05), foot(i, side, a, 1.05), cover || new THREE.Color('#1a1b1c'))
       }
       if (theme.walls || own?.fenced?.((i / n) * 100, side) || watched(i, side, a) || fenced(i, side, a)) {
-        rails.push({ a: foot(i, side, a, 0), b: foot(j, side, b, 0) })
+        rails.push({ a: foot(i, side, a, 0), b: foot(j, side, b, 0), high: own?.curved && CURVE[3][1] })
+        if (own?.curved) {
+          const tint = new THREE.Color(own.curved((i / n) * 100, side))
+          for (let k = 0; k < 3; k++) {
+            const [[in0, up0, v0], [in1, up1, v1]] = [CURVE[k], CURVE[k + 1]]
+            wire.quad(foot(i, side, a + 0.3 - in0, up0), foot(j, side, b + 0.3 - in0, up0), foot(j, side, b + 0.3 - in1, up1), foot(i, side, a + 0.3 - in1, up1), tint, [i, v0, i + 1, v0, i + 1, v1, i, v1])
+          }
+          continue
+        }
         const back = theme.walls ? 0.2 : 0.7
         const [low, high] = [theme.walls ? 1.05 : 0, theme.walls ? 4.1 : 4]
         wire.quad(foot(i, side, a + back, low), foot(j, side, b + back, low), foot(j, side, b + back, high), foot(i, side, a + back, high), white, uv(0, 1))
@@ -227,15 +239,15 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
   return rails
 }
 
-export function fenceMesh(wire: Builder, theme: Theme) {
+export function fenceMesh(wire: Builder, theme: Theme, curved = false) {
   const material = new THREE.MeshStandardMaterial({
-    map: fenceTexture(), side: THREE.DoubleSide, transparent: true, depthWrite: false, roughness: 0.6, color: theme.sky === 'night' ? '#8a8f92' : '#aab0b3',
+    map: curved ? curvedFenceTexture() : fenceTexture(), vertexColors: curved, side: THREE.DoubleSide, transparent: true, depthWrite: false, roughness: 0.6, color: curved ? '#ffffff' : theme.sky === 'night' ? '#8a8f92' : '#aab0b3',
   })
   // A fence right in front of the lens goes soft and out of the way, as it does on television.
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= smoothstep(4.0, 12.0, length(vViewPosition));')
   }
-  material.customProgramCacheKey = () => 'fence'
+  material.customProgramCacheKey = () => `fence ${curved}`
   const mesh = new THREE.Mesh(wire.build(), material)
   // Before the labels and the rain, which are see-through as well.
   mesh.renderOrder = -0.5

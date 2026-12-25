@@ -31,8 +31,8 @@ export interface Roof {
   /** Colour of its lining as people see it from below. */
   under: string
   edge: string
-  /** Rows of posts, by the same measure, one to so many slices. */
-  posts?: { at: number[]; every: number; color: string; wide?: number; fork?: boolean }
+  /** Rows of posts, by the same measure, one to so many slices, or so many of them to a slice. */
+  posts?: { at: number[]; every: number; between?: number; color: string; wide?: number; fork?: boolean }
 }
 
 export interface Tribune {
@@ -47,6 +47,9 @@ export interface Tribune {
   /** How many of the rows are taken, from 0 to 1. */
   full: number
   shirts?: string[]
+  /** Share of the rows that are drawn packed with people, and who they are in turn. */
+  packed?: number
+  folk?: readonly ('people' | 'fans')[]
   /** The foot of the front, the steps between the blocks, and the back and ends. */
   skirt: string
   steps?: string
@@ -69,7 +72,7 @@ export function lining(ground: string, seen: string) {
 }
 
 /** Rows of seats on steps with stairs up through them, over open scaffolding, with people, and a roof on posts if it has one. */
-export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, pitch = 1.25, seats, full, shirts = SHIRTS, skirt, steps = '#b9bdc0', back, layer = 'truss', stairs = 3, roof, bright, ground, next }: Tribune) {
+export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, pitch = 1.25, seats, full, shirts = SHIRTS, packed = 0, folk = ['people'], skirt, steps = '#b9bdc0', back, layer = 'truss', stairs = 3, roof, bright, ground, next }: Tribune) {
   const c = (hex: string, by = 1) => new THREE.Color(hex).multiplyScalar(bright * by)
   const deep = run.reduce((m, s) => m + s.near.distanceTo(s.far), 0) / run.length
   const rows = Math.max(3, Math.round(deep / pitch))
@@ -93,8 +96,12 @@ export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, 
       const [f, g] = [r / rows, (r + 1) / rows]
       const [h, up] = [height(f), height(g)]
       const color = seats(along + long / 2, r / (rows - 1))
-      out.quad(at(i, f, h), at(i + 1, f, h), at(i + 1, g, h), at(i, g, h), seat(color, 0.72))
-      out.quad(at(i, g, h), at(i + 1, g, h), at(i + 1, g, up), at(i, g, up), seat(color, 1.1))
+      const people = packed > 0 && next() < packed
+      out.kind = layerOf(people ? folk[(r * 5 + i * 3 + ((r * i) % 4)) % folk.length] : 'plain')
+      // The picture of a crowd starts elsewhere in each row, so that it does not show where it repeats.
+      const [s0, s1, v] = [along / 6 + r * 0.417, (along + long) / 6 + r * 0.417, r / 3.5]
+      out.quad(at(i, f, h), at(i + 1, f, h), at(i + 1, g, h), at(i, g, h), seat(color, 0.72), people ? [s0, v, s1, v, s1, v + 0.17, s0, v + 0.17] : undefined)
+      out.quad(at(i, g, h), at(i + 1, g, h), at(i + 1, g, up), at(i, g, up), seat(color, 1.1), people ? [s0, v + 0.17, s1, v + 0.17, s1, v + 0.286, s0, v + 0.286] : undefined)
       if (next() > full) continue
       const row = Math.floor(next() * CROWD.rows)
       const u = along / CROWD.metres + (r % 2) * 0.5
@@ -102,6 +109,7 @@ export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, 
       const m = f + (g - f) * 0.5
       crowd.quad(at(i, m, h), at(i + 1, m, h), at(i + 1, m, h + CROWD.tall), at(i, m, h + CROWD.tall), wear[Math.floor(next() * wear.length)], [u, v0, u + long / CROWD.metres, v0, u + long / CROWD.metres, v1, u, v1])
     }
+    out.kind = layerOf('plain')
     if (i % stairs === 0) {
       const share = Math.min(0.5, 1.3 / long)
       const mix = (a: Point, b: Point): Point => [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share, a[2] + (b[2] - a[2]) * share]
@@ -130,20 +138,27 @@ export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, 
   for (const i of [0, run.length - 1]) out.quad(at(i, from, under(from)), at(i, to, under(to)), at(i, to, under(to) + thick), at(i, from, under(from) + thick), edge)
   if (!posts) return
   const [steel, wide] = [c(posts.color), posts.wide ?? 0.24]
-  for (let i = 0; i < run.length; i += posts.every) {
+  const { between = 1 } = posts
+  for (let n = 0; n <= (run.length - 1) * between; n += posts.every) {
+    const [i, part] = [Math.floor(n / between), (n % between) / between]
     const j = Math.min(i + 1, run.length - 1)
     const [a, b] = j > i ? [run[i], run[j]] : [run[i - 1], run[i]]
     const long = a.near.distanceTo(b.near) || 1
     const [dx, dz] = [(b.near.x - a.near.x) / long, (b.near.y - a.near.y) / long]
     for (const f of posts.at) {
       const foot = height(Math.min(1, f))
-      const [x, , z] = at(i, f, 0)
-      out.box(x, base + foot - 0.5, z, wide, under(f) - foot + 0.6, wide, dx, dz, steel)
+      const [p0, p1] = [at(i, f, 0), at(j, f, 0)]
+      const [x, z] = [p0[0] + (p1[0] - p0[0]) * part, p0[2] + (p1[2] - p0[2]) * part]
+      // Two crossed slips do for a post this thin.
+      const [y0, y1] = [base + foot - 0.5, base + under(f) + 0.1]
+      for (const [ex, ez] of [[dx, dz], [-dz, dx]]) out.quad([x - (ex * wide) / 2, y0, z - (ez * wide) / 2], [x + (ex * wide) / 2, y0, z + (ez * wide) / 2], [x + (ex * wide) / 2, y1, z + (ez * wide) / 2], [x - (ex * wide) / 2, y1, z - (ez * wide) / 2], steel)
       // Arms that spread out under the roof.
       if (posts.fork) for (const s of [-1, 1]) {
-        const [y0, y1] = [base + under(f) - 2.3, base + under(f)]
-        const p = (k: number, y: number, t: number): Point => [x + dx * k * s, y + t, z + dz * k * s]
-        out.quad(p(0, y0, -0.1), p(2.4, y1, -0.1), p(2.4, y1, 0.1), p(0, y0, 0.1), steel)
+        const low = base + under(f) - 2
+        for (const [ex, ez, o] of [[dx, dz, 2], [-dz, dx, 2]]) {
+          const p = (k: number, y: number, t: number): Point => [x + ex * k * s, y + t, z + ez * k * s]
+          out.quad(p(0, low, -0.08), p(o, base + under(f), -0.08), p(o, base + under(f), 0.08), p(0, low, 0.08), steel)
+        }
       }
     }
   }
@@ -301,7 +316,7 @@ export function screen(site: Site, x: number, z: number, look: number, wide = 8,
   const p = site.course.at((((look / 100) % 1) + 1) % 1)
   const long = Math.hypot(p.x - x, p.z - z) || 1
   const k = new Kit(site.out, site.lamps, { x, y: site.level(x, z), z, fx: (p.x - x) / long, fz: (p.z - z) / long, w: wide, d: 2, h: 11 }, site.bright, site.night)
-  for (const s of [-1, 1]) k.lattice(s * (wide / 2 + 0.8), 0, 0, 1, 1, high + 5.5, '#dfe2e3', 3)
+  for (const s of [-1, 1]) k.box(s * (wide / 2 + 0.8), 0, 0, 1, high + 5.5, 1, '#eef0f0', 'truss')
   k.beam([-wide / 2 - 0.8, high + 5.1, 0], [wide / 2 + 0.8, high + 5.1, 0], 0.6, '#dfe2e3')
   k.box(0, 3.4, 0, wide + 0.5, high + 0.5, 0.5, '#16181b')
   k.quad([-wide / 2, 3.65, 0.3], [wide / 2, 3.65, 0.3], [wide / 2, 3.65 + high, 0.3], [-wide / 2, 3.65 + high, 0.3], '#ffffff', 'screen', [0, 0, 1, 0, 1, 1, 0, 1])
