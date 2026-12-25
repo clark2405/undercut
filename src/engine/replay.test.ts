@@ -56,6 +56,32 @@ describe('replay', () => {
   })
 })
 
+describe('starts from the pit lane', () => {
+  it.each(['2025-las-vegas', '2024-azerbaijan', '2025-british', '2026-singapore'])('puts them behind the grid until they are out (%s)', async (id) => {
+    const replay = await loadFromDisk(id)
+    const waiting = replay.meta.drivers.filter((d) => d.pits[0]?.[0] === 0)
+    const place = (code: string, t: number) => replay.standings(t).findIndex((s) => s.driver.code === code)
+    expect(waiting.length).toBeGreaterThan(0)
+    for (const d of waiting) {
+      expect(place(d.code, 0), d.code).toBeGreaterThanOrEqual(replay.meta.drivers.length - waiting.length)
+      expect(replay.standings(0).find((s) => s.driver === d)!.gap).toBeNull()
+    }
+  })
+
+  it.each([['2024-las-vegas', 'COL'], ['2026-hungarian', 'PER']])('does not let them jump ahead on the way out (%s)', async (id, code) => {
+    const replay = await loadFromDisk(id)
+    const out = replay.meta.drivers.find((d) => d.code === code)!.pits[0][1]
+    for (let t = 0; t < out + 70; t++) {
+      expect(replay.standings(t).findIndex((s) => s.driver.code === code), `${t} s`).toBeGreaterThanOrEqual(replay.meta.drivers.length - 4)
+    }
+  })
+
+  it('holds nobody back when the whole field starts there (Belgium 2025)', async () => {
+    const replay = await loadFromDisk('2025-belgian')
+    expect(replay.standings(0).slice(0, 4).map((s) => s.driver.code)).toEqual(['PIA', 'NOR', 'LEC', 'VER'])
+  })
+})
+
 describe('red flags', () => {
   it('skips the stoppage but keeps the result (Monaco 2024)', async () => {
     const monaco = await loadFromDisk('2024-monaco')
