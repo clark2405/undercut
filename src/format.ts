@@ -43,11 +43,14 @@ export function eventText(e: RaceEvent, meta: RaceMeta): string {
 export const shortDate = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
+/** How long a car stood. After a repair in the garage that can be many minutes. */
+export const stoodText = (seconds: number) => (seconds < 100 ? `${seconds.toFixed(1)} s` : `${Math.round(seconds / 60)} min`)
+
 /** What a car in the pits is doing, in a few words. */
 export function pitText({ phase, stationary, from, to }: PitStatus): string {
   if (phase === 'through') return 'Driving through the pits'
   if (phase === 'waiting') return 'Waiting in the pits'
   if (phase === 'entering') return 'Coming into the pits'
-  if (stationary !== null) return `Stopped ${stationary.toFixed(1)} s`
+  if (stationary !== null) return `Stopped ${stoodText(stationary)}`
   return to === null || to === '?' ? 'Leaving the pits' : to === from ? `New set of ${TYRE_NAME[to].toLowerCase()} tyres` : `Now on ${TYRE_NAME[to].toLowerCase()} tyres`
 }

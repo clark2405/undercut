@@ -2,7 +2,9 @@ import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, us
 import { Clock, useTime } from './clock'
 import { About } from './components/About'
 import { PlayButton, RaceTime, Speed } from './components/Controls'
+import { Cards } from './components/Cards'
 import { DriverPanel } from './components/DriverPanel'
+import { Loading } from './components/Loading'
 import { LapComparison } from './components/LapComparison'
 import { Leaderboard } from './components/Leaderboard'
 import { Paddock } from './components/Paddock'
@@ -112,6 +114,11 @@ function Races({ races }: { races: RaceSummary[] }) {
           }}
         />
       )}
+      {race.status === 'loading' && in3D && (
+        <div className="app waiting">
+          <main className="stage"><Loading circuit={current.circuit} done={0} /></main>
+        </div>
+      )}
       {race.status === 'ready' && (
         <Viewer key={id} replay={race.value} view={view} onView={setView} phase={phase} onPhase={setPhase} flat={flat} onReady={onReady} />
       )}
@@ -147,7 +154,10 @@ function Moments({ replay, clock, onStart }: { replay: Replay; clock: Clock; onS
   const finish = Math.min(...meta.drivers.map((d) => d.finish ?? Infinity))
   const color = (e: RaceEvent) => meta.drivers.find((d) => d.code === e.code)?.color
   return (
-    <nav className="moments" aria-label="Key moments">
+    <nav className="moments" aria-label="Key moments" onClick={(e) => {
+      // After a click, the space bar should pause the race and not press the button again.
+      if (e.detail > 0 && e.target instanceof HTMLElement) e.target.closest('button')?.blur()
+    }}>
       <button id="m-start" onClick={onStart}><small>L1</small>Start</button>
       {meta.events.map((e, i) => (
         <button key={i} id={`m-${i}`} onClick={() => jump(e.t - (e.kind === 'lead' ? 15 : 5))}>
@@ -232,12 +242,28 @@ function Viewer({ replay, view, onView, phase, onPhase, flat, onReady }: ViewerP
     }
     const lights = new Countdown(startKind(replay.meta))
     setCountdown(lights)
+    // The second half of a double tap on the button would land on whatever has taken its place.
+    // Counted from when the new screen is there to see, which takes a slow phone a while.
+    let until = Infinity
+    let shown = requestAnimationFrame(() => (shown = requestAnimationFrame(() => (until = performance.now() + 600))))
+    const taps = ['pointerdown', 'mousedown', 'click'] as const
+    const shield = (e: MouseEvent) => {
+      if (e.timeStamp > until || (e.type === 'click' && e.detail === 0)) return
+      e.stopPropagation()
+      e.preventDefault()
+    }
+    for (const kind of taps) document.addEventListener(kind, shield, true)
     // Someone who presses play or picks another moment does not want to wait for them.
-    return clock.subscribe(() => {
+    const unsubscribe = clock.subscribe(() => {
       if (!clock.playing && clock.time === 0) return
       lights.skip()
       onPhase('race')
     })
+    return () => {
+      cancelAnimationFrame(shown)
+      for (const kind of taps) document.removeEventListener(kind, shield, true)
+      unsubscribe()
+    }
   }, [phase, opening, clock, replay, onPhase])
 
   const go = () => {
@@ -280,19 +306,20 @@ function Viewer({ replay, view, onView, phase, onPhase, flat, onReady }: ViewerP
       <main className="stage">
         {in3D ? (
           <>
-            <Suspense fallback={<p className="race3d">Loading the 3D view…</p>}>
+            <Suspense fallback={<Loading circuit={replay.meta.circuit} done={1} />}>
               <Race3D
                 replay={replay} clock={clock} view={view === 'map' ? 'tv' : view} car={followed} onSelect={select} onMap={() => onView('map')}
                 waiting={phase === 'race' ? null : opening ? 'paddock' : startKind(replay.meta) === 'pit-lane' ? null : 'grid'} rerun={rerun} countdown={countdown} onReady={onReady}
               />
             </Suspense>
             {!opening && (
-              <>
+              // From inside the car the sky is what can best be missed, and on a phone they lie over it.
+              <Cards usual={view === 'onboard' ? 'top' : 'bottom'}>
                 <div className="minimap">
                   <TrackMap mini replay={replay} clock={slowClock} selected={followed} onSelect={(car) => car !== null && select(car)} />
                 </div>
                 <RaceHud replay={replay} clock={clock} car={followed} onStep={step} />
-              </>
+              </Cards>
             )}
           </>
         ) : (

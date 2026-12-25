@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { circuitSlug } from './circuit'
+import { type Circuit, circuitSlug } from './circuit'
 import { Course, type Pose } from './course'
 import { packLanes, stampOf, unpackLanes } from './lanes-file'
 import { loadFromDisk, raceIndex } from './testing'
-import { MARGIN, racingLine } from './traffic'
+import { MARGIN, racingLine, onward } from './traffic'
 
 const [WIDE, LONG] = [2, 5.6]
 
@@ -40,10 +40,12 @@ describe('the racing line', () => {
 // whole field squeezes through the inside of tight bends.
 describe.each(['2025-monaco', '2026-chinese', '2025-canadian', '2026-united-states'])('traffic in %s', (id) => {
   let course: Course
+  let circuit: Circuit | null
   beforeAll(async () => {
     const replay = await loadFromDisk(id)
     const file = `public/data/circuits/${circuitSlug(replay.meta.circuit)}.json`
-    course = new Course(replay, existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null)
+    circuit = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
+    course = new Course(replay, circuit)
   })
   const racing = (car: number, t: number) => [t - 1, t, t + 1].every((at) => course.replay.status(car, at) === 'running')
 
@@ -79,6 +81,71 @@ describe.each(['2025-monaco', '2026-chinese', '2025-canadian', '2026-united-stat
     off.sort((a, b) => a - b)
     expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(35)
     expect(off[off.length - 1]).toBeLessThan(220)
+  })
+
+  it('never has them surge and brake again for no reason', () => {
+    // How far a car's speed is from halfway between a moment before and after, in metres per second.
+    const [step, apart] = [0.1, 4]
+    let [seen, jerks, back] = [0, 0, 0]
+    for (const from of [0, 1200]) {
+      const speeds = course.replay.cars.map(() => [] as number[])
+      let before = course.poses(from)
+      for (let t = from + step; t < from + 60; t += step) {
+        const now = course.poses(t)
+        now.forEach((p, car) => {
+          const d = before[car]
+          speeds[car].push(racing(car, t) ? ((p.x - d.x) * p.dx + (p.z - d.z) * p.dz) / step : NaN)
+        })
+        before = now
+      }
+      for (const v of speeds) {
+        for (let i = apart; i < v.length - apart; i++) {
+          const off = Math.abs(v[i] - (v[i - apart] + v[i + apart]) / 2)
+          if (Number.isNaN(off)) continue
+          seen++
+          if (off > 3) jerks++
+          if (v[i] < -0.3) back++
+        }
+      }
+    }
+    expect(jerks / seen).toBeLessThan(0.02)
+    expect(back).toBe(0)
+  })
+
+  it('has them turn almost as calmly as if each were alone', () => {
+    // How far a car's rate of turn is from halfway between half a second before and after, in degrees per second.
+    const [step, apart] = [0.1, 5]
+    const twitch = (shown: Course, from: number, to: number) => {
+      const turns = shown.replay.cars.map(() => [] as number[])
+      let before = shown.poses(from)
+      for (let t = from + step; t < to; t += step) {
+        const now = shown.poses(t)
+        now.forEach((p, car) => {
+          const d = before[car]
+          turns[car].push(racing(car, t) ? (Math.asin(Math.max(-1, Math.min(1, d.dx * p.dz - d.dz * p.dx))) / step) * (180 / Math.PI) : NaN)
+        })
+        before = now
+      }
+      const off = turns.flatMap((v) => v.map((x, i) => x - (v[i - apart] + v[i + apart]) / 2)).filter((x) => !Number.isNaN(x))
+      return Math.sqrt(off.reduce((sum, x) => sum + x * x, 0) / off.length)
+    }
+    const { replay } = course
+    const alone = Object.assign(Object.create(replay) as typeof replay, { lanes: { aside: replay.lanes!.aside.map((v) => new Float32Array(v.length)), ahead: replay.lanes!.ahead } })
+    const free = new Course(alone, circuit)
+    expect(twitch(course, 8, 48) - twitch(free, 8, 48)).toBeLessThan(2)
+    expect(twitch(course, 900, 930) - twitch(free, 900, 930)).toBeLessThan(0.5)
+  })
+})
+
+describe('making room', () => {
+  it('has a car stop sooner and wait instead of rolling back', () => {
+    // It drives 5 m, stands, and goes on, while it should give way by 6 m.
+    const way = Float64Array.from([0, 5, 5, 5, 10, 20].map((m) => m / 1000))
+    const ahead = [Float32Array.from([0, 0, -3, -6, -6, -2])]
+    onward({ ahead }, [way], 1000)
+    const at = [...ahead[0]].map((m, k) => m + way[k] * 1000)
+    at.forEach((m, k) => k && expect(m).toBeGreaterThanOrEqual(at[k - 1] - 1e-4))
+    expect(at[5]).toBeCloseTo(18)
   })
 })
 

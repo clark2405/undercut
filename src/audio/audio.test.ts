@@ -167,6 +167,13 @@ describe('in a race', () => {
     expect(d.jumps(at({ t: 1003, speed: 60 }))).toBe(false)
   })
 
+  it('copes with a clock that stands still between two moments', () => {
+    const d = new Director(replay)
+    const ears = new Float32Array(replay.meta.drivers.length * 2).fill(20)
+    for (const t of [1000, 1000, 1000, 1000.05, 1000.1]) d.hear(at({ t, view: 'tv', ears }))
+    for (const e of [d.scene.own, ...d.scene.others]) expect(Number.isFinite(e.pitch) && Number.isFinite(e.gain)).toBe(true)
+  })
+
   it('keeps every value in range, in every view and at every speed', () => {
     for (const view of ['map', 'tv', 'chase', 'onboard', 'heli'] as const) {
       for (const speed of [1, 5, 20]) {

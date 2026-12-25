@@ -10,9 +10,11 @@ import type { Replay } from '../engine/replay'
 import { filmOf, type StartFilm, startKind } from '../start'
 import { Cameras, type Shot, type View } from './cameras'
 import { StartCameras } from './start-cameras'
-import { type CarState, CarFleet } from './cars'
+import type { Readout } from './car-cockpit'
+import { type CarState, CarFleet, podOf } from './cars'
 import { Light } from './light'
 import { clearForPits, pitArea, pitLine, PitLane } from './pits'
+import { SpeedBlur } from './speed-blur'
 import { labelTexture } from './textures'
 import { themeOf } from './theme'
 import { Rain } from './weather'
@@ -26,6 +28,8 @@ const LABEL = 24
  * stays on 'low' until the page is opened again, so it does not stutter at every race.
  */
 let quality: 'high' | 'low' = 'high'
+/** Whether the scenery smears past on the onboard picture, until that proves too much for the device. */
+let blurred = true
 /** Pixels drawn per screen pixel, also remembered from race to race. */
 let sharpness = Math.min(window.devicePixelRatio || 1, 2)
 /** Pixels of the small screen that shows the start again. */
@@ -79,7 +83,7 @@ export class Stage {
   private frames: number[] = []
   private lastFrame = 0
   /** The last thing that was given up, and how long a frame took before that. */
-  private tried: { took: number; ratio: number; quality: typeof quality } | null = null
+  private tried: { took: number; ratio: number; quality: typeof quality; blurred: boolean } | null = null
   /** Set when giving things up did not help, as on a phone that saves power by drawing 30 times a second. */
   private capped = false
   private rested = 0
@@ -94,6 +98,10 @@ export class Stage {
   /** What the small screen needs of its own: at night a way to tone map, and how far its cars' wheels have turned. */
   private smallNight: EffectComposer | null = null
   private smallWheels: CarFleet['rolled'] = []
+  /** Null for people who asked for less motion. */
+  private blur = matchMedia('(prefers-reduced-motion: reduce)').matches ? null : new SpeedBlur()
+  /** The lap of the followed car and its gap to the next, for the screen in its steering wheel. */
+  private ahead = { car: -1, at: 0, t: 0, leads: false, gap: null as number | null, lap: 1 }
   private small = { on: false, calls: 0, triangles: 0, script: 0 }
   /** How long a frame usually takes. */
   private usual = 17
@@ -111,7 +119,6 @@ export class Stage {
     // The pits bring their own building, so the one on the map makes way for it.
     const surroundings = clearForPits(this.course, replay, circuit)
     this.world = new World(this.course, surroundings, theme, pitArea(this.course, replay, circuit), pitLine(this.course, replay, circuit))
-    this.cameras = new Cameras(this.course, this.world)
     this.built = Math.round(performance.now() - from)
     this.fleet = new CarFleet(replay.meta)
     this.fleet.object.traverse((o) => {
@@ -123,9 +130,11 @@ export class Stage {
     // Adding or removing a light's shadows later would mean making every material again.
     this.light.shadows = quality === 'high'
     this.renderer.toneMappingExposure = this.light.exposure
-    this.scene.add(this.world.object, this.fleet.object, this.rain.object, this.light.object, this.pits.object)
+    this.scene.add(this.world.object, this.fleet.object, this.fleet.cockpit.object, this.rain.object, this.light.object, this.pits.object)
     this.paddock = this.motorhomes()
     this.world.obstruct(this.pits.solids)
+    // After the pits, since cameras have to look past those too.
+    this.cameras = new Cameras(this.course, this.world, podOf(Number(replay.meta.date.slice(0, 4))))
     this.film = filmOf(replay)
     if (startKind(replay.meta) !== 'pit-lane') this.start = new StartCameras(this.course, this.world, replay)
     if (theme.sky === 'night') this.composer = this.glow()
@@ -143,8 +152,9 @@ export class Stage {
   /**
    * Gets every shader, shape and picture onto the graphics chip before the race is shown.
    * Otherwise each one goes there the first time it comes into view, and the picture sticks.
+   * Calls `compiled` when only the last part is left.
    */
-  async prepare() {
+  async prepare(compiled?: () => void) {
     const { renderer, scene } = this
     const { camera } = this.cameras
     this.render(0, false)
@@ -162,6 +172,9 @@ export class Stage {
     const back = () => put.splice(0).forEach((f) => f())
     try {
       await renderer.compileAsync(scene, camera)
+      if (this.gone) return
+      compiled?.()
+      await new Promise((next) => setTimeout(next, 32))
       if (this.gone) return
       // Drawn very small: it is only about getting everything there.
       renderer.setPixelRatio(1)
@@ -229,11 +242,25 @@ export class Stage {
   private cars(t: number): CarState[] {
     const { replay, course } = this
     const states: CarState[] = course.poses(t).map((p, car) => {
-      const { speed, brake } = replay.telemetry(car, t)
-      return { ...p, visible: !course.isGone(car, t), brake, speed, tyre: replay.currentTyre(car, t).tyre }
+      const { speed, brake, gear } = replay.telemetry(car, t)
+      return { ...p, visible: !course.isGone(car, t), brake, speed, gear, tyre: replay.currentTyre(car, t).tyre }
     })
     this.pits.adjust(states, t)
     return states
+  }
+
+  /** What the screen in the followed car's steering wheel shows. */
+  private readout(t: number): Readout {
+    const { replay, car } = this
+    const { speed, gear, brake, throttle } = replay.telemetry(car, t)
+    const now = performance.now()
+    // The order takes some working out, and nobody can read a gap that changes with every frame. A jump in the race shows at once.
+    if (this.ahead.car !== car || Math.abs(now - this.ahead.at) > 500 || Math.abs(t - this.ahead.t) > 5) {
+      const { position, interval, progress } = replay.standings(t).find((s) => s.car === car)!
+      this.ahead = { car, at: now, t, leads: position === 1, gap: interval, lap: Math.min(replay.meta.totalLaps, Math.max(1, Math.floor(progress) + 1)) }
+    }
+    const { lap, leads, gap } = this.ahead
+    return { speed, gear, brake, throttle, lap, laps: replay.meta.totalLaps, leads, gap, tyreAge: replay.currentTyre(car, t).age }
   }
 
   /** Aims the camera and returns what it looks at, which is where the shadows have to be. */
@@ -272,6 +299,8 @@ export class Stage {
     const states = this.cars(t)
     this.fleet.update(states)
     const followed = this.aim(t, states)
+    const aboard = this.view === 'onboard' && !waiting && !this.live
+    this.fleet.board(aboard ? this.car : -1, aboard ? this.readout(t) : undefined)
     this.listen(states)
     const wet = replay.wetness(t)
     this.world.setWet(wet)
@@ -286,6 +315,7 @@ export class Stage {
     this.renderer.info.reset()
     if (this.composer && quality === 'high') this.composer.render()
     else this.renderer.render(this.scene, camera)
+    if (this.blur && blurred && quality === 'high' && aboard) this.blur.render(this.renderer, camera, this.fleet, this.car, states[this.car].speed)
   }
 
   /** Whether there is room for a second picture. */
@@ -308,6 +338,7 @@ export class Stage {
     rolled.push(...this.smallWheels)
     const states = this.cars(t)
     this.fleet.update(states)
+    this.fleet.board(-1)
     this.smallWheels = rolled.splice(0)
     rolled.push(...kept)
 
@@ -397,11 +428,13 @@ export class Stage {
     if (tried && middle > tried.took * 0.93) {
       // It made no difference, so the drawing was not what took the time. Put it back.
       this.capped = true
+      blurred = tried.blurred
       this.set(tried.ratio, tried.quality)
     } else if (middle > 24) {
       this.rested = 0
-      this.tried = { took: middle, ratio: this.ratio, quality }
-      if (this.ratio > 1) this.set(Math.max(1, this.ratio * 0.72), quality)
+      this.tried = { took: middle, ratio: this.ratio, quality, blurred }
+      if (this.blur && blurred && this.view === 'onboard') blurred = false
+      else if (this.ratio > 1) this.set(Math.max(1, this.ratio * 0.72), quality)
       else if (gently) this.tried = null
       else if (quality === 'high') this.set(this.ratio, 'low')
       else if (this.ratio > 0.6) this.set(Math.max(0.6, this.ratio * 0.8), quality)
@@ -474,6 +507,7 @@ export class Stage {
     this.rain.dispose()
     this.pits.dispose()
     this.light.dispose()
+    this.blur?.dispose()
     this.composer?.passes.forEach((p) => p.dispose())
     this.composer?.dispose()
     this.smallNight?.passes.forEach((p) => p.dispose())

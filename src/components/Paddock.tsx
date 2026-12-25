@@ -77,7 +77,7 @@ export function Paddock({ race, replay, ready, picker, views, onStart }: {
       <footer>
         <div className="from"><span id="watch-from">Watch from</span>{views}</div>
         <button id="start-race" className="start" disabled={!ready} onClick={onStart}>
-          {ready ? 'Start race' : `Building ${race.circuit}\u2026`}
+          {ready ? 'Start race' : 'Getting ready\u2026'}
         </button>
       </footer>
     </section>

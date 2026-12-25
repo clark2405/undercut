@@ -5,6 +5,7 @@ import type { Replay } from '../engine/replay'
 import type { View } from '../three/cameras'
 import type { Countdown, Rerun } from '../start'
 import { SMALL, Stage } from '../three/stage'
+import { Loading } from './Loading'
 
 interface Props {
   replay: Replay
@@ -26,6 +27,12 @@ interface Props {
 const cover = (box: HTMLElement) => (parseFloat(getComputedStyle(box).getPropertyValue('--left')) || 0) / Math.max(box.clientWidth, 1)
 const wait = (box: HTMLElement, at: 'paddock' | 'grid', seconds: number) => ({ at, seconds, cover: at === 'paddock' ? cover(box) : 0, lit: 0 })
 
+/** Settles once what was changed is on the screen, or soon after in a tab that nobody looks at. */
+const painted = () => new Promise<void>((next) => {
+  setTimeout(next, 200)
+  requestAnimationFrame(() => setTimeout(next, 0))
+})
+
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The race in 3D. Loaded only when someone opens a 3D view, because three.js is large. */
@@ -39,10 +46,20 @@ export default function Race3D({ replay, clock, view, car, onSelect, onMap, wait
   const [again, setAgain] = useState(false)
   const [circuit, setCircuit] = useState<Circuit | null | undefined>()
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  /** Parts of the work that are finished, one start light for each. The race itself was the first. */
+  const [done, setDone] = useState(1)
 
   useEffect(() => {
     let live = true
-    void Promise.all([loadCircuit(replay.meta.circuit), document.fonts?.ready, replay.lanesLoaded]).then(([c]) => live && setCircuit(c))
+    setDone(1)
+    setState('loading')
+    void Promise.all([loadCircuit(replay.meta.circuit), document.fonts?.ready, replay.lanesLoaded]).then(async ([c]) => {
+      if (!live) return
+      setDone(2)
+      // Building it takes seconds in which nothing can be drawn, so the lights come first.
+      await painted()
+      if (live) setCircuit(c)
+    })
     return () => void (live = false)
   }, [replay])
 
@@ -96,10 +113,12 @@ export default function Race3D({ replay, clock, view, car, onSelect, onMap, wait
       size.observe(holder)
       off = clock.onFrame(draw)
       setState('ready')
+      setDone(5)
       latest.current.onReady(true)
     }
     canvas.style.visibility = 'hidden'
-    built.prepare().catch(console.error).then(() => {
+    setDone(3)
+    built.prepare(() => live && setDone(4)).catch(console.error).then(() => {
       canvas.style.visibility = ''
       start()
     })
@@ -190,7 +209,6 @@ export default function Race3D({ replay, clock, view, car, onSelect, onMap, wait
   return (
     <>
     <div ref={box} className="race3d" role="img" aria-label={label}>
-      {state === 'loading' && <p>Building {replay.meta.circuit}…</p>}
       {state === 'failed' && !waiting && (
         <div className="no3d">
           <p>This browser could not draw the 3D view. The map still works.</p>
@@ -198,6 +216,7 @@ export default function Race3D({ replay, clock, view, car, onSelect, onMap, wait
         </div>
       )}
     </div>
+    {state !== 'failed' && <Loading circuit={replay.meta.circuit} done={done} />}
     <div className="again" role="group" aria-label="Replay of the start" hidden={!again}>
       <canvas ref={small} width={SMALL[0]} height={SMALL[1]} />
       <span>Replay</span>

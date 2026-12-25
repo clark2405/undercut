@@ -1,0 +1,37 @@
+.floats { display: contents; }
+.flip { display: none; }
+
+@media (max-width: 860px) {
+  .floats { position: absolute; z-index: 1; left: 10px; right: 10px; bottom: 10px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+  .floats.raised { top: 10px; bottom: auto; align-items: flex-start; }
+  .floats > * { pointer-events: auto; touch-action: none; }
+  .floats .minimap, .floats .hud { position: relative; inset: auto; }
+  .flip { position: absolute; left: 0; bottom: calc(100% + 6px); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--panel); box-shadow: var(--shadow); }
+  .flip:active { background: var(--press); }
+  .raised .flip { top: calc(100% + 6px); bottom: auto; }
+
+  /* At the top they lie before the road ahead, so there they are as slim as can be. */
+  .raised { gap: 8px; }
+  .raised .minimap { width: 92px; height: 66px; flex: none; border-radius: 14px; }
+  .raised .hud { flex: 0 1 236px; width: auto; height: 66px; padding: 0; display: grid; grid-template: 1fr 1fr / 44px minmax(0, 1fr) 44px; border-radius: 14px; }
+  .raised .hud header { display: contents; }
+  .raised .hud header button { grid-area: 1 / 1 / 3; align-self: center; }
+  .raised .hud header button:last-child { grid-column: 3; }
+  .raised .hud header p { grid-area: 1 / 2; justify-self: center; align-self: end; max-width: 100%; font-size: 14px; }
+  .raised .dials { grid-area: 2 / 2; align-self: start; grid-template-columns: auto auto; justify-content: space-between; gap: 3px 8px; padding: 0; font-size: 12px; white-space: nowrap; }
+  .raised .dials b { font-size: 18px; }
+  .raised .pedal { grid-column: auto; height: 4px; }
+  .raised .stopped { grid-area: 2 / 2; padding: 0; font-size: 13px; }
+
+  /* What is at the top otherwise makes room for them. */
+  .stage:has(> .raised) .headline { top: auto; bottom: 8px; }
+  .stage:has(> .raised) .headline h1 { font-size: 13px; padding: 3px 11px 4px; }
+  .stage:has(> .raised) .lights { top: 84px; }
+  .stage:has(> .raised) .again { top: auto; bottom: 48px; animation-name: rise; }
+}
+@keyframes rise { from { transform: translateY(calc(100% + 48px)); } }
+/* A phone held sideways has room between the cards. */
+@media (min-width: 640px) and (max-width: 860px) {
+  .stage:has(> .raised) .headline { top: 10px; bottom: auto; }
+  .stage:has(> .raised) .lights { top: 10px; }
+}

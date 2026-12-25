@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type Course, GRID_GAP, type Pose } from '../engine/course'
+import { type Course, GRID_GAP, type Pose, ROAD } from '../engine/course'
 import { groundMaterial, type GroundLook } from './env-ground'
 import type { Place } from './env-places'
 import type { Theme } from './theme'
@@ -8,6 +8,8 @@ import type { Theme } from './theme'
 export const STEP = 3
 /** How far the strip beside the road reaches before the open land takes over. */
 export const VERGE = 15
+/** Metres of deck on a bridge between the edge of the road and the parapet. */
+export const SHOULDER = 1.5
 
 export type Point = [number, number, number]
 
@@ -67,7 +69,16 @@ export function sections(course: Course): Section[] {
   const n = Math.round(course.length / STEP)
   const brake = brakingZones(course, n)
   const bends = Array.from({ length: n }, (_, i) => course.bend(i / n))
-  const bridges = bends.map((_, i) => course.isBridge(i / n))
+  const above = bends.map((_, i) => course.isBridge(i / n))
+  // Where the lower road only runs alongside, as below a hillside, the upper one stands on the ground.
+  const over = above.map((on, i) => {
+    const p = course.at(i / n)
+    return on && course.lowestNear(p.x, p.z, 6) < p.y - 3.5
+  })
+  const bridges = above.map((on, i) => {
+    const reach = Math.round(30 / STEP)
+    return on && Array.from({ length: reach * 2 + 1 }, (_, k) => over[(i + k - reach + n) % n]).includes(true)
+  })
   // The inside of any corner, and the outside of tight ones where cars run wide.
   const kerb = (side: -1 | 1) => eased(bends.map((k, i) => !bridges[i] && (k * side > 1 / 260 || k * side < -1 / 110)), 4)
   const [kl, kr] = [kerb(-1), kerb(1)]
@@ -213,6 +224,7 @@ export class Strip {
     const s = this.all[i]
     const room = this.room(i, side)
     const [x, , z] = beside(s, this.edge(i, side) + d * side)
+    if (s.bridge) return [x, s.pose.y, z]
     if (d > room) return [x, this.course.survey(x, z).y, z]
     const inner = s.pose.y - 0.02
     const k = i * 2 + (side > 0 ? 1 : 0)
@@ -238,6 +250,47 @@ export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]
   }
   const deck = new THREE.Color('#8b8f92')
   const verge = { position: [] as number[], away: [] as number[], brink: [] as number[], index: [] as number[] }
+  /** Corners at the end of a bank, shaded like level ground so that they blend with the land they meet. */
+  const level: number[] = []
+  /** The shape of the strip across one section, down to below the open land. */
+  const across = (k: number, side: -1 | 1) => {
+    const w = strip.room(k, side)
+    const low = strip.ground(k, side, w + 5)
+    const folds = strip.folds(k, side)
+    return { folds, points: [...folds.map((f) => strip.ground(k, side, w * f)), [low[0], low[1] - 2, low[2]] as Point] }
+  }
+  const row = (k: number, side: -1 | 1, { folds, points } = across(k, side)) => {
+    const s = all[k]
+    const first = verge.away.length
+    points.forEach((v, f) => {
+      verge.position.push(...v)
+      const d = strip.room(k, side) * (folds[f] ?? 1)
+      verge.away.push(Math.abs(strip.edge(k, side)) + d)
+      verge.brink.push(1 - (d - 1.45 * (side < 0 ? s.kerbLeft : s.kerbRight)) / 5)
+    })
+    return first
+  }
+  const join = (ra: number, rb: number, side: -1 | 1) => {
+    for (let k = 0; k < 4; k++) {
+      const quad = side > 0 ? [ra + k, ra + k + 1, rb + k + 1, rb + k] : [ra + k + 1, ra + k, rb + k, rb + k + 1]
+      verge.index.push(quad[0], quad[1], quad[2], quad[0], quad[2], quad[3])
+    }
+  }
+  /** Where a bank ends at a bridge it slopes down to the lower road's ground, `way` along the lap. */
+  const hip = (k: number, side: -1 | 1, way: -1 | 1) => {
+    const { dx, dz } = all[k].pose
+    const end = across(k, side)
+    const points = end.points.map(([x, y, z]): Point => {
+      const low = course.lowestNear(x, z, 45) - 0.6
+      // It stops short of the lower road and the walls beside it.
+      let out = Math.max(0, (y - low) * 1.6)
+      while (out > 0.5 && course.awayBelow(x + dx * way * out, z + dz * way * out, low) < ROAD + 3.5) out -= 0.5
+      return [x + dx * way * out, Math.min(y, low), z + dz * way * out]
+    })
+    const [near, far] = [row(k, side), row(k, side, { folds: end.folds, points })]
+    join(way > 0 ? near : far, way > 0 ? far : near, side)
+    level.push(...[near, far].flatMap((first) => points.map((_, i) => first + i)))
+  }
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n
     const [a, b] = [all[i], all[j]]
@@ -256,32 +309,13 @@ export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]
         for (const k of [0, 1, 2]) facing(road, [ra[k], ra[k + 1], rb[k + 1], rb[k]])
       }
       if (a.bridge || b.bridge) {
-        const [oa, ob] = [(ea + 0.4) * side, (eb + 0.4) * side]
+        const [oa, ob] = [(ea + SHOULDER) * side, (eb + SHOULDER) * side]
         const pts = [beside(a, ea * side), beside(a, oa), beside(b, ob), beside(b, eb * side)] as [Point, Point, Point, Point]
         road.patch(side > 0 ? pts : [pts[1], pts[0], pts[3], pts[2]], KIND.plain, deck)
+        if (a.bridge !== b.bridge) hip(a.bridge ? j : i, side, a.bridge ? -1 : 1)
         continue
       }
-      const [wa, wb] = [strip.room(i, side), strip.room(j, side)]
-      const row = (k: number, w: number, e: number) => {
-        const s = all[k]
-        const low = strip.ground(k, side, w + 5)
-        const folds = strip.folds(k, side)
-        const points = folds.map((f) => strip.ground(k, side, w * f))
-        points.push([low[0], low[1] - 2, low[2]])
-        const first = verge.away.length
-        points.forEach((v, f) => {
-          verge.position.push(...v)
-          const d = w * (folds[f] ?? 1)
-          verge.away.push(e + d)
-          verge.brink.push(1 - (d - 1.45 * (side < 0 ? s.kerbLeft : s.kerbRight)) / 5)
-        })
-        return first
-      }
-      const [ra, rb] = [row(i, wa, ea), row(j, wb, eb)]
-      for (let k = 0; k < 4; k++) {
-        const quad = side > 0 ? [ra + k, ra + k + 1, rb + k + 1, rb + k] : [ra + k + 1, ra + k, rb + k, rb + k + 1]
-        verge.index.push(quad[0], quad[1], quad[2], quad[0], quad[2], quad[3])
-      }
+      join(row(i, side), row(j, side), side)
     }
   }
   startLine(course, road)
@@ -294,6 +328,7 @@ export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(verge.position.length).fill(1), 3))
   g.setIndex(verge.index)
   g.computeVertexNormals()
+  for (const i of level) g.getAttribute('normal').setXYZ(i, 0, 1, 0)
   return { road: road.build(), verge: g }
 }
 

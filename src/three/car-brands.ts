@@ -60,12 +60,29 @@ const SYMBOLS = {
       ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(0.35, y - 0.42, 0.65, y + 0.42, 1, y); ctx.stroke()
     }
   },
+  /** Two stacks of slanted bars that lean on each other. */
+  gable: ({ ctx, accent }: Pen) => {
+    for (const [i, y] of [0, 0.34, 0.68].entries()) {
+      if (i) accent()
+      shape(ctx, [[0.47, y], [0.47, y + 0.2], [0.02 + i * 0.13, y + 0.46 - i * 0.07], [0.02 + i * 0.13, y + 0.26 - i * 0.07]])
+      shape(ctx, [[0.53, y], [0.53, y + 0.2], [0.98 - i * 0.13, y + 0.46 - i * 0.07], [0.98 - i * 0.13, y + 0.26 - i * 0.07]])
+    }
+  },
+  /** Four small diamonds that make up a big one. */
+  facets: ({ ctx, accent }: Pen) => {
+    for (const [i, [x, y]] of [[0.5, 0.24], [0.24, 0.5], [0.76, 0.5], [0.5, 0.76]].entries()) {
+      if (i === 3) accent()
+      shape(ctx, [[x, y - 0.22], [x + 0.22, y], [x, y + 0.22], [x - 0.22, y]])
+    }
+  },
   gate: ({ ctx, accent }: Pen) => { ctx.fillRect(0.02, 0.06, 0.2, 0.88); ctx.fillRect(0.78, 0.06, 0.2, 0.88); accent(); shape(ctx, [[0.3, 0.3], [0.7, 0.56], [0.7, 0.82], [0.3, 0.56]]) },
 }
 
 export interface Brand {
   name: string
   symbol?: Symbol
+  /** The symbol over the name on the nose, for a brand that has none beside its name. */
+  crest?: Symbol
   weight?: number
   /** Width of the letters in percent. */
   stretch?: number
@@ -85,13 +102,13 @@ export interface Brand {
 export const TITLES = {
   velmoora: { name: 'Velmoora', symbol: 'tide', weight: 700, stretch: 110 },
   kyrvanta: { name: 'Kyrvanta', symbol: 'kite', weight: 800, stretch: 100, lean: 0.2, upper: true },
-  halveric: { name: 'Halveric', weight: 900, stretch: 120, upper: true, line: true },
+  halveric: { name: 'Halveric', crest: 'facets', weight: 900, stretch: 120, upper: true, line: true },
   tessalume: { name: 'tessalume', symbol: 'tiles', weight: 600, stretch: 105 },
   zephrane: { name: 'Zephrane', symbol: 'ribbon', weight: 800, stretch: 112, lean: 0.24 },
   ilvarro: { name: 'Ilvarro', symbol: 'arch', weight: 700, serif: true },
   meridaxa: { name: 'Meridaxa', symbol: 'orbit', weight: 700, stretch: 115 },
   pellune: { name: 'pellune', symbol: 'drop', weight: 800, stretch: 118 },
-  kestruma: { name: 'Kestruma', weight: 900, stretch: 108, lean: 0.18, upper: true, split: 5 },
+  kestruma: { name: 'Kestruma', crest: 'gable', weight: 900, stretch: 108, lean: 0.18, upper: true, split: 5 },
   tormelund: { name: 'Tormelund', symbol: 'ridge', weight: 700, stretch: 100, upper: true, space: 0.05 },
   mossvane: { name: 'Mossvane', symbol: 'leaves', weight: 600, stretch: 112 },
   astrubel: { name: 'Astrubel', symbol: 'dawn', weight: 800, stretch: 108, upper: true },
@@ -131,6 +148,15 @@ export const TYRE_BRAND: Brand = { name: 'Grivanto', weight: 900, stretch: 118, 
 export type BrandId = keyof typeof TITLES | keyof typeof PARTNERS
 export const SERIES_PARTNER = 'chronavel' satisfies BrandId
 
+/** Its badge in the middle of every halo. */
+export const BADGE = 'badge'
+type TitleId = keyof typeof TITLES
+/** Everything in the texture: the names, each title once more with its symbol above it, and the badge. */
+export type CellId = BrandId | `${TitleId} crest` | typeof BADGE
+export const crestOf = (id: TitleId): CellId => `${id} crest`
+export const isTall = (id: CellId) => id === BADGE || id.endsWith(' crest')
+export const isBig = (id: CellId) => id in TITLES
+
 export interface Sponsors {
   title: keyof typeof TITLES
   partners: (keyof typeof PARTNERS)[]
@@ -165,19 +191,21 @@ export const sponsorsOf = (team: string): Sponsors =>
 /** Every mark is this many times as wide as it is tall. */
 export const ASPECT = 6
 const WIDTH = 2048
-const [BIG, SMALL] = [{ w: WIDTH / 2, h: 170 }, { w: WIDTH / 4, h: 85 }]
+const [BIG, SMALL, TALL] = [{ w: WIDTH / 2, h: 170 }, { w: WIDTH / 4, h: 85 }, { w: 340, h: 142 }]
 
-const cells = [
-  ...Object.keys(TITLES).map((id, i) => ({ id, x: (i % 2) * BIG.w, y: Math.floor(i / 2) * BIG.h, ...BIG })),
-  ...Object.keys(PARTNERS).map((id, i) => ({
-    id, x: (i % 4) * SMALL.w, y: Math.ceil(Object.keys(TITLES).length / 2) * BIG.h + Math.floor(i / 4) * SMALL.h, ...SMALL,
-  })),
+const [titles, partners] = [Object.keys(TITLES) as TitleId[], Object.keys(PARTNERS) as (keyof typeof PARTNERS)[]]
+const below = Math.ceil(titles.length / 2) * BIG.h
+const last = below + Math.ceil(partners.length / 4) * SMALL.h
+const cells: { id: CellId; x: number; y: number; w: number; h: number }[] = [
+  ...titles.map((id, i) => ({ id, x: (i % 2) * BIG.w, y: Math.floor(i / 2) * BIG.h, ...BIG })),
+  ...partners.map((id, i) => ({ id, x: (i % 4) * SMALL.w, y: below + Math.floor(i / 4) * SMALL.h, ...SMALL })),
+  ...[...titles.map(crestOf), BADGE as CellId].map((id, i) => ({ id, x: (i % 6) * TALL.w, y: last + Math.floor(i / 6) * TALL.h, ...TALL })),
 ]
 const HEIGHT = Math.max(...cells.map((c) => c.y + c.h))
 export const BRAND_SHEET = { width: WIDTH, height: HEIGHT }
 
 /** Where a brand sits in the texture: middle and half size, from 0 to 1 with up being up. */
-export function cellOf(id: BrandId): [u: number, v: number, halfU: number, halfV: number] {
+export function cellOf(id: CellId): [u: number, v: number, halfU: number, halfV: number] {
   const c = cells.find((o) => o.id === id)!
   return [(c.x + c.w / 2) / WIDTH, 1 - (c.y + c.h / 2) / HEIGHT, c.w / 2 / WIDTH, c.h / 2 / HEIGHT]
 }
@@ -225,6 +253,41 @@ function draw(ctx: CanvasRenderingContext2D, brand: Brand, x: number, y: number,
   ctx.restore()
 }
 
+/** Draws a title's symbol over its name. */
+function drawCrest(ctx: CanvasRenderingContext2D, brand: Brand, x: number, y: number, w: number, h: number) {
+  const [size, name] = [h * 0.52, h * 0.38]
+  ctx.save()
+  // The place it goes to is seen at a low angle, which would leave a square symbol looking thin.
+  ctx.translate(x + w / 2 - size * 1.1, y + h * 0.04)
+  ctx.scale(size * 2.2, size)
+  ctx.fillStyle = ctx.strokeStyle = '#f00'
+  SYMBOLS[brand.symbol ?? brand.crest ?? 'facets']({ ctx, accent: () => (ctx.fillStyle = ctx.strokeStyle = '#ff0') })
+  ctx.restore()
+  draw(ctx, { ...brand, symbol: undefined, line: false }, x + w * 0.02, y + h * 0.59, w * 0.96, name)
+}
+
+/** Draws the badge: a six-sided plaque with a border, and in it the symbol and name of the timing partner. */
+function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const plaque = (inset: number, color: string) => {
+    ctx.fillStyle = color
+    const [l, r, t, b, cut] = [x + w * 0.02 + inset * 1.5, x + w * 0.98 - inset * 1.5, y + h * 0.03 + inset, y + h * 0.97 - inset, h * 0.36]
+    shape(ctx, [[l, y + h / 2], [l + cut, t], [r - cut, t], [r, y + h / 2], [r - cut, b], [l + cut, b]])
+  }
+  plaque(0, '#f00')
+  plaque(h * 0.07, '#ff0')
+  ctx.save()
+  ctx.fillStyle = '#f00'
+  if ('fontStretch' in ctx) ctx.fontStretch = 'expanded'
+  ctx.font = `800 ${h * 0.3}px "Archivo Variable", "Helvetica Neue", Arial, sans-serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(PARTNERS[SERIES_PARTNER].name.toUpperCase(), x + w / 2, y + h * 0.63, w * 0.66)
+  ctx.translate(x + w / 2 - h * 0.24, y + h * 0.15)
+  ctx.scale(h * 0.48, h * 0.29)
+  SYMBOLS[PARTNERS[SERIES_PARTNER].symbol]({ ctx, accent: () => {} })
+  ctx.restore()
+}
+
 /** A texture drawn on a canvas in two channels: ink and second colour. Blank where there is no canvas. */
 function inkTexture(width: number, height: number, paint: (ctx: CanvasRenderingContext2D) => void): THREE.Texture {
   const canvas = typeof document === 'undefined' ? null : document.createElement('canvas')
@@ -244,7 +307,11 @@ function inkTexture(width: number, height: number, paint: (ctx: CanvasRenderingC
 /** Every brand in one texture for the whole field. */
 export const brandTexture = (): THREE.Texture => inkTexture(WIDTH, HEIGHT, (ctx) => {
   const all: Record<string, Brand> = { ...TITLES, ...PARTNERS }
-  for (const c of cells) draw(ctx, all[c.id], c.x, c.y, c.w, c.h)
+  for (const { id, x, y, w, h } of cells) {
+    if (id === BADGE) drawBadge(ctx, x, y, w, h)
+    else if (isTall(id)) drawCrest(ctx, all[id.split(' ')[0]], x, y, w, h)
+    else draw(ctx, all[id], x, y, w, h)
+  }
 })
 
 /** The name on the side of a tyre. */

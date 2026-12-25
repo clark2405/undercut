@@ -53,7 +53,8 @@ describe('car models', () => {
 
   it.each(generations)('%i cars stay within the triangle budget, wheels included', (generation) => {
     const total = (level: Level) => triangles(buildCar(generation, level)) + 4 * triangles(buildWheel(generation, level))
-    expect(total(0)).toBeLessThan(33000)
+    // At most three cars get the finest model, with the cockpit that the onboard camera looks into.
+    expect(total(0)).toBeLessThan(34500)
     expect(total(1)).toBeLessThan(14000)
     expect(total(2)).toBeLessThan(4000)
   })
@@ -83,6 +84,16 @@ describe('car models', () => {
       if (b.sub(a).cross(c.sub(a)).dot(at(n, i)) < -1e-9) wrong++
     }
     expect(wrong / (index.count / 3)).toBeLessThan(0.02)
+  })
+
+  it('puts fins over the front wheels only before 2026, and fingers only up close', () => {
+    const marks = (generation: (typeof generations)[number], level: Level) => {
+      const bake = buildCar(generation, level).getAttribute('bake')
+      return new Set(Array.from({ length: bake.count }, (_, i) => bake.getY(i)))
+    }
+    expect(marks(2022, 0).has(MARKS.lid)).toBe(true)
+    expect(marks(2026, 0).has(MARKS.lid)).toBe(false)
+    for (const generation of generations) expect([0, 1, 2].map((level) => marks(generation, level as Level).has(MARKS.grip))).toEqual([true, false, false])
   })
 
   it('makes the 2026 car shorter and narrower', () => {
@@ -142,6 +153,7 @@ describe('CarFleet', () => {
     return {
       bodies: pick('car').map(read), wheels: pick('wheel').map(read),
       calls: meshes.filter((m) => m.visible).length,
+      cockpit: pick('car')[0].geometry.getAttribute('car'),
       compound: pick('wheel')[0].geometry.getAttribute('wheel').getX(0),
     }
   }
@@ -210,6 +222,17 @@ describe('CarFleet', () => {
     expect(Math.asin(-left.z)).toBeCloseTo(0.3)
     expect(Math.asin(right.z)).toBeCloseTo(0.3)
     expect(rear.z).toBeCloseTo(0)
+    fleet.dispose()
+  })
+
+  it('turns the steering wheel further than the front wheels, and shows the gear', () => {
+    const fleet = new CarFleet(meta)
+    fleet.update(only({}))
+    for (let z = -60; z <= 0; z += 2) fleet.update(only({ z, steer: 0.1, gear: 4 }))
+    const { cockpit } = drawn(fleet)
+    expect(cockpit.getZ(0)).toBeCloseTo(0.8, 1)
+    // The gears follow the race numbers in the texture.
+    expect(cockpit.getW(0)).toBe(meta.drivers.length + 4)
     fleet.dispose()
   })
 

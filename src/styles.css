@@ -2,7 +2,7 @@
 :root[data-theme='light'] { color-scheme: light; }
 :root[data-theme='dark'] { color-scheme: dark; }
 /* In 3D the whole app goes dark, like a game or a broadcast. */
-.shell.in3d { color-scheme: dark; }
+.shell.in3d, :root:has(.shell.in3d) { color-scheme: dark; }
 
 /* Set again on .shell: the build turns light-dark() into values fixed where they are declared. */
 :root, .shell {
@@ -308,5 +308,17 @@ option { color: #14171a; background: #fff; }
   .pedal i { display: block; height: 100%; }
   .thr { background: var(--go); } .brk { background: var(--stop); }
   .stopped { text-align: center; padding: 4px 12px; font-size: 14px; font-weight: 550; }
+}
+/* Phones held sideways: one row on top and one below, so the whole race fits on the screen */
+@media (max-width: 860px) and (max-height: 500px) and (orientation: landscape) {
+  .shell:not(.opening) .top { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .shell:not(.opening) .top .brand b:not(.race-name b) { display: none; }
+  .shell:not(.opening) .top .brand { max-width: 230px; gap: 2px; }
+  .shell:not(.opening) .views { grid-area: 1 / 2; }
+  .shell:not(.opening) .views button { padding: 0 4px; font-size: 13.5px; }
+  .shell:not(.opening) .about { grid-area: 1 / 3; }
+  .stage, .following .stage { height: max(190px, calc(100dvh - 128px)); }
+  .deck { flex-wrap: nowrap; }
+  .timeline { order: 0; flex: 1 1 0; min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { *, .row { transition: none !important; } }

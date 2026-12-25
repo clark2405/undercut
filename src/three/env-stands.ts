@@ -14,6 +14,8 @@ export interface Slice {
 }
 
 const ALONG = 6
+/** Slices to each side that the front and back rows are evened out over, since maps draw bays and buttresses too. */
+const EVEN = 4
 
 /**
  * Cuts a stand into slices that run from the track to the back row. A rectangle keeps its own
@@ -43,9 +45,20 @@ export function slices(course: Course, pts: THREE.Vector2[]): Slice[][] {
   const n = Math.round(course.length / ALONG)
   const runs: Slice[][] = []
   for (const side of [-1, 1]) {
-    let run: Slice[] = []
+    const slice = (i: number, a: number, b: number): Slice => {
+      const p = course.at(i / n)
+      return { near: new THREE.Vector2(p.x - p.dz * a * side, p.z + p.dx * a * side), far: new THREE.Vector2(p.x - p.dz * b * side, p.z + p.dx * b * side) }
+    }
+    let run: { i: number; a: number; b: number; slice: Slice }[] = []
     const close = () => {
-      if (run.length > 1) runs.push(run)
+      if (run.length > 1) {
+        runs.push(run.map(({ i }, k) => {
+          const reach = Math.min(EVEN, k, run.length - 1 - k)
+          const near = run.slice(k - reach, k + reach + 1)
+          const mean = (of: (s: (typeof run)[number]) => number) => near.reduce((sum, s) => sum + of(s), 0) / near.length
+          return slice(i, mean((s) => s.a), mean((s) => s.b))
+        }))
+      }
       run = []
     }
     for (let i = 0; i <= n; i++) {
@@ -64,11 +77,11 @@ export function slices(course: Course, pts: THREE.Vector2[]): Slice[][] {
         } else if (a) break
       }
       const last = run[run.length - 1]
-      const slice = { near: new THREE.Vector2(p.x - p.dz * a * side, p.z + p.dx * a * side), far: new THREE.Vector2(p.x - p.dz * b * side, p.z + p.dx * b * side) }
+      const next = slice(i, a, b)
       if (!a || b - a < 4) close()
       else {
-        if (last && (last.near.distanceTo(slice.near) > ALONG * 2.2 || last.far.distanceTo(slice.far) > ALONG * 3.5)) close()
-        run.push(slice)
+        if (last && (last.slice.near.distanceTo(next.near) > ALONG * 2.2 || last.slice.far.distanceTo(next.far) > ALONG * 3.5)) close()
+        run.push({ i, a, b, slice: next })
       }
     }
     close()
@@ -86,12 +99,15 @@ export interface StandPlan {
   roofed: boolean
 }
 
-export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: () => number) {
+export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: () => number, ground: string) {
   const { base, tall } = plan
   const step = new THREE.Color('#8b9094')
   const side = new THREE.Color('#a4abaf')
   const front = new THREE.Color(['#22406f', '#e3e4e2', '#a82a2a', '#2c3136'][Math.floor(next() * 4)]).multiplyScalar(0.8)
   const steel = new THREE.Color('#d9dbdc')
+  // Only light off the ground gets under a roof, in the colour of the ground. The lining is grey there, not green or pink.
+  const under = new THREE.Color(ground)
+  under.setRGB(0.36 / Math.max(under.r, 0.03), 0.4 / Math.max(under.g, 0.03), 0.34 / Math.max(under.b, 0.03))
   const white = new THREE.Color('#ffffff')
   const low = 1.5
   for (const run of plan.runs) {
@@ -128,7 +144,7 @@ export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: ()
         const lift = (f: number) => tall + 4.2 + (1 - f) * 1.8
         out.kind = layerOf('plain')
         out.quad(at(a, 0.08, lift(0.08)), at(b, 0.08, lift(0.08)), at(b, 1.04, lift(1.04)), at(a, 1.04, lift(1.04)), white)
-        out.quad(at(a, 0.08, lift(0.08) - 0.5), at(b, 0.08, lift(0.08) - 0.5), at(b, 1.04, lift(1.04) - 0.3), at(a, 1.04, lift(1.04) - 0.3), steel)
+        out.quad(at(a, 0.08, lift(0.08) - 0.5), at(b, 0.08, lift(0.08) - 0.5), at(b, 1.04, lift(1.04) - 0.3), at(a, 1.04, lift(1.04) - 0.3), under)
         out.quad(at(a, 0.08, lift(0.08) - 0.5), at(b, 0.08, lift(0.08) - 0.5), at(b, 0.08, lift(0.08)), at(a, 0.08, lift(0.08)), white)
         if (i % 2 === 0) {
           const len = Math.hypot(b.near.x - a.near.x, b.near.y - a.near.y) || 1

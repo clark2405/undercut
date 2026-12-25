@@ -2,7 +2,7 @@
 //
 //     node scripts/build_traffic.mjs [race ...]
 //
-// Run it after build_race.py, or after a change to a circuit file or to src/engine/traffic.ts.
+// Run it after build_race.py, or after a change to a circuit file or to traffic.ts, calm.ts or course.ts in src/engine.
 // Writes public/data/<race>.lanes. A race whose files have not changed is skipped, unless it is named.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'

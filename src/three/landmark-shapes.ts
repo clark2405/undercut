@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { type Kit, oval, type P3, pill, rect, spread } from './landmark-kit'
 
 /** A way to build one kind of landmark. Its size comes from the map, and its look from photographs. */
@@ -98,16 +99,32 @@ const chapel: Shape = (k, [wall = '#e8dfb8', roof = '#b4694a', spire = '']) => {
   else k.dome(tx, h * 0.86, f - 4, side * 0.55, h * 0.14, roof, 10)
 }
 
-/** White decks one above another with round ends, like a ship. */
+/** White decks one above another with round ends, like a ship: railings, sun sails over the top deck, and masts. */
 const decks: Shape = (k, [slab = '#f5f5f2', glass = '#5f7382', wood = '#8b6a48']) => {
   const { w, d, h } = k.s
   const floors = Math.max(2, Math.round(h / 3.8))
   for (let i = 0; i < floors; i++) {
     const [f, y] = [1 - (i / floors) * 0.28, (i * h) / floors]
     k.prism(pill(-(1 - f) * w * 0.3, 0, w * f - 5, d * f - 4), y, h / floors - 0.5, glass, 'office')
-    k.prism(pill(-(1 - f) * w * 0.3, 0, w * f, d * f), y + h / floors - 0.5, 0.5, slab, 'plain', i % 2 ? wood : slab)
+    k.prism(pill(-(1 - f) * w * 0.3, 0, w * f, d * f), y + h / floors - 0.5, 0.5, slab, 'plain', wood)
+    k.prism(pill(-(1 - f) * w * 0.3, 0, w * f - 0.6, d * f - 0.6), y + h / floors, 1, '#c9d6db', 'plain', 'none')
   }
-  for (const x of [-0.25, 0.1]) k.cylinder(x * w, h, 0, 0.18, 11, slab, 5)
+  // The top deck, from its middle: a cabin, and a row of slightly tilted sails on posts.
+  const [mid, long, deep] = [-0.084 * w, 0.72 * w - d * 0.5, d * 0.72 - 4]
+  k.box(mid - long * 0.3, h, 0, long * 0.28, 2.8, deep * 0.5, glass, 'office', slab)
+  const bays = Math.max(3, Math.round(long / 9))
+  for (let i = 0; i < bays; i++) {
+    const [a, b] = [mid + (i / bays - 0.5) * long + 0.3, mid + ((i + 1) / bays - 0.5) * long - 0.3]
+    const [low, high] = [h + 3.7, h + 4.7]
+    const z = deep / 2
+    k.quad([a, low, z], [b, high, z], [b, high, -z], [a, low, -z], i % 3 === 1 ? '#7f93a3' : '#eef0ee')
+    k.quad([a, low - 0.15, -z], [b, high - 0.15, -z], [b, high - 0.15, z], [a, low - 0.15, z], slab)
+    for (const s of [-1, 1]) k.beam([a, h, s * (z - 0.4)], [a, low, s * (z - 0.4)], 0.16, slab)
+  }
+  for (const x of [-0.3, 0.12]) {
+    k.beam([x * w, h, 0], [(x - 0.03) * w, h + 15, 0], 0.32, slab)
+    for (const s of [-0.12, 0.1]) k.beam([(x - 0.028) * w, h + 14, 0], [(x + s) * w, h + 4.4, 0], 0.07, slab)
+  }
 }
 
 /** A long modern hotel of flat balcony bands. */
@@ -532,24 +549,6 @@ const drum: Shape = (k, [white = '#e6e6e2', glass = '#8f9ea6', gold = '#c9a24a']
   }
 }
 
-/** A flowing shell of diamond panels over a long block, lit from inside after dark. */
-const shell: Shape = (k, [glass = '#33434e', grid = '#cfdde2']) => {
-  const { w, d, h } = k.s
-  k.prism(pill(0, 0, w * 0.96, d * 0.7), 0, h * 0.74, glass, 'glass')
-  const [n, m] = [Math.max(16, Math.round(w / 6)), 9]
-  const p = (i: number, j: number): P3 => {
-    const [f, a] = [i / n, -0.12 + (j / m) * (Math.PI + 0.24)]
-    const swell = 0.72 + 0.28 * Math.sin(f * Math.PI) + 0.1 * Math.sin(f * 9)
-    return [(f - 0.5) * w * 1.04, Math.max(1, Math.sin(a) * h * swell), Math.cos(a) * d * 0.56 * swell]
-  }
-  const paint = k.night ? (i: number, j: number) => ['#8a5cff', '#4f7bff', '#c45cff', '#5fc3ff'][(i + j) % 4] : () => grid
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
-    const s = j % 2
-    k.beam(p(i + s / 2, j), p(i + (1 - s) / 2, j + 1), 0.42, paint(i, j), k.night ? 'light' : 'plain')
-    k.beam(p(i + (1 - s) / 2, j + 1), p(i + 1 + (s ? 0.5 : 0) - 0, j), 0.42, paint(i + 1, j), k.night ? 'light' : 'plain')
-  }
-}
-
 /** A huge low roof with three long arms. */
 const redroof: Shape = (k, [red = '#c0161f']) => {
   const r = Math.max(k.s.w, 330) / 2
@@ -590,11 +589,28 @@ const bull: Shape = (k, [rust = '#8a4a2c', gold = '#c89a3a']) => {
   k.box(0, 0, 0, h * 1.1, 1, h * 0.45, '#9b9b96')
 }
 
-/** Glass drums ringed with white bands, that carry a wing over the road. */
-const drumTower: Shape = (k, [glass = '#34424c', band = '#eceeed']) => {
+/** A glass drum ringed with white bands. It carries a wing that reaches over the road and the grandstand across it, onto two columns. */
+const drumTower: Shape = (k, [glass = '#34424c', band = '#eceeed', belly = '#c3c9cd', reach = '118']) => {
   const { w, h } = k.s
   k.cylinder(0, 0, 0, w / 2 - 0.6, h, glass, 26, 'glass')
   for (let y = 4; y <= h; y += 4) k.round(0, y - 0.6, 0, [[w / 2, 0], [w / 2, 0.8]], band, 26)
+  const [back, front] = [-w * 0.8, Number(reach)]
+  const n = 16
+  // The shape of a leaf from above, and thickest along its middle.
+  const p = (i: number, across: number, up: number): P3 => {
+    const t = (i / n) * 2 - 1
+    const wide = w * 0.44 * Math.sqrt(Math.max(0, 1 - t * t)) + 0.6
+    return [across * wide, h + up * (1 - 0.5 * t * t), (back + front) / 2 + (t * (front - back)) / 2]
+  }
+  for (let i = 0; i < n; i++) {
+    for (const s of [-1, 1]) {
+      const [a, b] = s > 0 ? [i, i + 1] : [i + 1, i]
+      k.quad(p(a, 0, 4.4), p(b, 0, 4.4), p(b, s, 2.6), p(a, s, 2.6), band)
+      k.quad(p(a, s, 1.2), p(b, s, 1.2), p(b, 0, 0), p(a, 0, 0), belly)
+      k.quad(p(a, s, 2.6), p(b, s, 2.6), p(b, s, 1.2), p(a, s, 1.2), glass, 'glass')
+    }
+  }
+  for (const s of [-1, 1]) k.beam([s * w * 0.3, 0, front - 6], [s * w * 0.12, h + 0.8, front - 6], 1.1, band)
 }
 
 /** A pointed or stepped glass tower with something on top: '#gold' caps, or a needle. */
@@ -734,18 +750,26 @@ const pool: Shape = (k) => {
 }
 
 /** Steep old concrete, 300 m of it, leaning towards the front. */
-const banking: Shape = (k, [concrete = '#8d877b']) => {
+const banking: Shape = (k, [concrete = '#7b776d']) => {
   const { w, h } = k.s
-  const n = Math.round(w / 6)
-  const at = (i: number): [number, number] => [(i / n - 0.5) * w, -((i / n - 0.5) ** 2) * w * 0.16]
+  const n = Math.round(w / 5)
+  const at = (i: number): [number, number] => [(i / n - 0.5) * w, -((i / n - 0.5) ** 2) * w * 0.3]
+  // Old slabs, no two alike, with weeds in the joints and earth heaped against the back.
+  const old = (i: number, j: number) => '#' + new THREE.Color(concrete).multiplyScalar(0.8 + 0.3 * (((i * 37 + j * 61) % 17) / 17)).getHexString()
   for (let i = 0; i < n; i++) {
     const [[a, p], [b, q]] = [at(i), at(i + 1)]
-    const row = (x: number, z: number): P3[] => [[x, 0.2, z], [x, h * 0.18, z - 4.5], [x, h * 0.55, z - 8.5], [x, h, z - 11], [x, h - 0.5, z - 11.6]]
+    const row = (x: number, z: number): P3[] => [[x, 0.15, z + 3], [x, 0.7, z], [x, h * 0.2, z - 3.5], [x, h * 0.5, z - 6.6], [x, h * 0.86, z - 9], [x, h, z - 9.8]]
     const [r, s] = [row(a, p), row(b, q)]
-    for (let j = 0; j < 4; j++) k.quad(r[j], s[j], s[j + 1], r[j + 1], concrete)
-    if (i % 2 === 0) k.beam([a, -2, p - 11.6], [a, h - 0.6, p - 11.2], 0.8, concrete)
-    k.beam([a, -2, p - 7.4], [a, h * 0.4, p - 7.2], 0.6, concrete)
-    k.beam([a, h, p - 11.2], [b, h, q - 11.2], 0.3, '#8a8a84')
+    for (let j = 0; j < 5; j++) {
+      k.quad(r[j], s[j], s[j + 1], r[j + 1], old(i, j))
+      if (j && (i + j) % 3) k.beam([r[j][0], r[j][1] + 0.05, r[j][2] + 0.05], [s[j][0], s[j][1] + 0.05, s[j][2] + 0.05], 0.14, (i * j) % 2 ? '#4f5a37' : '#4a483f')
+    }
+    if (i % 2 === 0) k.beam([a, 0.75, p + 0.05], [a, h * 0.5, p - 6.5], 0.12, '#4a483f')
+    k.quad([a, h, p - 9.8], [b, h, q - 9.8], [b, h - 0.2, q - 11.4], [a, h - 0.2, p - 11.4], '#6e7a4a')
+    k.quad([a, h - 0.2, p - 11.4], [b, h - 0.2, q - 11.4], [b, -2, q - 22], [a, -2, p - 22], '#566a35')
+    // The rail along the top.
+    k.beam([a, h + 0.7, p - 10.1], [b, h + 0.7, q - 10.1], 0.28, '#9a9a92')
+    k.beam([a, h - 0.2, p - 10.1], [a, h + 0.8, p - 10.1], 0.16, '#6f6d66')
   }
 }
 
@@ -856,7 +880,7 @@ export function yacht(k: Kit, long: number, decks = Math.max(1, Math.min(4, Math
 
 export const SHAPES = {
   palace, casino, chapel, decks, bands, tower, curved, wheel, discs, mushroom, banded, mast, pipes, flames, maiden, arcades, gate, columns,
-  campanile, eiffel, skypark, durian, lotus, merlion, bowl: bowl(false), horseshoe: bowl(true), facets, geodesic, habitat, cantilever, drum, shell, redroof,
+  campanile, eiffel, skypark, durian, lotus, merlion, bowl: bowl(false), horseshoe: bowl(true), facets, geodesic, habitat, cantilever, drum, redroof,
   bull, drumTower, spire, shrine, needle, balloon, cloud, forum, feathers, fountains, shards, halls, slides, pool, banking, tennis, coaster,
   gondola, seaside, bar, chalet, mural, statue,
 } satisfies Record<string, Shape>

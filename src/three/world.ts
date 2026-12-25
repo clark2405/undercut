@@ -2,18 +2,21 @@ import * as THREE from 'three'
 import { type Circuit, circuitSlug, type Scenery } from '../engine/circuit'
 import type { Course } from '../engine/course'
 import { addBuilding, addSkyline, type Block, builtMaterial, carved, fit, sphereMesh, untangled } from './env-buildings'
+import { buildCrossings, crossings, narrowed } from './env-bridge'
 import { addBridges, addTown, farArea, farLand, type Span, wetAt } from './env-far'
 import { type Area, groundLook, type GroundLook, horizon, type Lake, landMaterial, nightFade, planTexture, sunAt, terrain, waterMesh } from './env-ground'
 import { type Place, placeOf } from './env-places'
 import { buildRoad, joined, type Point, roadMaterial, sections, Strip } from './env-road'
 import { addBankCrowd, addStand, BANK, crowdMaterial, rise, roofed, slices, type StandPlan, standSeed } from './env-stands'
 import { signTexture } from './env-textures'
-import { addBarriers, addBoards, addFurniture, addGantry, type Barriers, fenceMesh, placeBarriers } from './env-trackside'
+import { addBarriers, addBoards, addFurniture, addGantry, type Barriers, FENCE, fenceMesh, placeBarriers, type Rail } from './env-trackside'
 import { Forest, type Tree, TREE, treeSheet, Tufts } from './env-trees'
 import { addQuays, addYachts } from './env-harbour'
 import { Tunnels } from './env-tunnel'
 import { addFootbridges, addLandmarks, type Deck, mooringsOf, type Placed, placeLandmarks, unwanted } from './landmarks'
-import { Builder, inside, outline } from './mesh'
+import { Builder, inside, nearLine, outline } from './mesh'
+import { raceStands } from './race-stands'
+import { addRoadside, inWall, lower, wallSpans } from './roadside'
 import { random } from './textures'
 import type { Theme } from './theme'
 
@@ -35,12 +38,17 @@ class Eye extends THREE.LOD {
   }
 }
 
+/** The name of the 8 m square a point is in. */
+const patchOf = (x: number, z: number) => `${Math.floor(x / 8)},${Math.floor(z / 8)}`
+
 /** Everything that stays still: land, road, buildings, trees and crowds. */
 export class World {
   readonly object = new THREE.Group()
   private blocks: Block[] = []
   /** Trees by 8 m square, to look up the ones near a point. */
   private planted = new Map<string, { x: number; y: number; z: number }[]>()
+  /** Catch fences by 8 m square. */
+  private fences = new Map<string, Rail[]>()
   private look: GroundLook
   private place: Place
   private strip: Strip
@@ -99,7 +107,7 @@ export class World {
       this.blocks.splice(this.blocks.indexOf(x), 1)
       return false
     })
-    const seating = this.stands(scenery)
+    const seating = this.stands(scenery, slug)
     const sights = placeLandmarks(slug, course, far, all, (x, z) => !!pits?.(x, z, 1), seating.map((s) => s.block.pts))
     const stands = seating.filter(({ block }) => {
       const middle = block.box.getCenter(new THREE.Vector2())
@@ -107,13 +115,23 @@ export class World {
       if (gone) this.blocks.splice(this.blocks.indexOf(block), 1)
       return !gone
     })
+    const marks = (far?.landmarks ?? []).flatMap((l) => (l.p ? [{ kind: l.kind, pts: outline(l.p) }] : []))
+    const solids = [...all, ...stands.map((s) => s.block)]
+    const drop = new THREE.Vector2()
+    stands.push(...raceStands(slug, course, (x, z, at, quay) => {
+      drop.set(x, z)
+      return !!pits?.(x, z, 3) || this.tunnels.cover(at, 12) > 0 || (!quay && this.water.some((w) => inside(w.pts, x, z))) || sights.some((s) => inside(s.pts, x, z)) ||
+        lane.some((p) => Math.hypot(p.x - x, p.y - z) < 7) || solids.some((b) => b.box.distanceToPoint(drop) < 1 && inside(b.pts, x, z))
+    }))
+    for (const { block } of stands) if (!this.blocks.includes(block)) this.blocks.push(block)
+    lower(slug, all, marks.find((m) => m.kind === 'shell')?.pts)
     // A landmark takes the place of the plain buildings the map has there.
     const under = (x: number, z: number) => sights.some((s) => inside(s.pts, x, z))
     this.sights = sights
     const holes = sights.filter((s) => s.stand.h > 2).map((s) => s.pts)
     const houses = untangled(all, stands.map((s) => s.block), (x, z) => !!pits?.(x, z, 0)).filter((b) => {
       const middle = b.box.getCenter(new THREE.Vector2())
-      return b.from !== undefined || !under(middle.x, middle.y)
+      return b.from !== undefined || (!under(middle.x, middle.y) && !inWall(slug, course, b.pts))
     }).flatMap((b) => {
       const parts = b.from === undefined ? carved(b.pts, holes) : [b.pts]
       if (parts[0] === b.pts) return [b]
@@ -123,7 +141,8 @@ export class World {
     for (const { pts, stand } of sights) {
       if (stand.h > 2) this.blocks.push({ pts, h: stand.h, base: stand.y, away: pts.map((p) => course.survey(p.x, p.y).away), box: new THREE.Box2().setFromPoints(pts) })
     }
-    this.barriers = placeBarriers(course, this.strip, scenery, this.blocks, lane, theme)
+    const over = crossings(course, this.strip)
+    this.barriers = placeBarriers(course, this.strip, scenery, this.blocks, lane, theme, narrowed(this.strip, over))
     if (pits) {
       this.barriers.forEach((off, k) => {
         const [i, side] = [k >> 1, k % 2 ? 1 : -1] as const
@@ -148,9 +167,18 @@ export class World {
     const signs = new Builder()
     near.kind = town.kind = 0
     const start = course.startLine()
-    addBarriers(near, wire, this.strip, this.barriers, stands.map((s) => s.block), start, theme)
+    const bridges = buildCrossings(near, course, this.strip, over)
+    this.blocks.push(...bridges.blocks)
+    this.spans.push(...bridges.spans)
+    const rails = addBarriers(near, wire, this.strip, this.barriers, stands.map((s) => s.block), start, theme)
+    for (const rail of rails) {
+      const key = patchOf(rail.a[0], rail.a[2])
+      const list = this.fences.get(key)
+      if (list) list.push(rail)
+      else this.fences.set(key, [rail])
+    }
     const rolls = standSeed()
-    for (const { plan } of stands) addStand(near, seats, plan, rolls)
+    for (const { plan } of stands) addStand(near, seats, plan, rolls, this.place.ground)
     const site = { course, strip: this.strip, barriers: this.barriers, theme, blocked: this.blocked }
     addBoards(site, signs, near)
     const bank = this.addBanks(grass, seats)
@@ -173,22 +201,24 @@ export class World {
     const bright = { day: 0.66, dusk: 0.62, night: 0.5 }[theme.sky]
     this.tunnels.build(near, lamps, this.strip, night)
     addLandmarks(town, lamps, sights, bright, night)
+    addRoadside(town, lamps, slug, course, marks, bright, theme.sky, houses)
     const crossed = (p: number) => (far?.bridges ?? []).some(([, ...line]) => {
       const c = course.at(p)
       return line.some((_, i) => i % 2 === 0 && Math.hypot(line[i] / 10 - c.x, -line[i + 1] / 10 - c.z) < 45)
     })
     this.decks = addFootbridges(near, lamps, slug, course, bright, crossed)
     if (this.place.quay) addQuays(town, this.water, course)
-    addYachts(town, lamps, this.water, course, mooringsOf(slug), bright, night)
+    this.spans.push(...addYachts(town, lamps, this.water, course, mooringsOf(slug), bright, night, stands.map((s) => s.block.pts)))
     for (const pts of (far?.pools ?? []).map(outline)) if (pts.length > 2 && !under(pts[0].x, pts[0].y)) this.pool(town, pts, bright)
 
+    this.spans.push(...wallSpans(slug, course))
     const square = far ? farArea(far) : area
     const beyond = horizon(course, square, this.water, this.place)
     const wet = wetAt(this.water)
     if (far) {
       const taken = [...this.blocks]
       addTown(town, far, course, this.place, theme, (x, z) => !pits?.(x, z, 0) && !taken.some((b) => b.box.containsPoint(new THREE.Vector2(x, z)) && inside(b.pts, x, z)), (pts) => carved(pts, holes))
-      this.spans = addBridges(town, far, course, (p) => this.tunnels.cover(p, 30) > 0)
+      this.spans.push(...addBridges(town, far, course, (p) => this.tunnels.cover(p, 30) > 0, (x, z, gap) => !pits?.(x, z, gap) && !taken.some((b) => b.box.distanceToPoint(new THREE.Vector2(x, z)) < gap), (x, z) => wet(x, z) !== null))
     }
     const trees = this.trees(scenery)
     const sun = sunAt(theme)
@@ -285,6 +315,16 @@ export class World {
     }
     const steps = Math.ceil(from.distanceTo(to) / 3)
     const p = new THREE.Vector3()
+    // Big screens, tents and lorries, none of which is much higher than this.
+    if (this.taken.some((t) => {
+      const { f, gap } = nearLine(from.x, from.z, to.x, to.z, t)
+      return gap < 5 && (from.y - to.y) * (1 - f) < 11
+    })) return true
+    // Only what is near the line at all is looked at in every step.
+    const [x0, x1, z0, z1] = [Math.min(from.x, to.x), Math.max(from.x, to.x), Math.min(from.z, to.z), Math.max(from.z, to.z)]
+    const blocks = this.blocks.filter(({ box: { min, max } }) => min.x <= x1 && max.x >= x0 && min.y <= z1 && max.y >= z0)
+    const spans = this.spans.filter(({ a, b, wide }) => Math.min(a.x, b.x) - wide <= x1 && Math.max(a.x, b.x) + wide >= x0 && Math.min(a.y, b.y) - wide <= z1 && Math.max(a.y, b.y) + wide >= z0)
+    const decks = this.decks.filter(({ x, z, half }) => x - half - 3 <= x1 && x + half + 3 >= x0 && z - half - 3 <= z1 && z + half + 3 >= z0)
     let indoors = this.tunnels.within(from.x, from.y, from.z)
     // From the camera itself on, since it may not stand inside anything either.
     for (let i = 0; i < steps; i++) {
@@ -293,7 +333,12 @@ export class World {
       // The only ways in and out of a tunnel are its two ends.
       if (now !== indoors && !this.tunnels.mouth(p.x, p.z)) return true
       indoors = now
-      for (const { a, b, wide, low, high } of this.spans) {
+      // The towers that carry a footbridge.
+      for (const { x, y, z, dx, dz, half } of decks) {
+        const [ox, oz] = [p.x - x, p.z - z]
+        if (p.y < y + 9.4 && Math.abs(ox * dx + oz * dz) < 2.5 && Math.abs(Math.abs(oz * dx - ox * dz) - half) < 2.2) return true
+      }
+      for (const { a, b, wide, low, high } of spans) {
         if (p.y < low - 0.5 || p.y > high + 0.5) continue
         const [lx, lz] = [b.x - a.x, b.y - a.y]
         const f = Math.min(1, Math.max(0, ((p.x - a.x) * lx + (p.z - a.y) * lz) / (lx * lx + lz * lz)))
@@ -307,10 +352,34 @@ export class World {
           }
         }
       }
-      for (const b of this.blocks) {
+      for (const b of blocks) {
         const { min, max } = b.box
         if (p.x < min.x || p.x > max.x || p.z < min.y || p.z > max.y || p.y > b.base + b.h || p.y < (b.from ?? -Infinity)) continue
         if (inside(b.pts, p.x, p.z)) return true
+      }
+    }
+    return false
+  }
+
+  /** True when a catch fence stands between two points. */
+  veils(from: THREE.Vector3, to: THREE.Vector3): boolean {
+    const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 7)
+    const [dx, dz] = [to.x - from.x, to.z - from.z]
+    for (let i = 0; i <= steps; i++) {
+      const [x, z] = [from.x + (dx * i) / steps, from.z + (dz * i) / steps]
+      // Above every fence until the line has come down.
+      if (from.y + ((to.y - from.y) * i) / steps > to.y + 9) continue
+      for (let u = -1; u <= 1; u++) {
+        for (let v = -1; v <= 1; v++) {
+          for (const { a, b } of this.fences.get(patchOf(x + u * 8, z + v * 8)) ?? []) {
+            const [ex, ez] = [b[0] - a[0], b[2] - a[2]]
+            const cross = dx * ez - dz * ex
+            if (!cross) continue
+            const f = ((a[0] - from.x) * ez - (a[2] - from.z) * ex) / cross
+            const g = ((a[0] - from.x) * dz - (a[2] - from.z) * dx) / cross
+            if (f > 0 && f < 1 && g >= 0 && g <= 1 && from.y + (to.y - from.y) * f < a[1] + FENCE) return true
+          }
+        }
       }
     }
     return false
@@ -408,7 +477,7 @@ export class World {
     })
   }
 
-  private stands(scenery: Scenery): { block: Block; plan: StandPlan }[] {
+  private stands(scenery: Scenery, slug: string): { block: Block; plan: StandPlan }[] {
     const { course } = this
     const start = course.startLine()
     const out: { block: Block; plan: StandPlan }[] = []
@@ -421,7 +490,7 @@ export class World {
       const middle = block.box.getCenter(new THREE.Vector2())
       const m = course.survey(middle.x, middle.y).progress * course.length - start
       const toStart = Math.abs(((m + course.length * 1.5) % course.length) - course.length / 2)
-      const plan = { runs, base: block.base, tall: rise(block.h, deep), roofed: deep > 7 && roofed(block, toStart) }
+      const plan = { runs, base: block.base, tall: rise(block.h, deep), roofed: deep > 7 && (slug === 'sepang' || roofed(block, toStart)) }
       block.h = plan.tall + (plan.roofed ? 6 : 1)
       out.push({ block, plan })
     }
@@ -615,6 +684,31 @@ export class World {
     const single = Math.max(1, Math.ceil(scenery.trees.length / 2 / 1500))
     for (let i = 0; i + 1 < scenery.trees.length; i += 2 * single) plant(scenery.trees[i] / 10, -scenery.trees[i + 1] / 10, 0.5 + next() * 0.35, false)
 
+    // Rows of palms, far enough back for cameras to stand in front of them.
+    const { avenue } = place
+    if (avenue) {
+      const n = Math.round(course.length / avenue)
+      for (let i = 0; i < n; i++) {
+        const p = course.at(i / n)
+        const e = course.edges(i / n)
+        for (const off of [-e.left - 25, e.right + 25]) {
+          const [x, z] = [p.x - p.dz * off, p.z + p.dx * off]
+          if (course.survey(x, z).away > 24) plant(x, z, 0.7 + next() * 0.2, false)
+        }
+      }
+      for (const { pts } of this.water) {
+        pts.forEach((p, i) => {
+          const q = pts[(i + 1) % pts.length]
+          const long = p.distanceTo(q)
+          for (let m = avenue / 2; m < long; m += avenue) {
+            const [x, z] = [p.x + ((q.x - p.x) * m + (q.y - p.y) * 6) / long, p.y + ((q.y - p.y) * m - (q.x - p.x) * 6) / long]
+            const { away } = course.survey(x, z)
+            if (away > 24 && away < 160 && !out.some((t) => Math.hypot(t.x - x, t.z - z) < 9)) plant(x, z, 0.7 + next() * 0.2, false)
+          }
+        })
+      }
+    }
+
     const woods = scenery.woods.map(outline).filter((p) => p.length > 2 && Math.abs(THREE.ShapeUtils.area(p)) > 60)
     // The edge of a wood is what people see, so plant it closely, a few trees deep, with bushes in front.
     const filled = new Set<string>()
@@ -654,7 +748,7 @@ export class World {
     }
     for (const t of out) {
       if (t.size < 0.45) continue
-      const key = `${Math.floor(t.x / 8)},${Math.floor(t.z / 8)}`
+      const key = patchOf(t.x, t.z)
       const list = this.planted.get(key)
       if (list) list.push(t)
       else this.planted.set(key, [t])

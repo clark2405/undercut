@@ -13,7 +13,7 @@ It covers all 71 Grands Prix from 2024 to 2026.
 - Opens at the motorhomes of the circuit you pick. The start is filmed as on television: from behind the grid, head-on through a long lens as the five lights count down with sound, then from high up at turn one. A small screen shows it again from other angles once the race is under way
 - Plays any race at 1× to 60× speed, with a scrubber that shows who led, when it rained and when the safety car was out
 - Shows the race in 3D from TV, chase, onboard and helicopter cameras
-- Has sound: engines that follow each car's revs and gears, the crowd, rain and wheel guns. It is off until you turn it on
+- Has sound: engines that follow each car's revs and gears, the crowd, rain and wheel guns. It comes on when you press Start race, and one press or M turns it off
 - Plays every pit stop with the crew changing the tyres, and jumps straight to any of them
 - Jumps to key moments: lead changes, rain, safety cars, red flags, retirements and the finish
 - Shows the running order with the gap to the leader or to the car ahead
@@ -62,7 +62,7 @@ about 145 MB                                 about 0.9 MB
 
 **3D view.** The road, land and buildings are built from the same circuit files with three.js, and close-up textures are drawn by code when a race opens. For 3 km around the circuit, heights come from the Copernicus elevation model and ground colours from Sentinel-2 satellite pictures (`fetch_land.py` and `build_surroundings.py`). Landmarks stand on their place in the map data where it names them, and are built from simple shapes. The 3D code loads only when a 3D view is picked. Cars follow the rules of their season, with each team's colours and the special liveries of single races.
 
-**Side by side.** GPS is off by a few metres, too much to tell which side of the road a car was on. In 3D, cars therefore follow a racing line worked out from the shape of the road, and make room for each other when they run close. `scripts/build_traffic.mjs` works this out once per race, and the result is a small file next to the race.
+**Side by side.** GPS is off by a few metres, too much to tell which side of the road a car was on. In 3D, cars therefore follow a racing line worked out from the shape of the road, and make room for each other when they run close. The timing can jump by a few metres from one mark to the next, so from moment to moment they move at the speed their own sensor gives. `scripts/build_traffic.mjs` works this out once per race, and the result is a small file next to the race.
 
 **Sound.** Every sound is made by code in the browser with Web Audio, and none is a recording. Revs come from speed and gear, using ratios measured from the telemetry, so 2026 cars sound different from earlier ones.
 

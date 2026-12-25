@@ -3,10 +3,12 @@ import type { RaceSummary } from '../engine/types'
 import { shortDate } from '../format'
 import outlines from '../outlines.json'
 
+export const outlineOf = (circuit: string): string => (outlines as Record<string, string>)[circuit] ?? ''
+
 export function Outline({ circuit }: { circuit: string }) {
   return (
     <svg className="outline" viewBox="0 0 100 100" aria-hidden="true">
-      <path d={(outlines as Record<string, string>)[circuit]} />
+      <path d={outlineOf(circuit)} />
     </svg>
   )
 }

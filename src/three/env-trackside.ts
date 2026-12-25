@@ -15,10 +15,15 @@ export type Barriers = Float32Array
 const FURTHEST = 70
 /** Sections in one run of boards: 36 m, or eight boards. */
 const BOARD_RUN = 12
+/** Metres a concrete wall and its fence need in front of a house. */
+const BEHIND = 0.6
 const slot = (i: number, side: number) => i * 2 + (side > 0 ? 1 : 0)
 
-/** Puts the barrier behind any gravel or tarmac run-off, and in front of stands and buildings. */
-export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, blocks: Block[], lane: THREE.Vector2[], theme: Theme): Barriers {
+/**
+ * Puts the barrier behind any gravel or tarmac run-off, and in front of stands and buildings.
+ * `most` has the furthest it may stand near a bridge, by section and side.
+ */
+export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, blocks: Block[], lane: THREE.Vector2[], theme: Theme, most: Map<number, number> = new Map()): Barriers {
   const n = strip.all.length
   const raw = new Float32Array(n * 2).fill(NaN)
   const beds = [...scenery.sand, ...(theme.walls ? [] : scenery.paved)].map(outline).filter((p) => p.length > 2)
@@ -29,8 +34,18 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
     for (const side of [-1, 1] as const) {
       const [edge, room] = [strip.edge(i, side), strip.room(i, side)]
       if (theme.walls) {
-        const off = Math.min(1.8, room - 0.5)
-        if (off >= 0.6) raw[slot(i, side)] = off
+        let off = Math.min(1.8, room - 0.5)
+        if (off < 0.6) continue
+        // In narrow streets the houses begin right behind it, so it moves up to leave them room for its fence.
+        const [ax, , az] = beside(s, edge)
+        const close = blocks.filter((b) => b.box.distanceToPoint(at.set(ax, az)) < 3)
+        for (let d = 0.8; close.length && d < off + BEHIND; d += 0.1) {
+          const [x, , z] = beside(s, edge + d * side)
+          if (!close.some((b) => inside(b.pts, x, z))) continue
+          off = Math.max(0.3, d - BEHIND)
+          break
+        }
+        raw[slot(i, side)] = off
         continue
       }
       let end = 0
@@ -52,8 +67,15 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
       if (off >= 3) raw[slot(i, side)] = off
     }
   })
+  for (const [k, off] of most) raw[k] = Number.isNaN(raw[k]) ? off : Math.min(raw[k], off)
   // Barriers run in smooth lines, so spread each one's distance along the road.
   const out = raw.slice()
+  if (theme.walls) {
+    for (let k = 0; k < n * 2; k++) for (const by of [-3, -2, -1, 1, 2, 3]) {
+      const next = raw[(k + by * 2 + n * 2) % (n * 2)] + Math.abs(by) * 0.12 - 0.12
+      if (next < out[k]) out[k] = next
+    }
+  }
   if (!theme.walls) {
     for (const side of [-1, 1]) {
       for (const way of [1, -1]) {
@@ -84,8 +106,18 @@ export function placeBarriers(course: Course, strip: Strip, scenery: Scenery, bl
   return out
 }
 
-/** Steel rail or concrete, tyres where cars run wide, and catch fencing in front of people. */
-export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers: Barriers, stands: Block[], start: number, theme: Theme) {
+/** Height of a catch fence, with the barrier under it. */
+export const FENCE = 4.6
+
+/** A length of catch fence, for what it veils: the two ends of its foot. */
+export interface Rail {
+  a: Point
+  b: Point
+}
+
+/** Steel rail or concrete, tyres where cars run wide, and catch fencing in front of people. Returns where the fences stand. */
+export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers: Barriers, stands: Block[], start: number, theme: Theme): Rail[] {
+  const rails: Rail[] = []
   const { all } = strip
   const n = all.length
   const paint = new THREE.Color(theme.walls ? '#a9aaa8' : '#ffffff').multiplyScalar(theme.walls ? 0.72 : 0.9)
@@ -122,7 +154,8 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
     for (const side of [-1, 1] as const) {
       let [a, b] = [barriers[slot(i, side)], barriers[slot(j, side)]]
       if (Number.isNaN(a) || Number.isNaN(b) || Math.abs(a - b) > 3.5) continue
-      if (!theme.walls && gaps.has(i * side)) {
+      // On a bridge the parapet leaves no room for one.
+      if (!theme.walls && gaps.has(i * side) && a > 2.5) {
         // A way through for marshals: this length of rail stands back, with orange pads at both ends.
         out.kind = layerOf('plain')
         for (const [k, d] of [[i, a], [j, b]]) {
@@ -160,6 +193,7 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
         out.quad(foot(i, side, a - 0.95, 1.05), foot(j, side, b - 0.95, 1.05), foot(j, side, b, 1.05), foot(i, side, a, 1.05), new THREE.Color('#1a1b1c'))
       }
       if (theme.walls || watched(i, side, a) || fenced(i, side, a)) {
+        rails.push({ a: foot(i, side, a, 0), b: foot(j, side, b, 0) })
         const back = theme.walls ? 0.2 : 0.7
         const [low, high] = [theme.walls ? 1.05 : 0, theme.walls ? 4.1 : 4]
         wire.quad(foot(i, side, a + back, low), foot(j, side, b + back, low), foot(j, side, b + back, high), foot(i, side, a + back, high), white, uv(0, 1))
@@ -168,6 +202,7 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
       }
     }
   }
+  return rails
 }
 
 export function fenceMesh(wire: Builder, theme: Theme) {

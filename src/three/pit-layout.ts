@@ -43,6 +43,8 @@ export interface Plot {
 
 /** Seconds outside the pits over which a car goes back to where the timing puts it. */
 const EASE = 15
+/** Metres it has to drive after the pits before it is back there. */
+const AWAY = 180
 /** Metres at either end of the lane over which it runs into the road. */
 const EDGE = 45
 /** A lane that ends further than this from the road is joined to it in a straight line. In metres. */
@@ -490,6 +492,7 @@ export const doorsIn = (width: number) => Math.max(2, Math.round((width - 0.6) /
 export class PitMotion {
   readonly plans: Plan[][]
   readonly services: Service[]
+  private readonly left = new Map<Plan, number>()
 
   constructor(readonly layout: PitLayout) {
     const { pits } = layout
@@ -661,7 +664,7 @@ export class PitMotion {
     const { finish } = layout.replay.meta.drivers[car]
     for (const plan of this.plans[car]) {
       const { enter, exit } = plan.stop
-      if (t < enter - EASE || (exit !== null && t > exit + EASE)) continue
+      if (t < enter - EASE || (exit !== null && t > exit + this.leaving(plan))) continue
       // Cars that come in after the flag are on their way to the paddock, not to a stop.
       if (finish !== null && (enter > finish - 1 || (t > finish && (exit === null || t > exit)))) continue
       if (plan.push !== null && t > plan.push) return { pose: this.pushed(plan, (t - plan.push) / PUSH), plan }
@@ -670,9 +673,8 @@ export class PitMotion {
       // Metres across the road where the car is.
       let across = 0
       if (t < enter || (exit !== null && t > exit)) {
-        const lap = this.approach(plan, t)
-        const level = course.at(course.progress(car, t))
-        across = (road.z - level.z) * level.dx - (road.x - level.x) * level.dz
+        const lap = this.approach(plan, t, road.lap)
+        across = road.across ?? 0
         // Metres past the start of the lane, or short of its end.
         const near = (d: number) => (d - Math.round(d)) * course.length
         u = t < enter ? near(lap - layout.start) : lane.length + near(lap - layout.end)
@@ -691,6 +693,8 @@ export class PitMotion {
         const over = smooth(1 + (into ? v + layout.leadIn : layout.leadOut - past) / ASIDE)
         const side = mix(free, layout.brink(lap, into ? layout.sideIn : layout.sideOut), over)
         const on = course.at(lap, side)
+        const [ex, ez] = course.drift(lap, side)
+        Object.assign(on, { x: on.x + ex * (1 - over), z: on.z + ez * (1 - over) })
         if (w <= 0) return on
         if (v >= 0 && v <= lane.length) {
           const p = layout.at(v, this.across(plan, v))
@@ -713,7 +717,7 @@ export class PitMotion {
    * about there, as it knows nothing of the pits. So close to the lane the car goes by its
    * speed from where the lane puts it, and by the timing again a few seconds away.
    */
-  private approach(plan: Plan, t: number): number {
+  private approach(plan: Plan, t: number, now = this.layout.course.progress(plan.stop.car, t)): number {
     const { layout } = this
     const { course, lane } = layout
     const { car, enter, exit } = plan.stop
@@ -723,9 +727,21 @@ export class PitMotion {
     const u = before ? plan.marks[0].u : plan.marks[plan.marks.length - 1].u
     const line = before ? layout.start + u / course.length : layout.end - (lane.length - u) / course.length
     const led = timed + (line - timed - Math.round(line - timed))
-    const now = course.progress(car, t)
-    const moved = layout.limit === null ? now - timed : this.driven(car, gate, t) / course.length
-    return mix(led + moved, now, smooth(Math.abs(t - gate) / EASE))
+    const moved = layout.limit === null ? course.progress(car, t) - timed : this.driven(car, gate, t) / course.length
+    // One that crawls away would roll back if that went by time alone.
+    const away = before || this.leaving(plan) === EASE ? Math.abs(t - gate) / EASE : this.driven(car, gate, t) / AWAY
+    return mix(led + moved, now, smooth(away))
+  }
+
+  /** Seconds after the exit until the timing has a car again: longer for one that has hardly moved by then. */
+  private leaving(plan: Plan): number {
+    let seconds = this.left.get(plan)
+    if (seconds !== undefined) return seconds
+    const { car, exit } = plan.stop
+    seconds = EASE
+    while (seconds < 240 && this.driven(car, exit!, exit! + seconds) < AWAY) seconds++
+    this.left.set(plan, seconds)
+    return seconds
   }
 
   /** Metres a car drove from one time to another by its speed. Negative when that is earlier. */

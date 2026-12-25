@@ -31,6 +31,16 @@ CIRCUIT_NAMES = {"Kuala Lumpur": "Sepang"}  # the feed uses the city
 # Only for races whose own feed does not show where the cars stood.
 FRONT_ROW = {"Shanghai": 161, "Monte Carlo": -29, "Hungaroring": 18}
 TYRES = dict(SOFT="S", MEDIUM="M", HARD="H", INTERMEDIATE="I", WET="W")
+# Drivers who were entered but never started, where the feed leaves them out.
+ABSENT = {
+    "2024-sao-paulo": {"ALB": "Alexander Albon"},
+    "2025-spanish": {"STR": "Lance Stroll"},
+    "2026-australian": {"PIA": "Oscar Piastri", "HUL": "Nico Hulkenberg"},
+    "2026-canadian": {"LIN": "Arvid Lindblad"},
+    "2026-chinese": {"NOR": "Lando Norris", "PIA": "Oscar Piastri", "BOR": "Gabriel Bortoleto", "ALB": "Alexander Albon"},
+    "2026-sao-paulo": {"BOT": "Valtteri Bottas"},
+}
+NAMES = {"Rafael Camara": "Rafael Câmara"}
 num = lambda v: v if isinstance(v, (int, float)) and v == v else None
 arr = lambda v: np.array([x if num(x) is not None else np.nan for x in v], float)
 
@@ -88,6 +98,56 @@ def read_car(load, d):
     if not laps or max(l["tel"]["speed"].max() for l in laps) < 30:
         laps = []
     return dict(info=d, laps=laps)
+
+
+def fix_tyres(meta):
+    """Fill in tyres the feed names late, and count the laps on sets it gives no age for.
+
+    In Miami in 2025 it named no tyres for 23 laps, missed the stops in them, and saw the later stops
+    only on lap 33. Where an age is missing, the count starts with the set: used tyres can be older.
+    """
+    out = {e["code"]: e["lap"] for e in meta["events"] if e["kind"] == "retired"}
+    for d in meta["drivers"]:
+        # The tyre at the end repeats the last lap, unless the car retired on a lap it did not finish.
+        extra = out.get(d["code"], 0) > len(d["laps"]) or not d["laps"]
+        rows = [r[3:] for r in d["laps"]] + ([d["tyre"]] if extra else [])
+        ends = [r[0] for r in d["laps"]]
+        for n, (enter, leave) in enumerate(d["pits"]):
+            new = next((k for k, t in enumerate(ends) if t > leave + 5), len(ends))
+            if enter == 0 or not 0 < new < len(rows) or rows[new][2] != rows[new - 1][2]:
+                continue
+            # A set that turns up without a stop of its own went on at this one.
+            after = d["pits"][n + 1][0] if n + 1 < len(d["pits"]) else 1e9
+            late = next((k for k in range(new + 1, len(rows)) if rows[k][2] != rows[k - 1][2]), None)
+            red = late and any(k == "red" and b > leave and a < ends[late - 1] for k, a, b in meta["neutral"])
+            if late and ends[late - 1] < after - 5 and not red:
+                tyre, age, stint = rows[late]
+                for k in range(late, len(rows)):
+                    if rows[k][2] == stint:
+                        rows[k][1] += late - new
+                for k in range(new, late):
+                    rows[k] = [tyre, age + k - new, stint]
+            # A stop on a lap without an age starts a new set, even where the feed carries on with the old one.
+            elif rows[new - 1][1] == 0:
+                for r in rows[new:]:
+                    r[2] += 1
+        first = 0
+        while first < len(rows):
+            end = known = first
+            while end < len(rows) and rows[end][2] == rows[first][2]:
+                end += 1
+            while known < end and rows[known][1] == 0:
+                known += 1
+            if known - first > 1 or known > first and (known == end or rows[first][0] == "?"):
+                late, start = (known - first, rows[known][1]) if known < end else (0, 1)
+                for k in range(first, end):
+                    if rows[k][0] == "?" and known < end:
+                        rows[k][0] = rows[known][0]
+                    rows[k][1] = rows[k][1] + late if k >= known else start + k - first
+            first = end
+        for r, new in zip(d["laps"], rows):
+            r[3:] = new
+        d["tyre"] = rows[-1]
 
 
 def fix_clocks(racing):
@@ -740,6 +800,10 @@ def build(src, out_dir, rid, lender=None):
         corners=[[int(n), round(x), round(y)] for n, x, y in zip(corners["CornerNumber"], corners["X"], corners["Y"])],
         estimated=round(1 - float(np.mean([l["gps"] for l in everything])), 2), rain=rain, neutral=neutral, events=ev, drivers=drivers,
         dns=[dict(code=c["info"]["driver"], name=f'{c["info"]["fn"]} {c["info"]["ln"]}') for c in cars if not c["laps"]])
+    meta["dns"] += [dict(code=k, name=v) for k, v in ABSENT.get(rid, {}).items() if k not in [d["code"] for d in meta["dns"]]]
+    for d in meta["drivers"]:
+        d["name"] = NAMES.get(d["name"], d["name"])
+    fix_tyres(meta)
     if lent_speed is not None:
         meta["borrowed"] = int(lent["date"][:4])
     os.makedirs(out_dir, exist_ok=True)
