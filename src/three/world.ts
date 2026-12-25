@@ -387,7 +387,21 @@ export class World {
     return false
   }
 
-  /** True when a catch fence stands between two points. */
+  /** True when a building stands between two points. */
+  walled(from: THREE.Vector3, to: THREE.Vector3): boolean {
+    const [x0, x1, z0, z1] = [Math.min(from.x, to.x), Math.max(from.x, to.x), Math.min(from.z, to.z), Math.max(from.z, to.z)]
+    const blocks = this.blocks.filter(({ box: { min, max } }) => min.x <= x1 && max.x >= x0 && min.y <= z1 && max.y >= z0)
+    if (!blocks.length) return false
+    const steps = Math.ceil(from.distanceTo(to) / 2)
+    const p = new THREE.Vector3()
+    for (let i = 0; i < steps; i++) {
+      p.lerpVectors(from, to, i / steps)
+      if (blocks.some((b) => p.y < b.base + b.h + 1 && p.y > (b.from ?? -Infinity) && inside(b.pts, p.x, p.z))) return true
+    }
+    return false
+  }
+
+  /** True when a gantry or a bridge hangs over the line to a car, or right beside its start. */
   lids(from: THREE.Vector3, to: THREE.Vector3): boolean {
     const over = to.y + 4.5
     for (const { x, y, z, dx, dz, half } of this.decks) {
@@ -421,6 +435,7 @@ export class World {
     return false
   }
 
+  /** True when a catch fence stands between two points. */
   veils(from: THREE.Vector3, to: THREE.Vector3): boolean {
     const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 7)
     const [dx, dz] = [to.x - from.x, to.z - from.z]
