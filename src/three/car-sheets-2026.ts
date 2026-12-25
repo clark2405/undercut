@@ -1,5 +1,5 @@
 import type { Brush, Design, Point } from './car-livery'
-import { above, badge, BULL_RED, BULL_YELLOW, dye, flame, flaps, heavy, NAVY, NOWHERE, over, PAPAYA, PINK, plain, recolored, SILVER, small, SPARKLE, tailBlock, TURQUOISE, WHITE } from './car-sheet-kit'
+import { above, badge, blossom, BULL_RED, BULL_YELLOW, dye, flame, flaps, heavy, NAVY, NOWHERE, over, PAPAYA, PINK, plain, recolored, scatter, SILVER, small, SPARKLE, splinter, tailBlock, TURQUOISE, WHITE } from './car-sheet-kit'
 import { CARBON } from './liveries'
 
 /** What is painted on the cars of 2026. See car-sheets.ts. */
@@ -203,7 +203,7 @@ const ASTON_26: Design = {
   plate: { nose: { along: -0.12, size: 0.105, color: LIME }, cover: { at: [3.36, 0.68], size: 0.06, color: LIME } },
 }
 
-const [TITANIUM, AUDI_RED] = ['#a09c9a', '#fb3a10']
+const [TITANIUM, AUDI_RED] = ['#9b9d9f', '#fb3a10']
 const AUDI_26: Design = {
   tub: (b) => {
     b.fill(TITANIUM)
@@ -220,7 +220,7 @@ const AUDI_26: Design = {
     // A long red loop with a bar through it.
     b.line(AUDI_RED, 0.016, [[2.26, 0.935], [2.5, 0.935], [2.53, 0.89], [2.5, 0.845], [2.26, 0.845], [2.23, 0.89], [2.26, 0.935], [2.5, 0.935]])
     b.line(AUDI_RED, 0.016, [[2.3, 0.89], [2.46, 0.89]], false)
-    b.word('quillmoor', { at: [3.16, 0.81], wide: 0.3, tall: 0.11, color: '#2fb457', second: '#d9e03a' })
+    b.word('quillmoor', { at: [3.16, 0.81], wide: 0.3, tall: 0.11, color: '#2fb457' })
   },
   pod: (b) => {
     b.fill(TITANIUM)
@@ -356,7 +356,7 @@ const RED_BULL_26: Design = {
     b.fill(BULL_BLUE)
     b.shape(CARBON, [[1.2, 0], [1.2, 0.42], [1.51, 0.38], [1.75, 0.34], [2.0, 0.3], [2.55, 0.25], [3.7, 0.24], [3.7, 0]])
     b.word('kestruma', { at: [2.08, 0.41], wide: 1.0, tall: 0.185, color: '#ffffff', climb: -3, style: plain({ weight: 700, stretch: 125, lean: 0 }) })
-    b.word('kestruma', { at: [2.68, 0.56], wide: 0.6, tall: 0.185, color: BULL_RED, outline: '#ffffff', style: plain({ upper: false, weight: 900, lean: 0 }) })
+    b.word('kestruma', { at: [2.5, 0.59], wide: 0.5, tall: 0.165, color: BULL_RED, outline: '#ffffff', style: plain({ upper: false, weight: 900, lean: 0 }) })
     for (const [name, a] of [['lumbraxa', 2.0], ['saltquern', 2.26], ['solmarrow', 2.5]] as const) small(b, name, [a, 0.19], 0.18, '#d9dce2', { style: plain() })
   },
   frontWing: (b) => { b.fill(CARBON); flaps(b, BULL_BLUE, 2, 0.6); b.word('kestruma', { at: [1.45, 0.48], wide: 0.46, tall: 0.62, color: BULL_RED, outline: '#ffffff', style: plain({ upper: false, lean: 0 }) }) },
@@ -399,7 +399,7 @@ const RACING_BULLS_26: Design = {
     b.shape(WHITE, [[1.2, 1.3], [1.28, 0.66], [1.48, 0.52], [1.6, 0.37], [1.8, 0.24], [2.1, 0.175], [2.4, 0.18], [2.68, 0.24], [2.4, 0.4], [2.1, 0.505], [1.8, 0.585], [1.62, 0.74], [1.5, 1.3]])
     // Three white slashes across the navy at the back, each shorter than the last.
     for (let i = 0; i < 3; i++) b.shape(WHITE, [[2.46 + i * 0.13, 0.44 - i * 0.03], [2.52 + i * 0.13, 0.425 - i * 0.03], [2.76 + i * 0.07, 0.235 + i * 0.006], [2.7 + i * 0.07, 0.235 + i * 0.006]])
-    b.word('kyrvanta', { at: [2.02, 0.345], wide: 0.74, tall: 0.235, color: RB_NAVY, climb: -5, style: { name: 'KYRV', symbol: undefined, line: false, fill: true, weight: 900, lean: 0.2, stretch: 115 } })
+    b.word('kyrvanta', { at: [1.99, 0.35], wide: 0.68, tall: 0.23, color: RB_NAVY, climb: -5, style: { name: 'KYRV', symbol: undefined, line: false, fill: true, weight: 900, lean: 0.2, stretch: 115 } })
   },
   frontWing: (b) => {
     b.fill(CARBON)
@@ -438,9 +438,8 @@ const WILLIAMS_26: Design = {
     b.shape('#a8722a', [[1.7, 1.3], [1.7, 0.8], [2.06, 0.81], [2.07, 1.3]])
     for (let i = 0; i < 9; i++) b.line('#5e3a12', 0.006, [[1.9 + i * 0.018, 0.8], [1.9 + i * 0.018, 1.2]], false)
     b.word('copperwhit', { at: [2.2, 0.91], wide: 0.23, tall: 0.07, color: '#ffffff', style: heavy() })
-    // A white sail over the big name.
-    b.shape('#ffffff', [[2.64, 0.77], [2.75, 0.9], [2.83, 0.765], [2.76, 0.79]])
-    b.shape('#ffffff', [[2.77, 0.88], [2.91, 0.755], [2.85, 0.765]])
+    // A white diamond over the big name.
+    b.shape('#ffffff', [[2.69, 0.82], [2.78, 0.89], [2.87, 0.82], [2.78, 0.75]])
     b.word('tormelund', { at: [2.78, 0.655], wide: 0.72, tall: 0.128, color: '#ffffff', style: { symbol: undefined, weight: 800, space: 0, stretch: 100 } })
     b.word('quillmoor', { at: [3.12, 0.85], wide: 0.2, tall: 0.07, color: '#cfe0ef' })
     b.shape(CARBON, [[2.7, 0.2], [2.76, 0.46], [2.86, 0.54], [3.2, 0.56], [3.44, 0.58], [4.2, 0.5], [4.2, 0.2]])
@@ -479,19 +478,6 @@ export const DESIGNS_26: Record<string, Design> = {
 const [SMOKE, GLOSS_BLACK, FLAG_RED, FLAG_BLUE] = ['#1a1b1d', '#141518', '#c8102e', '#1f3a7a']
 /** White on the left and black on the right, as in the first races. The black side has a silver tail. */
 const CADILLAC_DEBUT = recolored(CADILLAC_26, (color, side) => (side > 0 ? color : color === WHITE || color === '#dfe1e4' ? GLOSS_BLACK : color === SMOKE ? '#d9dbde' : color))
-/** A pattern of small shapes scattered over a field, the same each time. */
-const scatter = (b: Brush, colors: string[], [a0, u0]: Point, [a1, u1]: Point, count: number, size: number, draw: (color: string, at: Point, size: number, turn: number) => void) => {
-  const dice = (i: number) => Math.abs(Math.sin(i * 127.1 + 11.7) * 43758.5453) % 1
-  for (let i = 0; i < count; i++) draw(colors[i % colors.length], [a0 + dice(i) * (a1 - a0), u0 + dice(i + 500) * (u1 - u0)], size * (0.6 + dice(i + 900) * 0.8), dice(i + 300) * Math.PI * 2)
-  return b
-}
-/** Five round petals. */
-const blossom = (b: Brush) => (color: string, [a, u]: Point, size: number, turn: number) => {
-  for (let k = 0; k < 5; k++) b.round(color, [a + Math.cos(turn + k * 1.257) * size * 0.6, u + Math.sin(turn + k * 1.257) * size * 0.6], size * 0.42)
-}
-/** Ragged scales or splinters. */
-const splinter = (b: Brush) => (color: string, [a, u]: Point, size: number, turn: number) =>
-  b.shape(color, [0, 1, 2, 3].map((k): Point => [a + Math.cos(turn + k * 1.7) * size * (k % 2 ? 0.45 : 1.3), u + Math.sin(turn + k * 1.7) * size * (k % 2 ? 0.45 : 1)]))
 
 const MCLAREN_1000 = over(dye(MCLAREN_26, { [PAPAYA]: '#e8541a', '#17616f': '#3a3e43', '#1f6f80': '#3a3e43' }), {
   pod: (b) => b.tile([2.3, 0.2], [2.9, 0.75], [0.11, 0.075], ([a, u], i, k) => (i + k) % 2 && b.shape('#33373c', [[a, u], [a + 0.11, u], [a + 0.11, u + 0.075], [a, u + 0.075]])),
@@ -517,8 +503,7 @@ const MCLAREN_66: Design = {
     b.fill('#dfe2e4')
     b.shape(CARBON, [[1.2, 0], [1.2, 0.5], [1.5, 0.42], [1.75, 0.28], [2.2, 0.2], [2.9, 0.22], [3.6, 0.3], [3.6, 0]])
     b.word('gliskane', { at: [1.92, 0.46], wide: 0.44, tall: 0.13, color: SMOKE, style: heavy(0, { stretch: 120 }) })
-    b.round('#e8412f', [2.55, 0.42], 0.05)
-    b.round('#f0a02c', [2.63, 0.42], 0.05)
+    b.shape('#e8412f', [[2.51, 0.385], [2.56, 0.455], [2.66, 0.455], [2.61, 0.385]])
   },
   rearWing: (b) => b.fill(CARBON),
   rearEnd: (b) => { b.fill(CARBON); small(b, 'micorva', [0.34, 0.8], 0.4, '#ffffff') },
@@ -550,13 +535,13 @@ export const ONE_OFFS_26: Record<string, Record<string, Design>> = {
     Cadillac: CADILLAC_DEBUT,
     'Haas F1 Team': scaled(['#26292d', '#26292d', '#d8102a']),
     'Racing Bulls': over(dye(RACING_BULLS_26, { [RB_NAVY]: '#c4c7ca', [BULL_YELLOW]: '#d5173a', '#f8b51e': '#ffffff', '#274aa8': '#d5173a' }), {
-      pod: (b) => b.word('kyrvanta', { at: [2.02, 0.345], wide: 0.74, tall: 0.235, color: '#d5173a', climb: -5, style: { name: 'KYRV', symbol: undefined, line: false, fill: true, weight: 900, lean: 0.2, stretch: 115 } }),
+      pod: (b) => b.word('kyrvanta', { at: [1.99, 0.35], wide: 0.68, tall: 0.23, color: '#d5173a', climb: -5, style: { name: 'KYRV', symbol: undefined, line: false, fill: true, weight: 900, lean: 0.2, stretch: 115 } }),
       cover: (b) => void scatter(b, ['#d5173a', '#e8808f', '#ffffff'], [2.7, 0.5], [3.6, 0.95], 26, 0.045, blossom(b)),
     }),
   },
   '2026-miami': {
     'Racing Bulls': over(dye(RACING_BULLS_26, { [WHITE]: '#ffe03a', [BULL_YELLOW]: '#ffffff', [RB_NAVY]: '#c9ced1' }), {
-      pod: (b) => b.word('kyrvanta', { at: [2.02, 0.345], wide: 0.74, tall: 0.235, color: SMOKE, climb: -5, style: { name: 'KYRV', symbol: undefined, line: false, fill: true, weight: 900, lean: 0.2, stretch: 115 } }),
+      pod: (b) => b.word('kyrvanta', { at: [1.99, 0.35], wide: 0.68, tall: 0.23, color: SMOKE, climb: -5, style: { name: 'KYRV', symbol: undefined, line: false, fill: true, weight: 900, lean: 0.2, stretch: 115 } }),
       cover: (b) => { for (const [a, u, r] of [[2.86, 0.72, 0.07], [3.1, 0.62, 0.06], [3.3, 0.76, 0.055]]) { b.round('#ffffff', [a, u], r); for (let k = 0; k < 7; k++) b.shape('#d8c91c', [[a, u], [a + Math.cos(k * 0.898) * r * 0.85, u + Math.sin(k * 0.898) * r * 0.85], [a + Math.cos(k * 0.898 + 0.62) * r * 0.85, u + Math.sin(k * 0.898 + 0.62) * r * 0.85]]) } },
     }),
     Cadillac: over(CADILLAC_26, {

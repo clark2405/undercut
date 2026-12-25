@@ -1191,7 +1191,9 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
             if (finish > 1.5 && finish < 2.5) flaked(feel, art, weave);
             // Letters and white parts on a chromed car are plain paint, as they would only mirror the ground.
             if (finish > 2.5 && finish < 3.5) feel = mix(SURFACES[1], feel, smoothstep(0.25, 0.6, 1.0 - min(art.r, min(art.g, art.b)) / max(max(art.r, max(art.g, art.b)), 0.001)));
-            return Skin(art, mix(feel, SURFACES[5], weave), finish > 3.5 && finish < 4.5 ? 1.0 - weave : 0.0, 0.0);
+            // Only pale paint shimmers, so that names and strong colours stay as they are.
+            float shimmer = smoothstep(0.12, 0.45, min(art.r, min(art.g, art.b)));
+            return Skin(art, mix(feel, SURFACES[5], weave), finish > 3.5 && finish < 4.5 ? shimmer : 0.0, 0.0);
           }
           vec4 a = texelFetch(palette, ivec2(i * 2, row), 0), b = texelFetch(palette, ivec2(i * 2 + 1, row), 0);
           vec3 color = mix(a.rgb, b.rgb, patternMix(b.a, vPlace, blur));

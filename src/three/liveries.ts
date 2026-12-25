@@ -412,7 +412,7 @@ export const SPECIALS: Special[] = [
   {
     races: ['2025-japanese'], team: 'Red Bull Racing', note: 'White with red, after the 1965 Honda RA272',
     source: 'https://www.formula1.com/en/latest/article/gallery-red-bull-unveil-special-white-and-red-livery-for-japanese-grand-prix.6ed0ssKwGkFA30a0HpfSVN',
-    livery: { ...all('#f5f3ee'), chassis: hem('#f5f3ee'), airbox: '#d3122a', frontWing: CARBON, frontWingEnds: '#d3122a', rearWing: CARBON, rearWingEnds: '#d3122a', number: '#d3122a', finish: 'gloss' },
+    livery: { ...all('#f5f3ee'), chassis: hem('#f5f3ee'), sidepod: hem('#f5f3ee'), noseStripe: '#f5f3ee', cover: '#d3122a', airbox: '#f5f3ee', halo: '#171b2b', frontWing: CARBON, frontWingEnds: CARBON, rearWing: CARBON, rearWingEnds: CARBON, number: '#ffffff', finish: 'gloss' },
   },
   {
     races: ['2025-japanese'], team: 'Haas F1 Team', note: 'Cherry blossom',
@@ -423,40 +423,39 @@ export const SPECIALS: Special[] = [
     races: ['2025-miami'], team: 'Racing Bulls', note: 'Bright pink',
     source: 'https://www.racefans.net/2025/05/01/racing-bulls-turns-pink-with-one-off-livery-for-miami-grand-prix/',
     livery: {
-      ...all('#e8559f'), noseTip: '#f4f4f6', nose: hem('#f4f4f6'), noseStripe: '#f4f4f6', chassis: '#f4f4f6', halo: '#f4f4f6', cover: speckle('#e8559f', '#f7b3d2'), sidepod: hem('#e8559f'),
-      frontWingEnds: CARBON, rearWing: '#f4f4f6', rearWingEnds: CARBON, wheel: 'pink', number: '#17181b',
+      ...all('#e4479c'), noseTip: '#f5f1f4', nose: hem('#f5f1f4'), noseStripe: '#f5f1f4', chassis: '#f5f1f4', halo: '#f5f1f4', cover: speckle('#e4479c', '#f7b3d2'), sidepod: hem('#e4479c'),
+      frontWingEnds: '#b43a7c', rearWing: '#f5f1f4', rearWingEnds: CARBON, wheel: 'pink', number: '#17181b',
     },
   },
   {
     races: ['2025-miami'], team: 'Ferrari', note: 'Blue and white over the red',
     source: 'https://racingnews365.com/ferrari-special-miami-gp-livery',
-    livery: { cover: '#ffffff', coverLow: '#1d5fd1', fin: '#1d5fd1', airbox: '#ffffff', frontWingEnds: '#1d5fd1', rearWing: '#1d5fd1', halo: '#ffffff' },
+    livery: { cover: '#f1f1ef', coverLow: '#2a52cc', fin: '#f1f1ef', airbox: '#c41621', frontWingEnds: '#f1f1ef', rearWing: '#f1f1ef', rearWingEnds: '#2a52cc', wheel: 'azure' },
   },
   {
     races: ['2025-miami'], team: 'Kick Sauber', note: 'Art car in green and grey',
     source: 'https://www.planetf1.com/news/2025-miami-grand-prix-sauber-livery-revealed',
     livery: {
-      noseTip: '#2fe02a', nose: '#2fe02a', noseStripe: speckle('#2fe02a', CARBON), chassis: speckle('#2fe02a', CARBON), halo: '#2fe02a', cover: speckle(CARBON, '#2fe02a'), coverLow: speckle('#2fe02a', CARBON),
-      sidepod: speckle('#2fe02a', CARBON), sidepodRear: speckle(CARBON, '#2fe02a'), frontWing: CARBON, frontWingEnds: '#2fe02a',
+      noseTip: '#22c81f', nose: '#22c81f', noseStripe: speckle('#22c81f', '#3a3d42'), chassis: '#22c81f', halo: '#22c81f', airbox: CARBON, frontWing: '#22c81f', frontWingEnds: CARBON,
     },
   },
   {
     races: ['2025-spanish'], team: 'Kick Sauber', note: 'Black, with a few green pixels',
     source: 'https://www.everythingmotorsport.com/best-and-worst-special-liveries-of-f1-so-far/',
-    livery: { noseTip: CARBON, nose: check(CARBON, '#0fae1c'), noseStripe: CARBON, chassis: CARBON, halo: CARBON, airbox: CARBON, sidepod: check(CARBON, '#0c7a10'), frontWing: CARBON, number: '#ffffff' },
+    livery: { nose: check('#0fae1c', CARBON), chassis: check(CARBON, '#0fae1c'), airbox: CARBON, frontWing: check(CARBON, '#0fae1c'), number: '#ffffff', wheel: 'pixel' },
   },
   {
     races: ['2025-canadian'], team: 'Haas F1 Team', note: 'The grey, black and red of 2016 for a 200th race',
     source: 'https://www.planetf1.com/news/haas-new-livery-for-2025-canadian-grand-prix',
     livery: {
-      base: '#8f9396', noseTip: '#c81a24', nose: hem('#8f9396'), noseStripe: CARBON, chassis: '#8f9396', halo: '#8f9396', cover: '#3c3f42', coverLow: CARBON, fin: '#3c3f42', airbox: '#c81a24', sidepod: hem('#8f9396'),
-      sidepodRear: '#3c3f42', frontWing: '#c81a24', frontWingEnds: CARBON, rearWing: '#c81a24', rearWingEnds: '#c81a24',
+      base: '#b3b5b7', noseTip: '#c81a24', nose: hem('#c81a24', '#b3b5b7'), noseStripe: '#3b3d40', chassis: '#b3b5b7', halo: '#b3b5b7', cover: '#3c3f42', coverLow: CARBON, fin: '#3c3f42', airbox: '#3c3f42', sidepod: hem('#b3b5b7'),
+      sidepodRear: '#3c3f42', frontWing: '#c81a24', frontWingEnds: '#c81a24', rearWing: '#c81a24', rearWingEnds: '#c81a24', number: '#ffffff',
     },
   },
   {
     races: ['2025-british'], team: 'McLaren', note: 'Chrome',
     source: 'https://www.formula1.com/en/latest/article/mclaren-reveal-chrome-livery-for-silverstone.205orpMlPrDyyjorzSdh8f',
-    livery: { chassis: chrome('#dfe4e8'), sidepod: chrome('#dfe4e8'), sidepodRear: chrome('#dfe4e8'), coverLow: chrome('#dfe4e8') },
+    livery: { base: '#c3c8cc', nose: hem('#f2691f'), noseTip: '#f2691f', noseStripe: '#f2691f', chassis: hem('#f2691f'), airbox: '#f2691f', cover: chrome('#dfe4e8'), coverLow: CARBON, sidepod: hem('#f2691f'), sidepodRear: chrome('#dfe4e8'), frontWing: chrome('#dfe4e8'), frontWingEnds: '#c3c8cc', rearWing: '#f2691f', rearWingEnds: '#f2691f', halo: CARBON, finish: 'metallic' },
   },
   {
     races: ['2025-british'], team: 'Racing Bulls', note: 'Street art by Slawn',
@@ -477,61 +476,61 @@ export const SPECIALS: Special[] = [
     races: ['2025-italian'], team: 'Ferrari', note: "Niki Lauda's 1975 312T: brighter red, white engine cover",
     source: 'https://www.ferrari.com/en-BE/formula1/articles/scuderia-ferrari-hp-celebrates-50th-anniversary-of-niki-lauda-first-world-title-at-monza',
     livery: {
-      base: '#c9141f', chassis: hem('#c9141f'), sidepod: hem('#c9141f'), cover: '#ffffff', coverLow: '#ffffff', fin: '#ffffff', airbox: '#ffffff', frontWing: CARBON, rearWing: CARBON, rearWingEnds: '#8f1a22',
+      base: '#c21725', chassis: hem('#c21725'), sidepod: hem('#c21725'), cover: '#efeeea', coverLow: '#c21725', fin: '#efeeea', airbox: '#efeeea', frontWing: CARBON, rearWing: CARBON, rearWingEnds: '#c21725',
       wheel: 'gold', finish: 'gloss',
     },
   },
   {
     races: ['2025-united-states'], team: 'McLaren', note: 'Iridescent white stripe',
     source: 'https://www.racefans.net/2025/10/15/mclaren-aston-martin-and-racing-bulls-reveal-special-us-gp-liveries/',
-    livery: { cover: '#dfe3ea', coverLow: '#dfe3ea', sidepod: '#dfe3ea', sidepodRear: PAPAYA },
+    livery: { cover: '#dbe8f1', coverLow: CARBON, sidepod: CARBON, sidepodRear: '#cfe2ef', airbox: PAPAYA, wheel: 'rainbow' },
   },
   {
     races: ['2025-united-states'], team: 'Haas F1 Team', note: 'Stars and stripes on the wings, sidepods and engine cover',
     source: 'https://www.planetf1.com/news/haas-unveil-special-2025-united-states-grand-prix-livery',
-    livery: { frontWing: speckle('#c81a24', '#ffffff'), sidepod: lines(WHITE, '#c81a24'), sidepodRear: speckle('#1f3a7a', '#ffffff'), cover: lines(WHITE, '#c81a24'), rearWing: lines(WHITE, '#c81a24') },
+    livery: { nose: lines(WHITE, '#c81a24'), frontWing: lines('#ffffff', '#c81a24'), sidepod: lines(WHITE, '#c81a24'), sidepodRear: speckle('#1c2340', '#ffffff'), rearWingEnds: WHITE },
   },
   {
     races: ['2025-united-states'], team: 'Racing Bulls', note: 'Tortoise shell in black and amber',
     source: 'https://www.racefans.net/2025/10/15/mclaren-aston-martin-and-racing-bulls-reveal-special-us-gp-liveries/',
     livery: {
-      chassis: speckle(WHITE, '#c9661f'), nose: speckle(WHITE, '#c9661f'), coverLow: speckle('#1c120c', '#d9731f'), sidepod: speckle('#1c120c', '#d9731f'), sidepodRear: speckle('#1c120c', '#d9731f'), frontWingEnds: CARBON,
+      chassis: speckle(WHITE, '#c9661f'), coverLow: speckle('#1d130d', '#e08a2c'), sidepod: speckle('#1d130d', '#e08a2c'), sidepodRear: speckle('#1d130d', '#e08a2c'), frontWingEnds: speckle('#1d130d', '#e08a2c'), wheel: 'tortoise',
     },
   },
   {
     races: ['2025-united-states'], team: 'Aston Martin', note: 'Neon yellow highlights and equations',
     source: 'https://speedcafe.com/f1-news-2025-united-states-grand-prix-cota-liveries-photos-mclaren-racing-bulls-aston-martin-williams-haas/',
-    livery: { nose: lines('#07807a', '#d9ff1f'), cover: lines('#07807a', '#d9ff1f'), rearWingEnds: '#d9ff1f' },
+    livery: { frontWing: CARBON, rearWing: CARBON, rearWingEnds: CARBON },
   },
   {
     races: ['2025-united-states'], team: 'Williams', note: 'The white and blue of 2002',
     source: 'https://speedcafe.com/f1-news-2025-united-states-grand-prix-cota-liveries-photos-mclaren-racing-bulls-aston-martin-williams-haas/',
     livery: {
-      base: '#f1f2f5', noseTip: '#f1f2f5', nose: hem('#f1f2f5'), noseStripe: '#f1f2f5', chassis: '#141a4c', sidepod: '#141a4c', sidepodRear: '#f1f2f5', cover: '#141a4c', coverLow: '#f1f2f5', fin: '#141a4c',
-      rearWing: '#141a4c', rearWingEnds: '#f1f2f5', number: '#141a4c',
+      base: '#262a86', noseTip: '#f1f2f5', nose: hem('#f1f2f5'), noseStripe: '#f1f2f5', chassis: hem('#262a86'), sidepod: hem('#262a86'), fin: '#f1f2f5', halo: CARBON,
+      frontWingEnds: '#262a86', rearWing: '#262a86', rearWingEnds: '#f1f2f5', number: '#262a86',
     },
   },
   {
     races: ['2025-united-states', '2025-mexico-city', '2025-sao-paulo'], team: 'Alpine', note: 'Yellow for Mercado Libre',
     source: 'https://www.alpinef1.com/news/mercado-libre-special-livery',
-    livery: { sidepod: '#ffe11a', cover: fade(ALPINE_BLUE, '#ffe11a'), airbox: '#ffe11a', frontWingEnds: '#ffe11a' },
+    livery: { coverLow: fade(ALPINE_BLUE, '#ffe11a'), fin: '#ffe11a', rearWing: '#ffe11a', rearWingEnds: '#ffe11a' },
   },
   {
     races: ['2025-sao-paulo'], team: 'Williams', note: 'Gulf powder blue and orange',
     source: 'https://www.racefans.net/2025/12/28/which-f1-teams-created-the-best-and-worst-special-livery-design-during-2025/',
-    livery: { ...all('#8fd0ee'), noseStripe: '#ff6a13', airbox: '#ff6a13', fin: '#ff6a13', coverLow: '#12265e', frontWingEnds: '#ff6a13', rearWingEnds: '#12265e', halo: CARBON, number: '#12265e' },
+    livery: { ...all('#bfe0ee'), noseTip: '#f5721f', nose: hem('#bfe0ee'), noseStripe: '#f5721f', chassis: hem('#bfe0ee'), sidepod: hem('#bfe0ee'), sidepodRear: '#3230c4', airbox: '#a8542a', fin: '#f5721f', frontWing: CARBON, frontWingEnds: CARBON, rearWing: CARBON, rearWingEnds: '#3230c4', halo: '#f5721f', number: '#ffffff' },
   },
   {
     races: ['2025-las-vegas'], team: 'Williams', note: 'Black with rainbow accents',
     source: 'https://www.planetf1.com/news/williams-special-las-vegas-gp-dark-livery',
-    livery: { ...all('#101116'), noseStripe: lines('#101116', '#7a4dff'), coverLow: '#2622b0', frontWingEnds: '#2622b0', rearWing: '#2622b0' },
+    livery: { ...all('#121318'), noseStripe: lines('#121318', '#c24be0'), airbox: '#a8542a', coverLow: '#121318', sidepodRear: '#2c22c0', frontWing: CARBON, frontWingEnds: CARBON, rearWing: '#2a5fd0', rearWingEnds: '#2c22c0', number: '#ffffff' },
   },
   {
     races: ['2025-las-vegas'], team: 'Racing Bulls', note: 'Holographic',
     source: 'https://www.motorsport.com/f1/news/racing-bulls-unveils-holographic-f1-las-vegas-livery/10777641/',
     livery: {
-      base: speckle('#dfe6f5', '#c3a8ff'), nose: speckle('#dfe6f5', '#a9c4f5'), noseStripe: speckle('#dfe6f5', '#c3a8ff'), chassis: speckle('#dfe6f5', '#a4d8f2'), cover: speckle('#dfe6f5', '#c3a8ff'), coverLow: speckle('#dfe6f5', '#c3a8ff'),
-      sidepod: speckle('#dfe6f5', '#d9b8f5'), sidepodRear: speckle('#c3a8ff', '#a4d8f2'), finish: 'pearl',
+      base: speckle('#eef1f6', '#c4a3ee'), chassis: speckle('#eef1f6', '#c4a3ee'), coverLow: speckle('#eef1f6', '#7fd0ec'), sidepod: speckle('#eef1f6', '#7fd0ec'), sidepodRear: speckle('#c4a3ee', '#7fd0ec'),
+      frontWingEnds: '#a57fe6', rearWingEnds: '#4cc7d6', finish: 'pearl', wheel: 'silver',
     },
   },
   {

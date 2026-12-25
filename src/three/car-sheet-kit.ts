@@ -91,3 +91,17 @@ export const over = (design: Design, more: Design): Design => ({
   ...design, ...Object.fromEntries((['tub', 'cover', 'pod', 'frontWing', 'frontEnd', 'rearWing', 'rearEnd'] as const).filter((part) => more[part]).map((part) => [part, (b: Brush) => { design[part]?.(b); more[part]!(b) }])),
   plate: { ...design.plate, ...more.plate },
 })
+
+/** A pattern of small shapes scattered over a field, the same each time. */
+export const scatter = (b: Brush, colors: string[], [a0, u0]: Point, [a1, u1]: Point, count: number, size: number, draw: (color: string, at: Point, size: number, turn: number) => void) => {
+  const dice = (i: number) => Math.abs(Math.sin(i * 127.1 + 11.7) * 43758.5453) % 1
+  for (let i = 0; i < count; i++) draw(colors[i % colors.length], [a0 + dice(i) * (a1 - a0), u0 + dice(i + 500) * (u1 - u0)], size * (0.6 + dice(i + 900) * 0.8), dice(i + 300) * Math.PI * 2)
+  return b
+}
+/** Five round petals. */
+export const blossom = (b: Brush) => (color: string, [a, u]: Point, size: number, turn: number) => {
+  for (let k = 0; k < 5; k++) b.round(color, [a + Math.cos(turn + k * 1.257) * size * 0.6, u + Math.sin(turn + k * 1.257) * size * 0.6], size * 0.42)
+}
+/** Ragged scales or splinters. */
+export const splinter = (b: Brush) => (color: string, [a, u]: Point, size: number, turn: number) =>
+  b.shape(color, [0, 1, 2, 3].map((k): Point => [a + Math.cos(turn + k * 1.7) * size * (k % 2 ? 0.45 : 1.3), u + Math.sin(turn + k * 1.7) * size * (k % 2 ? 0.45 : 1)]))

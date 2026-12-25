@@ -140,7 +140,7 @@ const FACES = {
   haas24: { front: (p) => { cover(p, GLOSS, '#a89a4a'); p.ring('#f6e3da', 0.46, 0.53); p.ring('#1a1b1d', 0.435, 0.46); p.ring('#e9d9d2', 0.42, 0.432); p.dots('#d32a22', 4, 0.495, 0.028, 0.06) } },
   haas25: { front: (p) => { cover(p, GLOSS, '#8d9440'); p.ring('#ecdcd5', 0.46, 0.545); p.ring('#b3262b', 0.545, 0.556); p.ring('#e6e2dd', 0.255, 0.285); p.dots('#d32a22', 4, 0.5, 0.034, 0.02) } },
   // Four broad quarters round a bright yellow bowl.
-  mclaren: { front: (p) => { cover(p, GLOSS, '#4a4b45'); p.arcs(['#ea4335', '#4285f4', '#23a24c', '#f3ab33'], 0.42, 0.66, 1, 0.77); p.ring('#101113', 0.39, 0.42); p.arc('#d4ee35', 0.24, 0.36, 0, 1); p.ring('#101113', 0.2, 0.25) } },
+  mclaren: { front: (p) => { cover(p, GLOSS, '#4a4b45'); p.arcs(['#e0483a', '#f0a53a', '#3f7fe0', '#2c9f56'], 0.42, 0.66, 0.9, 0.77, 8); p.ring('#101113', 0.39, 0.42); p.arc('#d4ee35', 0.24, 0.36, 0, 1); p.ring('#101113', 0.2, 0.25) } },
   mercedes24: { front: (p) => { cover(p, '#111214', '#1fae5f'); p.arc('#2fd07c', 0.16, 0.19, 0, 0.6) } },
   mercedes25: { front: (p) => { cover(p, '#111214', '#2bd653'); p.ring('#2bd653', 0.19, 0.225) }, rear: (p) => { cover(p, '#111214', '#111214'); p.arcs(['#2bd653'], 0.14, 0.24, 0.42, 0, 5); p.ring('#2bd653', 0.13, 0.16) } },
   rb24: { front: (p) => { cover(p, GLOSS, '#c0352c'); p.ring('#f0483c', 0.9, 0.945) } },
@@ -172,9 +172,16 @@ const FACES = {
     rear: (p) => { cone(p, 7, '#e2532a'); violet(p, 0.82) }, deep: 0.9,
   },
   // One-offs
-  gold: { front: (p) => { cover(p, '#c39a3e', '#7a5b1c'); p.bars('#8a6a24', 10, 0.24, 0.78, 0.02, 0.05); p.ring('#0b0c0d', 0.86, 0.9) } },
+  // Four broad gold arms over black.
+  gold: { front: (p) => { cover(p, '#101113', '#c9b23a'); p.ring('#b9913f', 0.2, 0.52); p.bars('#b9913f', 4, 0.3, 0.8, 0.3, 0.38, 0.125); p.ring('#0b0c0d', 0.8, 0.9); p.ring('#b9913f', 0.9, 0.93); p.disc('#101113', 0.24); hub(p, '#c9b23a') } },
   skyblue: { front: (p) => { cover(p, '#7fc3d6', '#c9b23a'); p.ring('#0b0c0d', 0.86, 0.9); p.ring('#f3df4a', 0.375, 0.395); p.disc('#101113', 0.34); hub(p, '#c9b23a') } },
-  pink: { front: (p) => { cover(p, '#e8a0c4', '#7c1e1e'); p.ring('#0b0c0d', 0.86, 0.9); p.dots('#8c4a6a', 12, 0.79, 0.018) } },
+  pink: { front: (p) => { cover(p, '#efc9da', '#d9365a'); p.ring('#c9869f', 0.88, 0.92); p.dots('#8c4a6a', 12, 0.79, 0.018); p.ring('#e0607f', 0.2, 0.3) } },
+  azure: { front: (p) => { cover(p, '#f1f1ef', '#c9b23a'); p.ring('#2a52cc', 0.8, 0.9); p.ring('#2a52cc', 0.36, 0.44); p.disc('#101113', 0.36); hub(p, '#c9b23a') } },
+  silver: { front: (p) => { cover(p, '#e3e8f0', '#d9365a'); p.rainbow(['#8fd6ee', '#c4a3ee', '#f0c3dc', '#8fd6ee'], 0.86, 0.94); p.ring('#16181c', 0.2, 0.34); p.ring('#d9365a', 0.17, 0.2) } },
+  rainbow: { front: (p) => { cover(p, GLOSS, '#4a4b45'); p.rainbow(['#e8412f', '#f2a53a', '#e8d84a', '#36b85a', '#3f86e6', '#8f5be0', '#e8412f'], 0.5, 0.78); p.ring('#dcea35', 0.2, 0.24) } },
+  // Amber patches on brown-black.
+  tortoise: { front: (p) => { cover(p, '#1d130d', '#7c1e1e'); for (const [at, from, to, wide] of [[0.02, 0.5, 0.84, 0.07], [0.13, 0.34, 0.6, 0.06], [0.24, 0.55, 0.86, 0.05], [0.33, 0.36, 0.7, 0.07], [0.45, 0.6, 0.86, 0.08], [0.56, 0.36, 0.58, 0.07], [0.66, 0.5, 0.82, 0.05], [0.77, 0.34, 0.64, 0.06], [0.88, 0.58, 0.86, 0.07]]) { p.arc('#e08a2c', from, to, at, at + wide); p.arc('#c9661f', from + 0.08, to - 0.06, at + wide, at + wide * 1.6) } } },
+  pixel: { front: (p) => { cover(p, GLOSS, '#d8322c'); p.ring('#2fae2c', 0.42, 0.74); p.arcs(['#101113'], 0.66, 0.74, 0.5, 0, 14); p.arcs(['#101113'], 0.42, 0.48, 0.5, 0.03, 14); p.ring('#d8322c', 0.17, 0.2) } },
 } satisfies Record<string, { front: Face; rear?: Face; deep?: number }>
 export type WheelFace = keyof typeof FACES
 

@@ -1,4 +1,6 @@
 import type { Design } from './car-livery'
+import { ONE_OFFS_25 } from './car-one-offs-2025'
+import { DESIGNS_25 } from './car-sheets-2025'
 import { DESIGNS_26, ONE_OFFS_26 } from './car-sheets-2026'
 import { specialFor } from './liveries'
 
@@ -10,10 +12,10 @@ import { specialFor } from './liveries'
  * Places are [metres behind the front axle, metres above the road], see car-livery.ts.
  */
 
-const DESIGNS: Record<string, Record<string, Design>> = { 2026: DESIGNS_26 }
+const DESIGNS: Record<string, Record<string, Design>> = { 2025: DESIGNS_25, 2026: DESIGNS_26 }
 
 /** One-off designs, by race and team. */
-const ONE_OFFS: Record<string, Record<string, Design>> = { ...ONE_OFFS_26 }
+const ONE_OFFS: Record<string, Record<string, Design>> = { ...ONE_OFFS_25, ...ONE_OFFS_26 }
 
 /** The drawn livery of a driver's car in a race, if there is one. The others keep the plain areas of colour from liveries.ts. */
 export function designFor(raceId: string, driver: { team: string; code: string }): Design | undefined {

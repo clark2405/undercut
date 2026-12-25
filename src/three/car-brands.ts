@@ -111,7 +111,7 @@ export const TITLES = {
   meridaxa: { name: 'Meridaxa', symbol: 'orbit', weight: 700, stretch: 115 },
   pellune: { name: 'pellune', symbol: 'drop', weight: 800, stretch: 118 },
   kestruma: { name: 'Kestruma', crest: 'gable', weight: 900, stretch: 108, lean: 0.18, upper: true, split: 5 },
-  tormelund: { name: 'Tormelund', symbol: 'ridge', weight: 700, stretch: 100, upper: true, space: 0.05 },
+  tormelund: { name: 'Tormelund', symbol: 'arch', weight: 700, stretch: 100, upper: true, space: 0.05 },
   mossvane: { name: 'Mossvane', symbol: 'leaves', weight: 600, stretch: 112 },
   astrubel: { name: 'Astrubel', symbol: 'dawn', weight: 800, stretch: 108, upper: true },
 } satisfies Record<string, Brand>

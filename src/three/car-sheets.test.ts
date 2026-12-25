@@ -7,12 +7,15 @@ import { PARTNERS, TITLES } from './car-brands'
 import { type Brush, type Chart, LAYOUT, LiverySheets, placeOn, type Point } from './car-livery'
 import { recolored } from './car-sheet-kit'
 import { designFor } from './car-sheets'
+import { DESIGNS_25 } from './car-sheets-2025'
 import { DESIGNS_26, ONE_OFFS_26 } from './car-sheets-2026'
+import { ONE_OFFS_25 } from './car-one-offs-2025'
 import { SPECIALS, specialFor } from './liveries'
 
 const charts = Object.keys(LAYOUT) as Chart[]
 const races = raceIndex().map(({ id }) => ({ id, drivers: (JSON.parse(readFileSync(`public/data/${id}.json`, 'utf8')) as RaceFile).drivers }))
-const every = [...Object.entries(DESIGNS_26), ...Object.entries(ONE_OFFS_26).flatMap(([race, teams]) => Object.entries(teams).map(([team, design]) => [`${team} in ${race}`, design] as const))]
+const ONE_OFFS = { ...ONE_OFFS_25, ...ONE_OFFS_26 }
+const every = [...Object.entries(DESIGNS_25).map(([team, design]) => [`${team} of 2025`, design] as const), ...Object.entries(DESIGNS_26), ...Object.entries(ONE_OFFS).flatMap(([race, teams]) => Object.entries(teams).map(([team, design]) => [`${team} in ${race}`, design] as const))]
 
 /** A brush that only notes what it is asked to draw. */
 function notes(part: Chart, side: 1 | -1) {
@@ -34,20 +37,20 @@ function notes(part: Chart, side: 1 | -1) {
 }
 
 describe('drawn liveries', () => {
-  it('has one for every car of 2026, one-offs too', () => {
-    const plain = races.filter(({ id }) => id.startsWith('2026')).flatMap(({ id, drivers }) => drivers.filter((d) => !designFor(id, d)).map((d) => `${id} ${d.team}`))
+  it('has one for every car of 2025 and 2026, one-offs too', () => {
+    const plain = races.filter(({ id }) => id >= '2025').flatMap(({ id, drivers }) => drivers.filter((d) => !designFor(id, d)).map((d) => `${id} ${d.team}`))
     expect(plain).toEqual([])
   })
 
   it('has one-offs only for cars that had one', () => {
-    for (const [race, teams] of Object.entries(ONE_OFFS_26)) for (const team of Object.keys(teams)) {
+    for (const [race, teams] of Object.entries(ONE_OFFS)) for (const team of Object.keys(teams)) {
       expect(SPECIALS.some((s) => s.team === team && s.races.includes(race)), `${team} in ${race}`).toBe(true)
     }
   })
 
   it('leaves a one-off without a drawing to the plain areas of colour', () => {
     for (const { id, drivers } of races) for (const d of drivers) {
-      if (specialFor(id, d) && !ONE_OFFS_26[id]?.[d.team]) expect(designFor(id, d)).toBeUndefined()
+      if (specialFor(id, d) && !ONE_OFFS[id]?.[d.team]) expect(designFor(id, d)).toBeUndefined()
     }
   })
 
