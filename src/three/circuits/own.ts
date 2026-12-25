@@ -7,6 +7,7 @@ import type { StandPlan } from '../env-stands'
 import type { Builder } from '../mesh'
 import type { PitTools } from '../pit-building'
 import { BAKU } from './baku'
+import { MELBOURNE } from './melbourne'
 import { MIAMI } from './miami'
 import { SHANGHAI } from './shanghai'
 import { SPIELBERG } from './spielberg'
@@ -68,13 +69,17 @@ export interface Own {
   bridged?: readonly number[]
   /** Colour of its walls where no board hangs on them. */
   concrete?: string
+  /** The furthest the barrier may stand from the edge of the road here, in metres, where it is nearer than usual. */
+  verge?(lap: number, side: -1 | 1): number | undefined
+  /** Whether a catch fence stands here, beside those the usual rules put up. */
+  fenced?(lap: number, side: -1 | 1): boolean
   /** Colour of the covers over its walls of tyres. */
   cover?: string
   /** The floors over the garages. Leaves the garages themselves alone. */
   pits?(tools: PitTools): void
 }
 
-const OWN: Record<string, Own> = { baku: BAKU, miami: MIAMI, shanghai: SHANGHAI, spielberg: SPIELBERG, 'yas-marina-circuit': YAS_MARINA }
+const OWN: Record<string, Own> = { baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, shanghai: SHANGHAI, spielberg: SPIELBERG, 'yas-marina-circuit': YAS_MARINA }
 
 export const ownOf = (slug: string): Own | undefined => OWN[slug]
 

@@ -98,8 +98,7 @@ const SIGHTS: Record<string, Sights> = {
   lusail: { items: [by('discs', 9, R, 40, 55, 40, 25, ['#e8dfcc', '#54646e', '#f1efe8'])] },
   madring: { items: [by('halls', 85, R, 9, 400, 130, 18)], over: [22.5] },
   melbourne: {
-    items: [on('spire', 'eureka', { paint: ['#5d7f95', '#d8a93a', '0'] }), on('spire', 'spire', { paint: ['#a9b7bd', '#d9dddd', '0.18'] }), on('shrine', 'shrine'), place('bowl', [-449, -938], 185, 120, 14, ['#8fa3b5', '#d8d8d3']), by('halls', 18, L, 45, 200, 100, 16)],
-    over: [3],
+    items: [on('spire', 'eureka', { paint: ['#5d7f95', '#d8a93a', '0'] }), on('spire', 'spire', { paint: ['#a9b7bd', '#d9dddd', '0.18'] }), on('shrine', 'shrine'), place('bowl', [-449, -938], 185, 120, 14, ['#8fa3b5', '#d8d8d3'])],
   },
   'mexico-city': { items: [on('facets', 'copper'), by('bowl', 24.5, R, 20, 190, 180, 40, ['#b9bec2', '#e9e9e4', '#f2f2ef'], 60)], over: [11.4, 20.6, 36, 43.2] },
   montreal: { items: [on('drum', 'casino2'), on('geodesic', 'geodesic', { h: 62 }), on('habitat', 'habitat'), on('cantilever', 'cantilever')] },

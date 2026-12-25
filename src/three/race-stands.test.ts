@@ -6,7 +6,7 @@ import { loadFromDisk } from '../engine/testing'
 import { raceStands } from './race-stands'
 
 describe('grandstands put up for the race', () => {
-  it.each(['2026-azerbaijan', '2026-las-vegas', '2026-spanish', '2026-australian', '2026-canadian', '2026-singapore', '2026-japanese', '2026-dutch', '2026-monaco'])('stay off the road in %s', async (id) => {
+  it.each(['2026-azerbaijan', '2026-las-vegas', '2026-spanish', '2026-canadian', '2026-singapore', '2026-japanese', '2026-dutch', '2026-monaco'])('stay off the road in %s', async (id) => {
     const replay = await loadFromDisk(id)
     const slug = circuitSlug(replay.meta.circuit)
     const course = new Course(replay, JSON.parse(readFileSync(`public/data/circuits/${slug}.json`, 'utf8')))

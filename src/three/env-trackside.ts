@@ -211,7 +211,7 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
         out.kind = layerOf('plain')
         out.quad(foot(i, side, a - 0.95, 1.05), foot(j, side, b - 0.95, 1.05), foot(j, side, b, 1.05), foot(i, side, a, 1.05), cover || new THREE.Color('#1a1b1c'))
       }
-      if (theme.walls || watched(i, side, a) || fenced(i, side, a)) {
+      if (theme.walls || own?.fenced?.((i / n) * 100, side) || watched(i, side, a) || fenced(i, side, a)) {
         rails.push({ a: foot(i, side, a, 0), b: foot(j, side, b, 0) })
         const back = theme.walls ? 0.2 : 0.7
         const [low, high] = [theme.walls ? 1.05 : 0, theme.walls ? 4.1 : 4]

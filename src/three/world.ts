@@ -149,7 +149,12 @@ export class World {
     }
     this.blocks.push(...(own?.solids?.(course) ?? []))
     const over = crossings(course, this.strip)
-    this.barriers = placeBarriers(course, this.strip, scenery, this.blocks, lane, theme, narrowed(this.strip, over), !!own, asMap(course, own?.tarmac), own?.wall)
+    const most = narrowed(this.strip, over)
+    if (own?.verge) for (let k = 0; k < this.strip.all.length * 2; k++) {
+      const off = own.verge(((k >> 1) / this.strip.all.length) * 100, k % 2 ? 1 : -1)
+      if (off !== undefined) most.set(k, Math.min(most.get(k) ?? Infinity, off))
+    }
+    this.barriers = placeBarriers(course, this.strip, scenery, this.blocks, lane, theme, most, !!own, asMap(course, own?.tarmac), own?.wall)
     if (pits) {
       this.barriers.forEach((off, k) => {
         const [i, side] = [k >> 1, k % 2 ? 1 : -1] as const

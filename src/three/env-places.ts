@@ -115,7 +115,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   hungaroring: { like: PARK, wooded: 0.3, ground: '#616a35', verge: '#666f3a', hills: [[0, 360, 70]] },
   zandvoort: { like: PARK, ground: '#6d7142', verge: '#747646', trees: [['broadleaf', 0.6], ['pine', 0.4]], hills: [[0, 360, 16]] },
   catalunya: { like: PARK, wooded: 0.4, ground: '#666a38', verge: '#6b703e', trees: [['pine', 0.7], ['broadleaf', 0.3]], hills: [[0, 360, 60], [330, 150, 190]], tiles: '#a86444', paint: ITALY.paint },
-  melbourne: { like: PARK, ground: '#536830', hills: [[0, 360, 8]], skyline: [345, 40, 3200, 290, 60] },
+  melbourne: { like: PARK, tar: '#454547', ground: '#716e41', verge: '#4e6d2b', tiles: '#8a5d50', walls: { low: ['house', 'shed', 'suite'], middle: ['suite', 'office'], tall: ['glass', 'office'] }, water: '#3f5450', kerb: ['#1f8a45', '#f0c814', '#e9e9e6', '#1f8a45'], hills: [[0, 360, 8]], skyline: [345, 40, 3200, 290, 60] },
   'mexico-city': { like: PARK, ground: '#5b6a36', walls: { low: ['house', 'office', 'shed'], middle: ['office', 'suite'], tall: ['glass', 'office'] }, hills: [[0, 360, 60], [225, 120, 300]] },
   // The one circuit here whose kerbs are known to be white, green and yellow.
   interlagos: { like: PARK, wooded: 0.2, kerb: ['#e9e9e6', '#1f7a3d', '#e8c21a'], walls: { low: ['house', 'office'], middle: ['balcony', 'office'], tall: ['balcony', 'glass'] }, paint: ITALY.paint, tiles: '#9a5638', hills: [[0, 360, 55]], trees: [['broadleaf', 0.8], ['palm', 0.2]] },

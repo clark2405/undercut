@@ -35,6 +35,7 @@ const THEMES: Record<string, Theme> = {
   spielberg: { ...WOODLAND, air: { haze: 0.0001 } },
   monza: WOODLAND,
   sepang: { ...GRASS, palms: true },
+  melbourne: { ...GRASS, ground: '#7d7343', verge: '#4e6d2b' },
   // Spring haze over the Yangtze delta.
   shanghai: { ...GRASS, ground: '#857d61', verge: '#7e785c', air: { haze: 0.0003, mie: 0.01, clouds: 0.3, veil: 3.2 } },
 }

@@ -171,7 +171,7 @@ export function groundTextures() {
 
 /** What each layer of the building texture is. The order matches PAINT below. */
 export const LAYERS = [
-  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5', 'ads6',
+  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5', 'ads6', 'ads7',
 ] as const
 export type Layer = (typeof LAYERS)[number]
 export const layerOf = (l: Layer) => LAYERS.indexOf(l)
@@ -195,11 +195,16 @@ const ADS: [name: string, back: string, ink: string, accent: string][] = [
   [PARTNERS.barnaquay.name.toUpperCase(), '#0a5fc4', '#ffffff', '#0a5fc4'],
   ['SHANGHAI', '#111215', '#ffffff', '#c81e2b'],
   [PARTNERS.quillmoor.name.toUpperCase(), '#7a1f45', '#ffffff', '#7a1f45'],
+  // The brick wall has no name.
+  ['', '#8a5a46', '#8a5a46', '#8a5a46'],
+  ['MELBOURNE', '#1f1a3d', '#ffffff', '#1f1a3d'],
+  // A painted wall without a name.
+  ['', '#3aae78', '#3aae78', '#3aae78'],
 ]
 /** How many boards the usual mix draws from. */
 export const AD_COUNT = 8
 /** Boards in one colour from end to end. */
-export const AD = { white: 2, red: 3, navy: 4, yellow: 8, green: 9, blue: 10, black: 11, maroon: 12, brick: 13 }
+export const AD = { white: 2, red: 3, navy: 4, yellow: 8, green: 9, blue: 10, black: 11, maroon: 12, brick: 13, melbourne: 14, bareGreen: 15 }
 /** The layer a board is on, and how far up that layer it starts. */
 export const adCell = (i: number): [layer: number, low: number] => [layerOf('ads0') + (i >> 1), i % 2 ? 0 : 0.5]
 const ads = (first: number) => (ctx: CanvasRenderingContext2D) => {
@@ -216,7 +221,7 @@ const ads = (first: number) => (ctx: CanvasRenderingContext2D) => {
     // Boards are 4.5 m long and 1 m tall, so letters are drawn narrow here to look right there.
     ctx.save()
     ctx.translate(128, y + 58)
-    ctx.scale(Math.min(0.62, 226 / ctx.measureText(name).width), 1.18)
+    ctx.scale(Math.min(0.62, 226 / (ctx.measureText(name).width || 226)), 1.18)
     ctx.fillText(name, 0, 0)
     ctx.restore()
     box(ctx, 'rgba(0,0,0,.35)', 0, y, 2, 128)
@@ -459,6 +464,7 @@ const PAINT: Record<Layer, (ctx: CanvasRenderingContext2D, pane: Pane, next: () 
     box(ctx, '#b9a27f', 0, 128, 256, 17)
     box(ctx, 'rgba(0,0,0,.35)', 0, 145, 256, 3)
   },
+  ads7: ads(14),
   // Steps of a stand: concrete with a dark edge under each seat row.
   planks: (ctx) => {
     fill(ctx, '#c9ccce')
