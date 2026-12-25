@@ -388,6 +388,37 @@ export class World {
   }
 
   /** True when a catch fence stands between two points. */
+  lids(from: THREE.Vector3, to: THREE.Vector3): boolean {
+    const over = to.y + 4.5
+    for (const { x, y, z, dx, dz, half } of this.decks) {
+      const [a, b] = [from, to].map((p) => (p.x - x) * dx + (p.z - z) * dz)
+      // Right beside one, its legs and stairs fill the picture.
+      if (Math.abs(a) < 16 && Math.abs((from.z - z) * dx - (from.x - x) * dz) < half + 16) return true
+      if (a * b > 0) continue
+      const f = a / (a - b || 1)
+      const [px, pz] = [from.x + (to.x - from.x) * f - x, from.z + (to.z - from.z) * f - z]
+      const up = from.y + (over - from.y) * f - y
+      if (up > 4.5 && up < 10 && Math.abs(pz * dx - px * dz) < half) return true
+    }
+    for (const { a, b, wide, low, high } of this.spans) {
+      // Where the line of sight and the span cross on the map, if they do.
+      const [sx, sz, lx, lz] = [to.x - from.x, to.z - from.z, b.x - a.x, b.y - a.y]
+      if (low > to.y + 3 && low < from.y + 7) {
+        const g = Math.min(1, Math.max(0, ((from.x - a.x) * lx + (from.z - a.y) * lz) / (lx * lx + lz * lz)))
+        if (Math.hypot(a.x + lx * g - from.x, a.y + lz * g - from.z) < wide / 2 + 14) return true
+      }
+      const cross = sx * lz - sz * lx
+      if (!cross) continue
+      const f = ((a.x - from.x) * lz - (a.y - from.z) * lx) / cross
+      const g = ((a.x - from.x) * sz - (a.y - from.z) * sx) / cross
+      const reach = wide / 2 / (Math.hypot(sx, sz) || 1)
+      if (f < -reach || f > 1 || g < 0 || g > 1) continue
+      const up = from.y + (over - from.y) * f
+      if (up > low - 1 && up < high + 1) return true
+    }
+    return false
+  }
+
   veils(from: THREE.Vector3, to: THREE.Vector3): boolean {
     const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 7)
     const [dx, dz] = [to.x - from.x, to.z - from.z]

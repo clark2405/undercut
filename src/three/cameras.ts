@@ -11,6 +11,8 @@ export interface Sight {
   hides(from: THREE.Vector3, to: THREE.Vector3): boolean
   /** True when a catch fence stands between two points. It can be seen through, but not well. */
   veils(from: THREE.Vector3, to: THREE.Vector3): boolean
+  /** True when a gantry or a bridge hangs across the picture just above what is filmed, or right beside the camera. */
+  lids(from: THREE.Vector3, to: THREE.Vector3): boolean
   /** 1 where the road is in a tunnel, easing to 0 over `reach` metres on both sides. */
   roof(progress: number, reach?: number): number
   /** Where the lamp posts stand. */
@@ -75,19 +77,23 @@ export class Cameras {
       const clear = points.map((across, i) => !across.some((p) => this.world.hides(spot, p)) && (i % 2 === 0 || !this.buried(spot, across[0])))
       return targets.map((_, i) => clear[i * 2] && clear[i * 2 + 1] && clear[i * 2 + 2])
     }
-    /** How well a place would see each piece if nothing solid were in the way: 2 through a fence and 3 without one. */
-    const hope = (spot: THREE.Vector3) => targets.map((t) => 3 - Number(this.world.veils(spot, t)))
+    /** How well a place would see each piece if nothing solid were in the way: 2 through a fence, 3 without one, and less under a gantry. */
+    const hope = (spot: THREE.Vector3) => targets.map((t) => 3 - Number(this.world.veils(spot, t)) - Number(this.world.lids(spot, t)) * 0.8)
     /** How well it really does, with 0 for not at all. */
     const rate = (spot: THREE.Vector3, most = hope(spot)) => sees(spot).map((seen, i) => (seen ? most[i] : 0))
     const options: Option[] = []
     let whole: Option | null = null
-    for (const spot of this.places(from + long / 2)) {
-      const most = hope(spot)
-      if (whole && total({ spot, seen: most }) <= total(whole)) continue
-      const option = { spot, seen: rate(spot, most) }
-      if (option.seen.every((s) => s === 3)) return targets.map(() => spot)
-      options.push(option)
-      if (option.seen.every(Boolean) && (!whole || total(option) > total(whole))) whole = option
+    for (const part of [0.5, 0.25, 0.75]) {
+      // Away from the middle only to get out from behind a gantry.
+      if (part !== 0.5 && !whole?.seen.some((s) => s % 1)) break
+      for (const spot of this.places(from + long * part)) {
+        const most = hope(spot)
+        if (whole && total({ spot, seen: most }) <= total(whole)) continue
+        const option = { spot, seen: rate(spot, most) }
+        if (option.seen.every((s) => s === 3)) return targets.map(() => spot)
+        options.push(option)
+        if (option.seen.every(Boolean) && (!whole || total(option) > total(whole))) whole = option
+      }
     }
     // One camera for the whole stretch is worth more than a few pieces without a fence.
     if (whole) return targets.map(() => whole.spot)
