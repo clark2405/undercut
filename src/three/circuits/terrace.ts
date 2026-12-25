@@ -27,10 +27,16 @@ export interface Terrace {
   /** How many of the seats are taken, from 0 to 1. */
   full: number
   concrete?: string
+  /** Share of the rows that are drawn full of people, for a stand on race day. The rest are seats with a row of people here and there. */
+  packed?: number
+  /** Who sits there: rows take turns between these. */
+  folk?: readonly ('people' | 'fans')[]
   /** Tints of the people's clothes. Red, black and white where it is left out. */
   shirts?: readonly string[]
   /** Open scaffolding at the back and the ends, as stands have that only go up for the race. */
   scaffold?: boolean
+  /** One slope from bottom to top, with plain concrete between its decks and no dark gap. */
+  open?: boolean
   /** Slices between two flights of stairs. */
   stairs?: number
   bright: number
@@ -54,7 +60,7 @@ export function straight(from: readonly [number, number], to: readonly [number, 
 }
 
 /** Decks of coloured seats on concrete steps, with stairs between the blocks, walkways between the decks and people on it. */
-export function terrace(out: Builder, crowd: Builder, { run, base, tiers, pitch = 1.1, seats, full, concrete = '#b9b2a4', stairs = 3, bright, next, shirts: worn, scaffold, foot = 2 }: Terrace) {
+export function terrace(out: Builder, crowd: Builder, { run, base, tiers, pitch = 1.1, seats, full, concrete = '#b9b2a4', stairs = 3, bright, next, shirts: worn, scaffold, foot = 2, packed = 0, folk = ['people'], open = false }: Terrace) {
   const c = (hex: string, by = 1) => new THREE.Color(hex).multiplyScalar(bright * by)
   const [step, wall, dark, stair] = [c(concrete, 0.8), c(concrete), c('#3b3d40'), c('#d2ccbf')]
   const total = depthOf(tiers)
@@ -76,7 +82,7 @@ export function terrace(out: Builder, crowd: Builder, { run, base, tiers, pitch 
     tiers.forEach((t, k) => {
       // The wall in front of the deck, with a dark gap under the rail behind it.
       out.kind = layerOf(k ? 'plain' : 'concrete')
-      out.quad(at(i, d, k ? h : -foot), at(i + 1, d, k ? h : -foot), at(i + 1, d, h + t.lift), at(i, d, h + t.lift), k ? dark : wall, [along / 6, 0, (along + long) / 6, 0, (along + long) / 6, 1, along / 6, 1])
+      out.quad(at(i, d, k ? h : -foot), at(i + 1, d, k ? h : -foot), at(i + 1, d, h + t.lift), at(i, d, h + t.lift), k && !open ? dark : wall, [along / 6, 0, (along + long) / 6, 0, (along + long) / 6, 1, along / 6, 1])
       h += t.lift
       out.kind = layerOf('plain')
       out.quad(at(i, d, h), at(i + 1, d, h), at(i + 1, d, h + 0.95), at(i, d, h + 0.95), wall)
@@ -88,8 +94,12 @@ export function terrace(out: Builder, crowd: Builder, { run, base, tiers, pitch 
         const [f, y] = [d + r * run0, h + r * up0]
         const color = seats(along + long / 2, r / rows, k)
         // Seats hide the steps they stand on, from the front and from above.
-        out.quad(at(i, f, y), at(i + 1, f, y), at(i + 1, f + run0, y), at(i, f + run0, y), seat(color, 0.8))
-        out.quad(at(i, f + run0, y), at(i + 1, f + run0, y), at(i + 1, f + run0, y + up0), at(i, f + run0, y + up0), seat(color))
+        const people = packed > 0 && next() < packed
+        out.kind = layerOf(people ? folk[(r * 5 + i * 3 + ((r * i) % 4)) % folk.length] : 'plain')
+        // The picture carries on from row to row, and starts elsewhere in each so that it does not show where it repeats.
+        const [s0, s1, v2, v3, v4] = [along / 6 + r * 0.417, (along + long) / 6 + r * 0.417, (r * (run0 + up0)) / 6, (r * (run0 + up0) + run0) / 6, ((r + 1) * (run0 + up0)) / 6]
+        out.quad(at(i, f, y), at(i + 1, f, y), at(i + 1, f + run0, y), at(i, f + run0, y), seat(color, 0.8), people ? [s0, v2, s1, v2, s1, v3, s0, v3] : undefined)
+        out.quad(at(i, f + run0, y), at(i + 1, f + run0, y), at(i + 1, f + run0, y + up0), at(i, f + run0, y + up0), seat(color), people ? [s0, v3, s1, v3, s1, v4, s0, v4] : undefined)
         if (next() > full) continue
         const row = Math.floor(next() * CROWD.rows)
         const u = along / CROWD.metres + (r % 2) * 0.5
@@ -97,6 +107,7 @@ export function terrace(out: Builder, crowd: Builder, { run, base, tiers, pitch 
         const m = f + run0 * 0.55
         crowd.quad(at(i, m, y), at(i + 1, m, y), at(i + 1, m, y + CROWD.tall), at(i, m, y + CROWD.tall), shirts[Math.floor(next() * shirts.length)], [u, v0, u + long / CROWD.metres, v0, u + long / CROWD.metres, v1, u, v1])
       }
+      out.kind = layerOf('plain')
       if (i % stairs === 0) {
         // A flight of stairs up through the rows.
         const g = Math.min(0.5, 0.75 / long)

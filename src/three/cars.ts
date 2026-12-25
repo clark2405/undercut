@@ -69,9 +69,10 @@ export function carDimensions(season: number) {
 }
 
 /** Turns the car's own frame into the world: +x is its left, +y up and +z forward. */
-export function carFrame(car: { x: number; y: number; z: number; dx: number; dz: number; slope: number; lift?: number }, to: THREE.Matrix4): THREE.Matrix4 {
+export function carFrame(car: { x: number; y: number; z: number; dx: number; dz: number; slope: number; tilt?: number; lift?: number }, to: THREE.Matrix4): THREE.Matrix4 {
   const forward = new THREE.Vector3(car.dx, car.slope, car.dz).normalize()
-  const left = new THREE.Vector3(car.dz, 0, -car.dx).normalize()
+  const left = new THREE.Vector3(car.dz, -(car.tilt ?? 0), -car.dx)
+  left.addScaledVector(forward, -left.dot(forward)).normalize()
   return to.makeBasis(left, new THREE.Vector3().crossVectors(forward, left), forward).setPosition(car.x, car.y + (car.lift ?? 0), car.z)
 }
 

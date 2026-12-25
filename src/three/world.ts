@@ -77,6 +77,7 @@ export class World {
   constructor(private course: Course, circuit: Circuit | null, private theme: Theme, private pits: ((x: number, z: number, margin?: number) => boolean) | null = null, line: THREE.Vector2[] | null = null) {
     const slug = circuitSlug(course.replay.meta.circuit)
     const own = ownOf(slug)
+    course.dunes = own?.dunes
     const mapped = circuit?.scenery ?? NONE
     const scenery = own ? { ...mapped, sand: [...mapped.sand, ...asMap(course, own.gravel)], paved: [...mapped.paved, ...asMap(course, own.tarmac)] } : mapped
     const b = course.bounds()
@@ -122,7 +123,7 @@ export class World {
     const marks = (far?.landmarks ?? []).flatMap((l) => (l.p ? [{ kind: l.kind, pts: outline(l.p) }] : []))
     const solids = [...all, ...stands.map((s) => s.block)]
     const drop = new THREE.Vector2()
-    stands.push(...raceStands(slug, course, (x, z, at, quay) => {
+    if (!own?.stands) stands.push(...raceStands(slug, course, (x, z, at, quay) => {
       drop.set(x, z)
       return !!pits?.(x, z, 3) || this.tunnels.cover(at, 12) > 0 || (!quay && this.water.some((w) => inside(w.pts, x, z))) || sights.some((s) => inside(s.pts, x, z)) ||
         lane.some((p) => Math.hypot(p.x - x, p.y - z) < 7) || solids.some((b) => b.box.distanceToPoint(drop) < 1 && inside(b.pts, x, z))
@@ -207,7 +208,7 @@ export class World {
     this.object.add(this.signals)
 
     const next = random(9)
-    const plot = { course, out: town, lamps, seats, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)) }
+    const plot = { course, out: town, lamps, seats, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), top: (x: number, z: number) => this.strip.top(x, z), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)) }
     let landmark: THREE.Mesh | null = null
     for (const house of houses) {
       if (slug === 'las-vegas' && house.h === 112 && fit(house.pts).long > 150) landmark = sphereMesh(house, this.clock)
@@ -265,7 +266,7 @@ export class World {
     const ground = this.add(terrain(course, area, this.place.quay ? [] : this.water, this.level), land, false)!
     this.add(verge, land, false)
     if (bank) this.add(bank, land, false)
-    if (far) this.add(farLand(course, far, area, wet), land, false)
+    if (far) this.add(farLand(course, far, area, wet, this.place.slopes === undefined ? undefined : new THREE.Color(this.place.slopes)), land, false)
     this.add(beyond.geometry, land, false)
     this.add(road, roadMaterial(this.look, this.place, theme, this.tunnels.list.map((t) => new THREE.Vector2(t.from, t.to).multiplyScalar(course.length)), (this.place.lanes ?? []).map((l) => new THREE.Vector2(...l).multiplyScalar(course.length))), false)
     const sea = waterMesh(this.water, beyond.sea, square, this.look, theme, this.clock, this.place.water)
@@ -693,6 +694,7 @@ export class World {
     }
     const plant = (x: number, z: number, size: number, thin: boolean, kind = species(x, z)): boolean => {
       const s = course.survey(x, z)
+      size *= place.crowns ?? 1
       const spread = (TREE[kind].wide / 2) * size
       if (s.away < this.fence(s.progress, x, z) + (theme.walls ? 1.5 : 2) + spread * (theme.walls ? 0.4 : 0.75)) return false
       // Woods are drawn thickest where the cameras go.
@@ -709,12 +711,12 @@ export class World {
 
     // Trees a circuit asks for by place stand close to its buildings, but never in one.
     const spot = new THREE.Vector2()
-    for (const [x, z, size, kind = species(x, z)] of extra) {
+    for (const [x, z, size, kind = species(x, z), tint, sunk = 0] of extra) {
       const s = course.survey(x, z)
       if (s.away < this.fence(s.progress, x, z) + 3 || this.pits?.(x, z, 1) || this.water.some((w) => inside(w.pts, x, z)) || this.taken.some((t) => Math.hypot(t.x - x, t.y - z) < 5)) continue
       if (this.blocks.some((b) => b.box.distanceToPoint(spot.set(x, z)) < 1.5 && [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([dx, dz]) => inside(b.pts, x + dx, z + dz)))) continue
       const shade = 0.74 + next() * 0.4
-      out.push({ x, y: s.away < 60 ? this.level(x, z, s.y) : s.y, z, species: kind, size, turn: next() * 6.28, tint: new THREE.Color(shade * (kind === 'conifer' ? 1.1 : 0.9 + next() * 0.3), shade, shade * 0.85) })
+      out.push({ x, y: (s.away < 60 ? this.level(x, z, s.y) : s.y) - sunk, z, species: kind, size, turn: next() * 6.28, tint: tint ? new THREE.Color(tint).multiplyScalar(shade * 1.8) : new THREE.Color(shade * (kind === 'conifer' ? 1.1 : 0.9 + next() * 0.3), shade, shade * 0.85) })
     }
 
     // Rows of palms, far enough back for cameras to stand in front of them.

@@ -21,6 +21,58 @@ export const stripes = (side: -1 | 1, colors: readonly string[], ...rows: Row[])
   color, band: band(side, ...rows.map(([lap, a, b]): Row => [lap, a + ((b - a) * i) / colors.length, a + ((b - a) * (i + 1)) / colors.length])),
 }))
 
+/**
+ * Only light off the grass reaches what faces down, and that is weak and green. Such faces are painted
+ * this much brighter, in colours that are blue and red on their own.
+ */
+export const UNDER = 25
+const COOL = new THREE.Color(0.348, 0.228, 0.61)
+/** The colour for a kit as bright as `UNDER`, and the same as one paint for the pits. */
+export const below = (hex: string) => `#${new THREE.Color(hex).multiply(COOL).getHexString()}`
+export const lit = (hex: string, by = 1) => new THREE.Color(hex).multiply(COOL).multiplyScalar(UNDER * by)
+
+/** Stripes that end in a hard line, as paint on tarmac does: laid over the ground as shapes of their own. */
+export interface Ribbon {
+  side: -1 | 1
+  colors: readonly string[]
+  rows: readonly Row[]
+}
+export const ribbon = (side: -1 | 1, colors: readonly string[], ...rows: Row[]): Ribbon => ({ side, colors, rows })
+/** The ground below them, for tarmac to lie there and no grass to grow. */
+export const bed = (list: readonly Ribbon[]): Band[] => list.map(({ side, rows }) => band(side, ...rows.map(([lap, a, b]): Row => [lap, Math.min(a, 5), b + 0.8])))
+
+export function lay(site: Site, list: readonly Ribbon[]) {
+  const { course } = site
+  site.out.kind = 0
+  for (const { side, colors, rows } of list) {
+    const paints = colors.map((c) => new THREE.Color(c).multiplyScalar(site.bright))
+    const [from, to] = [rows[0][0], rows[rows.length - 1][0]]
+    const n = Math.max(2, Math.round((((to - from) / 100) * course.length) / 4))
+    const across = Array.from({ length: n + 1 }, (_, i) => {
+      const lap = from + ((to - from) * i) / n
+      const k = Math.max(0, rows.findIndex(([l], j) => j > 0 && l >= lap) - 1)
+      const [[l0, a0, b0], [l1, a1, b1]] = [rows[k], rows[k + 1]]
+      const f = (lap - l0) / (l1 - l0)
+      const { left, right } = course.edges((((lap / 100) % 1) + 1) % 1)
+      const near = Math.max(a0 + (a1 - a0) * f, (side < 0 ? left : right) + 1.4)
+      return { lap, near, far: Math.max(near, b0 + (b1 - b0) * f) }
+    })
+    // Narrow enough to follow the ground wherever it bends.
+    const parts = Math.max(1, Math.ceil(Math.max(...across.map((s) => s.far - s.near)) / colors.length / 2.5))
+    const total = parts * colors.length
+    const spots = across.map(({ lap, near, far }) => Array.from({ length: total + 1 }, (_, j): P3 => {
+      const p = at(course, lap, side * (near + ((far - near) * j) / total))
+      return [p.x, (site.top ?? site.level)(p.x, p.z) + 0.1, p.z]
+    }))
+    for (let i = 0; i < n; i++) for (let j = 0; j < total; j++) {
+      const [a, b, c, d] = [spots[i][j], spots[i][j + 1], spots[i + 1][j + 1], spots[i + 1][j]]
+      const paint = paints[Math.floor(j / parts)]
+      if (side > 0) site.out.quad(a, b, c, d, paint)
+      else site.out.quad(b, a, d, c, paint)
+    }
+  }
+}
+
 export const ring = (x: number, z: number, r: number, n = 40) => Array.from({ length: n + 1 }, (_, i) => [x + Math.cos((i / n) * Math.PI * 2) * r, z + Math.sin((i / n) * Math.PI * 2) * r]).flat()
 
 export function block(course: Course, pts: THREE.Vector2[], h: number): Block {
@@ -57,6 +109,9 @@ export interface Seating {
   full: number
   seed: number
   shirts?: readonly string[]
+  /** The share of rows with every seat taken, and who sits there. */
+  packed?: number
+  folk?: readonly ('people' | 'fans')[]
   concrete?: string
   pitch?: number
   /** Metres of roof above the back row, for cameras to look past. */
@@ -69,7 +124,7 @@ export interface Seating {
   scaffold?: boolean
 }
 
-export function grandstand(course: Course, run: Slice[], { tiers, seats, full, seed, shirts, concrete = '#c0bdb4', pitch, more = 1, lifted = 0, scaffold, level }: Seating): Grandstand {
+export function grandstand(course: Course, run: Slice[], { tiers, seats, full, seed, shirts, concrete = '#c0bdb4', pitch, more = 1, lifted = 0, scaffold, level, packed = 0.88, folk }: Seating): Grandstand {
   const pts = [...run.map((s) => s.near), ...run.map((s) => s.far).reverse()]
   const tall = topOf(tiers)
   const b = block(course, pts, tall + more + lifted)
@@ -83,7 +138,7 @@ export function grandstand(course: Course, run: Slice[], { tiers, seats, full, s
   })
   return {
     block: { ...b, h: (typeof slope === 'number' ? slope : Math.max(...slope)) + tall + more - b.base },
-    plan: { runs: [run], base, tall, roofed: false, own: (out, crowd, bright) => terrace(out, crowd, { run, base: slope, foot, tiers, seats, full, bright, next: random(seed), concrete, shirts, pitch, scaffold }) },
+    plan: { runs: [run], base, tall, roofed: false, own: (out, crowd, bright) => terrace(out, crowd, { run, base: slope, foot, tiers, seats, full, bright, next: random(seed), concrete, shirts, pitch, scaffold, packed, folk }) },
   }
 }
 
@@ -177,8 +232,9 @@ export function screenTruck(k: Kit, wide = 8.5, tall = 5) {
 /** Poles with long flags along the back row of a stand, or anywhere else along a line. */
 export function flags(site: Site, spots: readonly Pair[], foot: number, tall: number, colors: readonly string[]) {
   spots.forEach(([x, z], i) => {
-    const k = kitAt(site, x, z)
-    k.box(0, foot, 0, 0.12, tall, 0.12, '#e4e5e4')
+    // The sun shines through the cloth, so that both sides are bright.
+    const k = kitAt(site, x, z, 0, 1, site.bright * 1.6)
+    k.box(0, foot, 0, 0.12, tall, 0.12, '#b4b6b5')
     const c = colors[i % colors.length]
     k.quad([0, foot + tall * 0.42, 0], [1.1, foot + tall * 0.42, 0.25], [1.1, foot + tall, 0.25], [0, foot + tall, 0], c)
   })
@@ -205,18 +261,26 @@ export function planting(course: Course, lines: readonly Line[], copses: readonl
   return out.filter(([x, z]) => course.survey(x, z).away > clear)
 }
 
-/** People standing about on grass, in short loose rows that look towards the road. */
-export function onlookers(site: Site, spots: readonly { x: number; z: number; dx: number; dz: number }[], seed: number) {
+/** People standing about on grass, in short loose rows that look towards the road. With `shirts` they sit close together on rugs instead, in those colours. */
+export function onlookers(site: Site, spots: readonly { x: number; z: number; dx: number; dz: number }[], seed: number, shirts?: readonly string[]) {
   const next = random(seed)
   const white = new THREE.Color('#ffffff')
+  const worn = shirts?.map((c) => new THREE.Color(c).multiplyScalar(2.1))
+  const rugs = ['#b9372f', '#2f4f8f', '#d9d4c8', '#c9702a', '#3f6b45', '#8d8f94'].map((c) => new THREE.Color(c).multiplyScalar(site.bright))
+  site.out.kind = 0
   for (const { x, z, dx, dz } of spots) {
     const half = 2 + next() * 2
     const [ax, az, bx, bz] = [x - dx * half, z - dz * half, x + dx * half, z + dz * half]
     const v = (Math.floor(next() * 4) + 1) / 4
     const u = next()
     const [ya, yb] = [site.level(ax, az), site.level(bx, bz)]
-    const tall = next() < 0.5 ? 1.7 : 1.15
-    site.seats.quad([ax, ya, az], [bx, yb, bz], [bx, yb + tall, bz], [ax, ya + tall, az], white, [u, 1 - v, u + half / 4, 1 - v, u + half / 4, 1.246 - v, u, 1.246 - v])
+    const tall = !worn && next() < 0.5 ? 1.7 : 1.15
+    if (worn) {
+      const deep = 1.6
+      const rug = (px: number, pz: number, s: number): P3 => [px - dz * s, site.level(px - dz * s, pz + dx * s) + 0.12, pz + dx * s]
+      site.out.quad(rug(ax, az, deep), rug(bx, bz, deep), rug(bx, bz, -deep), rug(ax, az, -deep), rugs[Math.floor(next() * rugs.length)])
+    }
+    site.seats.quad([ax, ya, az], [bx, yb, bz], [bx, yb + tall, bz], [ax, ya + tall, az], worn ? worn[Math.floor(next() * worn.length)] : white, [u, 1 - v, u + half / 4, 1 - v, u + half / 4, 1.246 - v, u, 1.246 - v])
   }
 }
 
@@ -241,4 +305,50 @@ export function woods(course: Course, rows: readonly string[], x0: number, z0: n
     }
   })
   return out
+}
+
+/** A lattice mast with four legs that lean in from `r0` to `r1`, half its width at the foot and the top. */
+export function lattice(k: Kit, x: number, z: number, r0: number, r1: number, low: number, high: number, color: string, thick = 0.25, parts = 5) {
+  const p = (i: number, c: number): P3 => {
+    const r = r0 + ((r1 - r0) * i) / parts
+    return [x + (c % 4 < 2 ? r : -r), low + ((high - low) * i) / parts, z + ((c + 1) % 4 < 2 ? r : -r)]
+  }
+  for (let c = 0; c < 4; c++) {
+    k.beam(p(0, c), p(parts, c), thick, color)
+    for (let i = 0; i < parts; i++) k.beam(p(i, c + (i % 2)), p(i + 1, c + 1 - (i % 2)), thick * 0.6, color)
+  }
+}
+
+/** A ring of mountains: metres from the middle of the circuit, height of its lowest and highest crests, and its colours. */
+export type Range = readonly [out: number, low: number, high: number, rock: string, meadow: string]
+
+/** Mountains one behind the other, bluer the further off they stand. `share` tells how high they are at a compass bearing, from 0 to 1. */
+export function ranges(site: Site, list: readonly Range[], share: (bearing: number) => number) {
+  const [n, m] = [240, 5]
+  site.out.kind = 0
+  const paint = new THREE.Color()
+  list.forEach(([out, low, high, rock, meadow], k) => {
+    const base = site.level(0, 0) - 60
+    const [dark, pale] = [rock, meadow].map((c) => new THREE.Color(c).multiplyScalar(site.bright))
+    const angle = (i: number) => (i / n) * Math.PI * 2
+    const crest = Array.from({ length: n + 1 }, (_, i) => {
+      const a = angle(i)
+      const rough = 0.5 + 0.23 * Math.sin(a * 5 + k * 2.1) + 0.15 * Math.sin(a * 11 + k * 4.7) + 0.08 * Math.sin(a * 23 + k * 1.3) + 0.045 * Math.sin(a * 41 + k)
+      return low + (high - low) * rough * share((a * 180) / Math.PI)
+    })
+    const rows = crest.map((h, i) => Array.from({ length: m + 1 }, (_, j): P3 => {
+      const [a, f] = [angle(i), j / m]
+      // Broad spurs run down from the crest. Slopes are steep, as a flat one shines pale against the sun.
+      const r = out + f * (h + 60) * 0.5 + (Math.sin(a * 13 + k * 3 + f) * 60 + Math.sin(a * 29 + k - f * 2) * 16) * (1 - f)
+      return [Math.sin(a) * r, base + (h + 60) * f ** 0.85, -Math.cos(a) * r]
+    }))
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      const a = angle(i)
+      // Meadows lie in patches on the lower slopes, and woods are never quite even.
+      const field = Math.sin(a * 19 + k * 5 + j * 1.3) + Math.sin(a * 31 - j * 2.1 + k)
+      const share = j < 3 ? THREE.MathUtils.smoothstep(field, 0.9, 1.7) * 0.8 : 0
+      paint.copy(dark).lerp(pale, share).multiplyScalar(0.94 + 0.12 * Math.sin(a * 9 + j) ** 2)
+      site.out.quad(rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1], paint.clone())
+    }
+  })
 }

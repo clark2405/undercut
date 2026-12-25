@@ -3,7 +3,7 @@ import type { Course } from '../../engine/course'
 import { type Block, fit } from '../env-buildings'
 import type { Span } from '../env-far'
 import { type Slice, slices } from '../env-stands'
-import { AD } from '../env-textures'
+import { AD, BAY, STOREY } from '../env-textures'
 import { Kit, type P3, rect } from '../landmark-kit'
 import { inside } from '../mesh'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
@@ -34,7 +34,7 @@ const GRAVEL: Band[] = [
   band(R, [49, 18, 34], [49.5, 18, 37], [50.5, 18, 39], [51.8, 18, 35]),
   band(L, [58.7, 16, 24], [59, 13, 34], [59.5, 12, 42], [61, 12, 43], [63, 12, 47]),
   band(L, [63, 33, 54], [64, 33, 54], [65, 38, 55], [66, 35, 49], [67, 28, 41], [68, 22, 33], [69.4, 15, 20]),
-  band(L, [87.75, 33, 52], [88.1, 28, 48], [88.5, 20, 34], [89, 13, 19], [89.6, 9, 14], [90.6, 9, 12]),
+  band(L, [87.75, 33, 52], [88.1, 28, 48], [88.6, 17, 33], [89, 12, 22], [89.5, 9.2, 17], [90.6, 9, 13]),
   band(R, [94.9, 36, 54], [95.8, 32, 46], [96.7, 27, 38]),
   band(R, [97, 18, 36], [98, 12, 28], [98.8, 10, 19]),
 ]
@@ -50,7 +50,7 @@ const TARMAC: Band[] = [
   band(L, [63, 9, 32], [64, 9, 33], [65, 9, 37], [66, 9, 34], [67, 9, 27], [68, 9, 21], [69.4, 9, 14]),
   band(R, [62.9, 12, 28], [63.2, 9, 52], [63.6, 20, 60], [64.2, 38, 64], [65, 50, 66], [66, 46, 65], [68, 43, 61], [71.3, 38, 54]),
   // Straight on at the hairpin.
-  band(L, [87.15, 8, 12], [87.35, 8, 40], [87.55, 8, 95], [87.8, 8, 100], [88, 8, 60], [88.3, 8, 27], [89, 8, 13]),
+  band(L, [87.15, 8, 12], [87.35, 8, 40], [87.55, 8, 95], [87.8, 8, 100], [88, 8, 60], [88.3, 8, 27], [89, 8, 12]),
   band(R, [94.8, 9, 35], [95.8, 9, 31], [96.8, 9, 26]),
 ]
 
@@ -106,7 +106,7 @@ const PAINT: Paint[] = [
   lane(GREY, 15, -267, -1042, -133, -1017, 17, -933, 75, -817, 158, -683, 283, -517, 400, -367, 483, -200, 583, -33, 700, 133, 817, 317, 870, 400),
   lane(GREY, 11, -770, -430, -776, -300, -752, -180, -722, -60, -722, 40, -742, 130, -752, 210, -720, 300, -650, 384, -560, 440, -440, 432, -250, 400),
   // The driving school and the kart track.
-  { color: '#767077', area: [-800, -783, -717, -808, -600, -833, -533, -808, -533, -717, -600, -633, -667, -600, -733, -583, -783, -600, -800, -667] },
+  { color: '#5a5559', area: [-800, -783, -717, -808, -600, -833, -533, -808, -533, -717, -600, -633, -667, -600, -733, -583, -783, -600, -800, -667] },
   lane('#c9bda6', 5, -683, -700, -667, -742, -633, -775, -600, -783, -583, -742, -600, -700, -633, -683, -667, -683, -683, -700),
   lane('#d8c9a8', 9, -448, -754, -473, -771, -465, -800, -475, -825, -473, -846, -423, -875, -394, -892),
   lane('#5c5759', 8, -600, -588, -605, -567, -594, -554, -578, -553, -552, -554, -531, -541, -523, -517, -538, -494, -532, -471, -502, -458, -452, -442, -407, -421, -382, -404),
@@ -149,8 +149,8 @@ const PAINT: Paint[] = [
   // Green strips where cars run wide over the kerbs.
   ...([[18.8, 20.6, L], [30, 31.8, L], [37.6, 40.4, L], [47.3, 48.3, R], [49.4, 51.4, L], [55.4, 57, L], [62.6, 65.8, L], [94.4, 96.2, L]] as const).map(([a, b, side]): Paint => ({ color: '#2fbf7a', band: band(side, [a, 7.8, 8.4], [a + 0.3, 7.8, 11.5], [b - 0.3, 7.8, 11.5], [b, 7.8, 8.4]) })),
   // The hairpin: green all the way round, with blue stripes at its edge.
-  { color: GREEN, band: band(L, [86.7, 7.6, 8.5], [87.2, 7.6, 14], [87.5, 7.6, 31], [87.9, 7.6, 31], [88.3, 7.6, 27], [88.8, 7.6, 21], [89.3, 7.6, 14], [89.9, 7.6, 8]) },
-  ...[0, 1, 2, 3, 4].map((i): Paint => ({ color: '#2f7fd6', band: band(L, [88.95 + i * 0.12, 9, 17 - i * 1.6], [89.01 + i * 0.12, 9, 16.4 - i * 1.6]) })),
+  { color: GREEN, band: band(L, [86.7, 7.6, 8.5], [87.2, 7.6, 14], [87.5, 7.6, 31], [87.9, 7.6, 31], [88.3, 7.6, 25], [88.6, 7.6, 17], [89, 7.6, 12.5], [89.5, 7.6, 9.5], [90, 7.6, 8]) },
+  ...[0, 1, 2, 3, 4].map((i): Paint => ({ color: '#2f7fd6', band: band(L, [88.4 + i * 0.17, 9.5, 20.5 - i * 2.5], [88.47 + i * 0.17, 9.5, 19.8 - i * 2.5]) })),
 ]
 
 /** The two rows of umbrellas: the middle of the first and the last one, and the side the seats look to. */
@@ -159,17 +159,17 @@ const ROWS = [
   { from: [313, 170], to: [484, 404], side: R },
 ] as const
 const COUNT = 13
-const RADIUS = 15
+const RADIUS = 15.5
 /** Metres from the front wall to the masts. */
 const MAST = 15
 const umbrellas = ROWS.flatMap(({ from, to }, row) => Array.from({ length: COUNT }, (_, i) => {
   const f = i / (COUNT - 1)
   // Every second one stands higher, so that their rims overlap.
-  return { x: from[0] + (to[0] - from[0]) * f, z: from[1] + (to[1] - from[1]) * f, rim: (i + row) % 2 ? 25.4 : 22 }
+  return { x: from[0] + (to[0] - from[0]) * f, z: from[1] + (to[1] - from[1]) * f, rim: (i + row) % 2 ? 24.2 : 21.2 }
 }))
 
-const MIXED = ['#c4262e', '#c4262e', '#c4262e', '#c4262e', '#e8682a', '#e8682a', '#e8682a', '#f2b21b', '#f2b21b', '#e9dcc0']
-const GOLD = ['#f2b21b', '#f2b21b', '#e8682a', '#e8682a', '#c4262e', '#eee6d2']
+const MIXED = ['#b02f33', '#b02f33', '#b02f33', '#a53338', '#cf6f3f', '#cf6f3f', '#c96638', '#d9a93f', '#d9a93f', '#ded2ba']
+const GOLD = ['#dcb95c', '#dcb95c', '#e6dcc2', '#e6dcc2', '#cf7443', '#ab3a3b']
 /** Seats in patches of a few metres and rows, each of one colour with some strays. */
 const patches = (list: string[], seed: number) => (along: number, row: number, tier: number) => {
   const patch = Math.floor(along / 8) * 7 + Math.floor(row * 3) * 131 + tier * 1031 + seed
@@ -178,7 +178,7 @@ const patches = (list: string[], seed: number) => (along: number, row: number, t
   return list[Math.floor(roll * list.length)]
 }
 
-const LOTUS: Tier[] = [{ lift: 4.2, walk: 0.6, deep: 10, rise: 3.8 }, { lift: 1.4, walk: 2.4, deep: 15.5, rise: 7 }]
+const LOTUS: Tier[] = [{ lift: 3.4, walk: 0.6, deep: 7.4, rise: 3.8 }, { lift: 0.6, walk: 1.6, deep: 9.2, rise: 5 }]
 const MAIN: Tier[] = [{ lift: 2.4, walk: 1.5, deep: 21, rise: 7 }, { lift: 3, walk: 3, deep: 24, rise: 11.5 }]
 const LOW: Tier[] = [{ lift: 1.6, walk: 1, deep: 11, rise: 3.2 }, { lift: 0.8, walk: 1.8, deep: 11, rise: 3.4 }]
 
@@ -194,13 +194,16 @@ function block(course: Course, pts: THREE.Vector2[], h: number): Block {
   return { pts, h, base: Math.min(...low.map((s) => s.y)), away: low.map((s) => s.away), box: new THREE.Box2().setFromPoints(pts) }
 }
 
-function grandstand(course: Course, run: Slice[], tiers: Tier[], seats: ReturnType<typeof patches>, full: number, seed: number, more = 1): Grandstand {
+/** The home crowd wears red, white and black. */
+const RACEGOERS = ['#ffffff', '#fff1e6', '#ff8f82', '#ff8f82', '#6f6d73', '#6f6d73', '#ffb48a']
+
+function grandstand(course: Course, run: Slice[], tiers: Tier[], seats: ReturnType<typeof patches>, full: number, seed: number, more = 1, packed = 0.93, open = false): Grandstand {
   const pts = [...run.map((s) => s.near), ...run.map((s) => s.far).reverse()]
   const tall = topOf(tiers)
   const b = block(course, pts, tall + more)
   return {
     block: b,
-    plan: { runs: [run], base: b.base, tall, roofed: false, own: (out, crowd, bright) => terrace(out, crowd, { run, base: b.base, tiers, seats, full, bright, next: random(seed), concrete: '#c0b6a4', pitch: 1.25 }) },
+    plan: { runs: [run], base: b.base, tall, roofed: false, own: (out, crowd, bright) => terrace(out, crowd, { run, base: b.base, tiers, seats, full, bright, next: random(seed), concrete: open ? '#fff0d2' : '#d6ccb8', pitch: open ? 1.6 : 2, packed, open, stairs: open ? 4 : 3, shirts: RACEGOERS }) },
   }
 }
 
@@ -230,7 +233,7 @@ const isFirst = (b: Block) => b.box.max.x < -380 && b.box.min.y > 90
 function stands(course: Course, map: Block[]): Grandstand[] {
   const out: Grandstand[] = []
   const [a, b] = mainEnds(course, FRONT)
-  out.push(grandstand(course, straight([a.x, a.z], [b.x, b.z], depthOf(MAIN), L, 7), MAIN, patches(MIXED, 5), 0.72, 11, 6))
+  out.push(grandstand(course, straight([a.x, a.z], [b.x, b.z], depthOf(MAIN), L, 7), MAIN, patches(MIXED, 5), 0.85, 11, 6))
   ROWS.forEach(({ from, to, side }, i) => {
     const [dx, dz] = [to[0] - from[0], to[1] - from[1]]
     const long = Math.hypot(dx, dz)
@@ -238,17 +241,17 @@ function stands(course: Course, map: Block[]): Grandstand[] {
     // Out of the front, towards the road.
     const [fx, fz] = [uz * side, -ux * side]
     const end = (p: readonly [number, number], by: number) => [p[0] + ux * by + fx * MAST, p[1] + uz * by + fz * MAST] as const
-    out.push(grandstand(course, straight(end(from, -13), end(to, 13), depthOf(LOTUS), side), LOTUS, patches(GOLD, 40 + i * 9), 0.85, 21 + i))
+    out.push(grandstand(course, straight(end(from, -13), end(to, 13), depthOf(LOTUS), side), LOTUS, patches(GOLD, 40 + i * 9), 0.85, 21 + i, 1, 0.93, true))
   })
   for (const b of map) {
     if (isFirst(b)) {
       // Blue at the end by the pits, then violet, and red towards the first corner.
       const near = b.box.max.x > -450
-      const colors = near ? ['#a82f48', '#b23a4a', '#5a4796', '#4a4f9c'] : ['#4a4f9c', '#5a4796', '#a82f48', '#b5232b']
+      const colors = near ? ['#93324a', '#9a3a4c', '#55488a', '#474c8c'] : ['#474c8c', '#55488a', '#93324a', '#9c2c36']
       const far = OUTER.filter(([[x, z]]) => inside(b.pts, x, z)).map((line) => curved(line, depthOf(LOW), L))
       for (const run of far.length ? far : slices(course, b.pts)) if (run.length > 2) {
         const long = run.length * run[0].near.distanceTo(run[1].near)
-        out.push(grandstand(course, run, LOW, (along) => colors[Math.min(3, Math.floor((along / long) * 4))], 0.45, 31 + out.length))
+        out.push(grandstand(course, run, LOW, (along) => colors[Math.min(3, Math.floor((along / long) * 4))], 0.6, 31 + out.length, 1, 0.45))
       }
     } else if (isBowl(b)) out.push({ block: { ...b, h: DECK.high }, plan: { runs: [], base: b.base, tall: DECK.high, roofed: false, own: () => {} } })
   }
@@ -262,39 +265,50 @@ const kitAt = (site: Site, x: number, z: number, fx = 0, fz = 1, bright = site.b
  * painted this much brighter, in colours that are blue on their own.
  */
 const UNDER = 6.5
-const [LINING, CLOTH, SEAM] = ['#bcc9ff', '#bdb8c8', '#6c6976']
+const [LINING, CLOTH, SEAM] = ['#bcc9ff', '#cbc4cc', '#55525c']
 
-/** One umbrella: a shallow white funnel hung by cables from its own mast. */
-function umbrella(k: Kit, under: Kit, rim: number, foot: number, turn: number) {
+/** Height of the lower plate of an umbrella under its rim, and of the ring its cables hang from above that. */
+const CONE = 5.9
+const HEAD = 5.4
+
+/** One umbrella: a shallow white funnel hung by cables from its own tall mast. */
+function umbrella(site: Site, k: Kit, rim: number, foot: number, turn: number) {
   const n = 24
-  const [white, cloth, steel] = ['#f7f6f1', '#e8e4d8', '#dcdcd8']
-  const p = (r: number, y: number, a: number): P3 => [Math.cos(a) * r, y, Math.sin(a) * r]
-  const hub = rim - 5
-  // The cloth sags a little between the hub and the rim.
-  k.round(0, hub, 0, [[1.9, 0], [9, 2.4], [RADIUS, 4.9]], cloth, n)
-  under.round(0, hub - 0.08, 0, [[1.9, 0], [10.4, 2.9], [RADIUS, 4.9]], CLOTH, n)
-  k.round(0, hub, 0, [[RADIUS, 4.75], [RADIUS + 0.42, 5.05], [RADIUS, 5.45], [RADIUS - 0.3, 5.1]], white, n)
-  for (let i = 0; i < 24; i++) {
-    const a = turn + (i / 24) * Math.PI * 2
-    for (const [r, y, s, z] of [[2, -0.12, 10.4, 2.78], [10.4, 2.78, RADIUS, 4.74]]) {
-      const across = (q: number, h: number, e: number): P3 => [Math.cos(a) * q - Math.sin(a) * e, hub + h, Math.sin(a) * q + Math.cos(a) * e]
-      under.quad(across(r, y, -0.09), across(s, z, -0.09), across(s, z, 0.09), across(r, y, 0.09), SEAM)
-    }
+  const [white, cloth, steel] = ['#ffffff', '#f6f3ea', '#ffffff']
+  const hub = rim - CONE
+  const p = (r: number, y: number, a: number): P3 => [Math.cos(a) * r, hub + y, Math.sin(a) * r]
+  k.round(0, hub, 0, [[1.9, 0.3], [RADIUS - 0.2, 5.2]], cloth, n)
+  // The rim is a thick white tube.
+  k.round(0, hub, 0, [[RADIUS - 0.3, 5.05], [RADIUS, 5.35], [RADIUS - 0.15, CONE - 0.05], [RADIUS - 0.7, 5.6]], white, n)
+  // Below, the cloth is darker towards the middle, and no two lengths of it catch the light the same.
+  const shade = (hex: string, by: number) => new THREE.Color(hex).multiplyScalar(UNDER * by)
+  site.out.kind = 0
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [turn + (i / n) * Math.PI * 2, turn + ((i + 1) / n) * Math.PI * 2]
+    const by = [1, 0.93, 1.03, 0.96][i % 4]
+    site.out.quad(k.at(p(2, 0.22, a)), k.at(p(RADIUS - 0.2, 5.08, a)), k.at(p(RADIUS - 0.2, 5.08, b)), k.at(p(2, 0.22, b)), shade(CLOTH, 0.62 * by), undefined, shade(CLOTH, by))
+    site.out.quad(k.at(p(0.6, 0, a)), k.at(p(2.15, 0, a)), k.at(p(2.15, 0, b)), k.at(p(0.6, 0, b)), shade(CLOTH, 0.7))
+    const across = (q: number, h: number, e: number): P3 => [Math.cos(a) * q - Math.sin(a) * e, hub + h, Math.sin(a) * q + Math.cos(a) * e]
+    site.out.quad(k.at(across(2, 0.12, -0.07)), k.at(across(RADIUS - 0.3, 5, -0.07)), k.at(across(RADIUS - 0.3, 5, 0.07)), k.at(across(2, 0.12, 0.07)), shade(SEAM, 1))
   }
-  // The ring at the bottom, the concrete column, and the mast with its needle.
-  k.round(0, foot, 0, [[1.2, 0], [1.2, hub - foot - 0.7], [2.1, hub - foot - 0.5], [2.1, hub - foot + 0.1]], '#d6d2c8', 12)
-  k.round(0, hub, 0, [[0.95, 0], [0.75, 9.2], [0.4, 10.6], [0.28, 13.4], [0.4, 13.5], [0.06, 14]], white, 6)
-  for (let i = 0; i < 12; i++) {
-    const a = turn + ((i + 0.5) / 12) * Math.PI * 2
-    const [top, end] = [p(0.7, hub + 9.2, a), p(RADIUS, hub + 5.2, a)]
-    const [ex, ez] = [-Math.sin(a) * 0.06, Math.cos(a) * 0.06]
-    k.quad([top[0] - ex, top[1], top[2] - ez], [end[0] - ex, end[1], end[2] - ez], [end[0] + ex, end[1], end[2] + ez], [top[0] + ex, top[1], top[2] + ez], steel)
+  // The plate at the bottom on its thin column, and the mast: a tube up to the cables and a long needle over them.
+  k.round(0, foot, 0, [[0.62, 0], [0.62, hub - foot]], '#dedad0', 10)
+  k.round(0, hub, 0, [[2.15, 0], [2.15, 0.35]], '#dedad0', 12)
+  const top = CONE + HEAD
+  k.round(0, hub, 0, [[0.6, 0.3], [0.58, top - 0.1], [0.78, top], [0.5, top + 0.25], [0.17, top + 5], [0.27, top + 5.2], [0.06, top + 5.4]], white, 7)
+  for (let i = 0; i < 16; i++) {
+    // They come in pairs.
+    const a = turn + ((i + (i % 2 ? -0.28 : 0.28)) / 16) * Math.PI * 2
+    const [head, end] = [p(0.6, top, a), p(RADIUS - 0.35, CONE - 0.1, a)]
+    const [ex, ez] = [-Math.sin(a) * 0.055, Math.cos(a) * 0.055]
+    k.quad([head[0] - ex, head[1], head[2] - ez], [end[0] - ex, end[1], end[2] - ez], [end[0] + ex, end[1], end[2] + ez], [head[0] + ex, head[1], head[2] + ez], steel)
+    k.quad(head, end, [end[0], end[1] + 0.11, end[2]], [head[0], head[1] + 0.11, head[2]], steel)
   }
   // Floodlights in groups of three on the rim.
-  for (const a of [turn + 0.35, turn + 2.2, turn + 4.1]) for (const d of [-0.11, 0, 0.11]) {
-    const [x, y, z] = p(RADIUS - 0.4, rim + 0.3, a + d)
-    k.quad([x - 0.06, y, z], [x + 0.06, y, z], [x + 0.06, y + 0.8, z], [x - 0.06, y + 0.8, z], '#7c8185')
-    k.prism(rect(x, z, 0.75, 0.6), y + 0.7, 0.75, '#3f4448')
+  for (const a of [turn + 0.35, turn + 2.2, turn + 4.1]) for (const d of [-0.09, 0, 0.09]) {
+    const [x, y, z] = p(RADIUS - 0.4, CONE, a + d)
+    k.quad([x - 0.05, y, z], [x + 0.05, y, z], [x + 0.05, y + 0.7, z], [x - 0.05, y + 0.7, z], '#9ba0a4')
+    k.prism(rect(x, z, 0.62, 0.5), y + 0.6, 0.65, '#777d82')
   }
 }
 
@@ -408,15 +422,12 @@ function mainRoof(site: Site) {
       const [[x0, y0], [x1, y1]] = [shape[j], shape[j + 1]]
       k.quad([-x0, y0, z0], [-x0, y0, z1], [-x1, y1, z1], [-x1, y1, z0], i % 2 ? '#a3adb8' : '#9ba6b1')
       const deep = j === 0 ? [1, 1.9] : [1.9, 1.9]
-      under.quad([-x0, y0 - deep[0], z0], [-x0, y0 - deep[0], z1], [-x1, y1 - deep[1], z1], [-x1, y1 - deep[1], z0], LINING)
+      under.quad([-x0, y0 - deep[0], z0], [-x0, y0 - deep[0], z1], [-x1, y1 - deep[1], z1], [-x1, y1 - deep[1], z0], i % 2 ? LINING : '#b5c2f6')
     }
     k.quad([-17, 31.4, z0], [-17, 31.4, z1], [-17, 32.4, z1], [-17, 32.4, z0], edge)
     k.quad([-80, 27.3, z0], [-80, 27.3, z1], [-80, 29.2, z1], [-80, 29.2, z0], edge)
-    // Girders under the roof run out from the frame at the back.
-    for (const [x0, y0, x1, y1] of [[19, 30.9, 48, 30.6], [48, 30.6, 76, 27.2]]) {
-      under.quad([-x0, y0, z0 - 0.25], [-x0, y0, z0 + 0.25], [-x1, y1, z0 + 0.25], [-x1, y1, z0 - 0.25], '#a3addb')
-      for (const e of [-0.25, 0.25]) k.quad([-x0, y0, z0 + e], [-x1, y1, z0 + e], [-x1, y1 + 0.7, z0 + e], [-x0, y0 + 0.7, z0 + e], '#c3c9cf')
-    }
+    // The joints between its sheets.
+    for (const [x0, y0, x1, y1] of [[17.2, 31.33, 30, 31.23], [30, 31.23, 48, 30.83], [48, 30.83, 64, 29.43], [64, 29.43, 79.5, 27.23]]) under.quad([-x0, y0, z0 - 0.07], [-x0, y0, z0 + 0.07], [-x1, y1, z0 + 0.07], [-x1, y1, z0 - 0.07], '#8e98c0')
   }
   // The back of the stand: a tall open frame of concrete with floors and stairs in between.
   const ribs = Math.round((half * 2) / 8)
@@ -456,6 +467,19 @@ function cabin(site: Site, b: Block) {
   k.box(f.long / 2 + 1.6, 0, 0, 2.4, 2.4, f.wide * 0.6, '#5d6264')
 }
 
+/** The sheds of the metro depot: long bays side by side, with roofs of blue and white sheet. */
+const DEPOT = [[-1136, 221], [-1012, 428], [-865, 340], [-991, 134]].map(([x, z]) => new THREE.Vector2(x, z))
+function depot(site: Site) {
+  const f = fit(DEPOT)
+  const k = kitAt(site, f.x, f.z, -f.uz, f.ux)
+  k.box(0, 0, 0, f.long, 7.5, f.wide, '#d5d8d8', 'shed')
+  const bays = Math.max(3, Math.round(f.wide / 16))
+  for (let i = 0; i < bays; i++) {
+    const z = -f.wide / 2 + ((i + 0.5) * f.wide) / bays
+    k.roof(0, 7.5, z, f.long + 1, 2.6, f.wide / bays, i % 4 === 3 ? '#dfe2e3' : '#6f97d6')
+  }
+}
+
 /** Workshops and halls with a coloured roof. */
 function hall(site: Site, b: Block, roof: string, wall: string) {
   const f = fit(b.pts)
@@ -470,6 +494,8 @@ const pond = Array.from({ length: LAKE.length / 2 }, (_, i) => new THREE.Vector2
 function house(site: Site, b: Block): boolean {
   const size = Math.abs(THREE.ShapeUtils.area(b.pts))
   const { x, y: z } = b.box.getCenter(new THREE.Vector2())
+  // The stalls put up on the plaza for shows are not there on race day.
+  if (Math.hypot(x - HALL.x, z - HALL.z) < 215) return true
   if (size > 180 && size < 460 && inside(pond, x, z)) pavilion(site, b)
   else if (x < -700 && z > -230 && z < -20 && b.h > 6.5) hall(site, b, x < -790 ? '#dfe0dc' : '#a8402f', '#cfc8ba')
   else if (x > 590 && x < 740 && z > 160 && z < 320) hall(site, b, size > 2000 ? '#3c6fc4' : '#b9bdc0', '#d6d8d6')
@@ -521,51 +547,74 @@ function yard(site: Site) {
  * middle of the circuit, height, how many, how wide, and what they look like.
  */
 const FLATS: [bearing: number, spread: number, away: number, high: number, count: number, wide: number, color: string, layer: 'balcony' | 'office' | 'glass'][] = [
-  [352, 12, 2150, 90, 16, 30, '#b9a98f', 'balcony'], [4, 10, 1680, 71, 18, 34, '#c3b7a2', 'balcony'], [14, 9, 2240, 112, 16, 26, '#a6acb0', 'office'],
-  [24, 9, 1590, 81, 23, 36, '#bda88a', 'balcony'], [33, 8, 1980, 117, 19, 26, '#9ea6ac', 'balcony'], [41, 8, 1550, 90, 21, 34, '#b59f82', 'balcony'],
-  [49, 8, 2150, 120, 18, 28, '#a9b0b4', 'office'], [56, 7, 1680, 102, 19, 30, '#c0ae95', 'balcony'], [63, 7, 2320, 137, 16, 32, '#93a6b2', 'glass'],
-  [70, 8, 1630, 98, 23, 34, '#b8a58c', 'balcony'], [78, 8, 1980, 120, 19, 26, '#8d949c', 'balcony'], [86, 8, 1680, 105, 19, 34, '#bba78c', 'balcony'],
-  [95, 9, 2240, 122, 16, 30, '#a0adb7', 'glass'], [104, 9, 1850, 93, 18, 32, '#c0b19b', 'balcony'], [116, 12, 2320, 98, 14, 28, '#a8adaf', 'office'],
-  [140, 22, 3200, 86, 13, 28, '#b3aa9b', 'balcony'], [172, 24, 3300, 90, 13, 30, '#a5abae', 'office'], [205, 20, 2700, 68, 17, 32, '#b9ab95', 'balcony'],
-  [232, 18, 3000, 95, 14, 28, '#9da5aa', 'office'], [262, 22, 3300, 81, 14, 30, '#b4a791', 'balcony'], [292, 20, 3500, 86, 11, 30, '#a7adb0', 'balcony'], [325, 20, 3400, 79, 13, 30, '#b8ac98', 'balcony'],
+  [350, 13, 2150, 90, 22, 28, '#bcb19e', 'balcony'], [2, 11, 1700, 71, 26, 31, '#c3bfb2', 'balcony'], [12, 10, 2240, 112, 24, 24, '#afbcc8', 'office'],
+  [22, 10, 1620, 81, 32, 31, '#beb29c', 'balcony'], [31, 9, 1980, 117, 28, 25, '#aab9c6', 'balcony'], [39, 9, 1580, 90, 30, 30, '#bbad98', 'balcony'],
+  [47, 9, 2150, 120, 28, 26, '#b2bfca', 'office'], [54, 8, 1700, 102, 28, 28, '#c1baac', 'balcony'], [61, 8, 2320, 137, 26, 28, '#a5baca', 'glass'],
+  [68, 9, 1640, 98, 32, 31, '#beb5a3', 'balcony'], [76, 9, 1980, 120, 28, 25, '#a5b3c0', 'balcony'], [84, 9, 1700, 105, 28, 31, '#bfb5a2', 'balcony'],
+  [93, 10, 2240, 122, 25, 28, '#acbecc', 'glass'], [102, 10, 1870, 93, 26, 30, '#c1bcae', 'balcony'], [114, 13, 2320, 98, 22, 26, '#b4bec7', 'office'],
+  [35, 32, 3150, 150, 34, 32, '#aebcca', 'office'], [85, 40, 3250, 150, 38, 32, '#b1bdca', 'glass'],
+  [140, 22, 3200, 86, 16, 28, '#b9b7ae', 'balcony'], [172, 24, 3300, 90, 16, 30, '#b0bcc7', 'office'], [205, 20, 2700, 68, 18, 32, '#bdb7a9', 'balcony'],
+  [232, 18, 3000, 95, 16, 28, '#acbac6', 'office'], [262, 22, 3300, 81, 16, 30, '#bab4a6', 'balcony'], [292, 20, 3500, 86, 13, 30, '#b1bdc7', 'balcony'], [325, 20, 3400, 79, 15, 30, '#bcb8ac', 'balcony'],
 ]
-const HALLS: [bearing: number, spread: number, away: number, count: number][] = [[345, 40, 1900, 22], [18, 20, 1800, 10], [128, 30, 1700, 14], [180, 40, 2500, 16], [262, 40, 1600, 24], [75, 40, 1750, 10], [305, 20, 2100, 8]]
+const HALLS: [bearing: number, spread: number, away: number, count: number][] = [[345, 40, 1900, 26], [18, 20, 1800, 12], [128, 30, 1700, 18], [180, 40, 2500, 22], [262, 40, 1600, 28], [75, 40, 1750, 14], [305, 20, 2100, 12]]
 /** Rows of houses and low flats: how far they reach, and how many rows. */
-const STREETS: [bearing: number, spread: number, near: number, far: number, count: number][] = [[222, 40, 1450, 2300, 70], [322, 34, 1500, 2300, 60], [60, 90, 1500, 1800, 46], [195, 30, 1700, 2300, 26]]
+const STREETS: [bearing: number, spread: number, near: number, far: number, count: number][] = [
+  [222, 40, 1450, 2300, 100], [322, 34, 1500, 2300, 90], [195, 30, 1700, 2300, 40], [40, 46, 1450, 2000, 90], [88, 46, 1450, 2100, 120], [128, 40, 1500, 2300, 80], [160, 40, 1900, 2600, 50], [285, 40, 1800, 2600, 60],
+]
+
+/** The sides of a block and its roof, without those that nobody at the circuit can see. */
+function slab(k: Kit, [ex, ez]: readonly [number, number], [x, y, z]: P3, [w, h, d]: P3, color: string, layer: 'balcony' | 'office' | 'glass' | 'house' | 'plain', lid = color) {
+  const { s } = k
+  const [dx, dz] = [ex - s.x, ez - s.z]
+  const long = Math.hypot(dx, dz)
+  const [tx, tz] = [(dx * s.fz - dz * s.fx) / long, (dx * s.fx + dz * s.fz) / long]
+  const foot = rect(x, z, w, d)
+  const v = Math.max(1, Math.round(h / STOREY)) / 2
+  for (const [i, nx, nz] of [[0, 0, -1], [1, 1, 0], [2, 0, 1], [3, -1, 0]]) {
+    if (nx * tx + nz * tz < -0.45) continue
+    const [[x0, z0], [x1, z1]] = [foot[i], foot[(i + 1) % 4]]
+    const u = Math.max(1, Math.round((Math.hypot(x1 - x0, z1 - z0) / BAY) * 4)) / 4
+    k.quad([x0, y, z0], [x1, y, z1], [x1, y + h, z1], [x0, y + h, z0], color, layer, [0, 0, u, 0, u, v, 0, v])
+  }
+  const [a, b, c, e] = foot
+  k.quad([a[0], y + h, a[1]], [b[0], y + h, b[1]], [c[0], y + h, c[1]], [e[0], y + h, e[1]], lid)
+}
 
 function town(site: Site) {
   const next = random(83)
   const b = site.course.bounds()
-  const [cx, cz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2]
-  const kit = (bearing: number, away: number, turn: number) => {
+  const eye = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2] as const
+  // They stand in haze with the sun behind them, and look paler than they are.
+  const kit = (bearing: number, away: number, turn: number, bright: number) => {
     const a = THREE.MathUtils.degToRad(bearing)
-    const k = kitAt(site, cx + Math.sin(a) * away, cz - Math.cos(a) * away, Math.sin(turn), Math.cos(turn), site.bright * 1.3)
-    return k
+    return kitAt(site, eye[0] + Math.sin(a) * away, eye[1] - Math.cos(a) * away, Math.sin(turn), Math.cos(turn), site.bright * bright)
   }
   for (const [bearing, spread, away, high, count, wide, color, layer] of FLATS) {
     // The streets here run square to each other, a few degrees off north.
     const turn = 0.2 + (next() - 0.5) * 0.2
     for (let i = 0; i < count; i++) {
-      const k = kit(bearing + (((i + 0.5) / count - 0.5) + (next() - 0.5) * 0.12) * spread, away * (0.94 + (i % 3) * 0.07 + next() * 0.03), turn)
-      const h = high * (0.86 + (i % 4) * 0.05 + next() * 0.04)
+      const k = kit(bearing + (((i + 0.5) / count - 0.5) + (next() - 0.5) * 0.12) * spread, away * (0.92 + (i % 4) * 0.06 + next() * 0.03), turn, site.night ? 1.3 : 2.5)
+      // Whole groups share a height, and now and then one stands out.
+      const h = high * (0.72 + (Math.floor(i / 4) % 3) * 0.12 + next() * 0.06 + (next() < 0.12 ? 0.2 : 0))
       const deep = layer === 'balcony' ? 15 : 24
-      k.box(0, 0, 0, wide, h, deep, color, layer)
-      // A plant room on top, and the second half of a block of flats at another height.
-      if (away < 2300) k.box(wide * 0.1, h, 0, wide * 0.34, 4.5, deep * 0.6, color)
-      if (layer === 'balcony') k.box(-wide * 0.62, 0, 3, wide * 0.3, h * 0.92, deep * 0.9, color, layer)
+      slab(k, eye, [0, -5, 0], [wide, h + 5, deep], color, layer)
+      if (away > 2700) continue
+      // Tops differ: a plant room, a narrower crown, or a step down to one side.
+      const roll = i % 3
+      if (roll === 0) slab(k, eye, [wide * 0.1, h, 0], [wide * 0.34, 4.5, deep * 0.6], color, 'plain')
+      else if (roll === 1) slab(k, eye, [0, h, 0], [wide * 0.62, 9, deep * 0.7], color, layer)
+      if (layer === 'balcony') slab(k, eye, [-wide * 0.62, -5, 3], [wide * 0.3, h * 0.9 + 5, deep * 0.9], color, layer)
     }
   }
   // One slim white tower stands out from the rest.
-  kit(66, 2250, 0).round(0, 0, 0, [[5, 0], [3.2, 90], [5, 96], [5, 104], [1.2, 108], [0.4, 138]], '#e8e8e4', 10)
+  kit(66, 2250, 0, 1.6).round(0, 0, 0, [[5, 0], [3.2, 90], [5, 96], [5, 104], [1.2, 108], [0.4, 138]], '#e8e8e4', 10)
   for (const [bearing, spread, away, count] of HALLS) for (let i = 0; i < count; i++) {
-    const k = kit(bearing + (next() - 0.5) * spread, away * (0.9 + next() * 0.4), 0.2)
-    const [w, d, h] = [45 + next() * 65, 25 + next() * 20, 8 + next() * 4]
-    k.box(0, 0, 0, w, h, d, '#d3d5d3', 'plain', next() < 0.5 ? '#4e79c4' : '#d7dadd')
+    const k = kit(bearing + (next() - 0.5) * spread, away * (0.9 + next() * 0.4), 0.2, 1.4)
+    slab(k, eye, [0, -3, 0], [45 + next() * 65, 11 + next() * 4, 25 + next() * 20], '#d3d5d3', 'plain', next() < 0.5 ? '#5b84c8' : '#d7dadd')
   }
   for (const [bearing, spread, near, far, count] of STREETS) for (let i = 0; i < count; i++) {
-    const k = kit(bearing + (next() - 0.5) * spread, near + (far - near) * next(), 0.2 + (i % 5 === 0 ? 1.57 : 0))
-    const [w, h] = [42 + next() * 26, 3.3 * (3 + Math.floor(next() * 4))]
-    k.box(0, 0, 0, w, h, 11, ['#cbbfa9', '#bfb9ae', '#d2cabb'][i % 3], 'house', ['#7d5a4c', '#6f7377', '#8a4a3c'][i % 3])
+    const k = kit(bearing + (next() - 0.5) * spread, near + (far - near) * next(), 0.2 + (i % 5 === 0 ? 1.57 : 0), 1.6)
+    slab(k, eye, [0, 0, 0], [42 + next() * 34, 3.3 * (3 + Math.floor(next() * 5)), 11], ['#d3c6ae', '#c6c3bb', '#dad1c0'][i % 3], 'house', ['#8a6557', '#7d8286', '#94503f'][i % 3])
   }
 }
 
@@ -605,26 +654,26 @@ function plaza(site: Site) {
 }
 
 /** Lays letters out as solid shapes, `place` telling where a point across and up the line of text goes. */
-function write(site: Site, text: string, tall: number, color: string, place: (across: number, up: number) => P3) {
-  const { shapes, wide } = lettering(text, tall)
-  const paint = new THREE.Color(color).multiplyScalar(site.bright)
+function write(site: Site, text: string, tall: number, color: string, place: (across: number, up: number) => P3, bold = 1) {
+  const { shapes, wide } = lettering(text, tall, bold)
+  const paint = new THREE.Color(color).multiplyScalar(site.bright * bold)
   site.out.kind = 0
   const p = ([u, v]: Flat) => place(u - wide / 2, v)
   for (const [a, b, c, d] of shapes) site.out.quad(p(a), p(b), p(c), p(d), paint)
 }
 
 /** Names on the ground, read by someone who looks along `turn` degrees from north. */
-function groundName(site: Site, text: string, x: number, z: number, tall: number, turn: number, color: string) {
+function groundName(site: Site, text: string, x: number, z: number, tall: number, turn: number, color: string, bold = 1) {
   const a = THREE.MathUtils.degToRad(turn)
   write(site, text, tall, color, (u, v) => {
     const [px, pz] = [x + Math.cos(a) * u + Math.sin(a) * v, z + Math.sin(a) * u - Math.cos(a) * v]
     return [px, site.level(px, pz) + 0.09, pz]
-  })
+  }, bold)
 }
 
 /** A round mark on the ground: a ring with a wing in it. */
 function groundRing(site: Site, x: number, z: number, r: number) {
-  const paint = new THREE.Color('#f4f4f0').multiplyScalar(site.bright)
+  const paint = new THREE.Color('#ffffff').multiplyScalar(site.bright * 1.45)
   site.out.kind = 0
   const p = (px: number, pz: number): P3 => [px, site.level(px, pz) + 0.09, pz]
   const at = (i: number, q: number) => p(x + Math.cos((i / 12) * Math.PI) * q, z + Math.sin((i / 12) * Math.PI) * q)
@@ -726,9 +775,9 @@ function build(site: Site): Span[] {
   const [a, b] = mainEnds(course, 48)
   spans.push({ a: new THREE.Vector2(a.x, a.z), b: new THREE.Vector2(b.x, b.z), wide: 63, low: a.y + 27, high: a.y + 33.4 })
   umbrellas.forEach(({ x, z, rim }, i) => {
-    umbrella(kitAt(site, x, z), kitAt(site, x, z, 0, 1, UNDER), rim, 9, i * 0.7)
+    umbrella(site, kitAt(site, x, z), rim, 6, i * 0.7)
     const p = new THREE.Vector2(x, z)
-    spans.push({ a: p, b: p.clone().addScalar(0.5), wide: RADIUS * 2, low: site.level(x, z) + rim - 4, high: site.level(x, z) + rim + 0.6 })
+    spans.push({ a: p, b: p.clone().addScalar(0.5), wide: RADIUS * 2, low: site.level(x, z) + rim - CONE, high: site.level(x, z) + rim + 0.2 })
   })
   bowl(site)
   terraceCrowd(site)
@@ -745,9 +794,10 @@ function build(site: Site): Span[] {
     const { x, z } = at(course, 88.42 - (u * metre) / stretch, -(20.5 - v))
     return [x, site.level(x, z) + 0.09, z]
   })
-  groundName(site, "SHANGHAI LET'S RACE", -526, 176, 3.1, 98, '#f4f4f0')
-  groundRing(site, -513, 175, 5.2)
+  groundName(site, "SHANGHAI LET'S RACE", -527, 168, 3.8, 98, '#ffffff', 1.45)
+  groundRing(site, -513, 166, 7)
   plaza(site)
+  depot(site)
   motorways(site)
   town(site)
   return spans
@@ -760,6 +810,7 @@ const solids = (course: Course): Block[] => {
   }
   return [
     ...WINGS.flatMap((lap) => [block(course, ring(lap, TOWER.off, TOWER.r * 1.9, TOWER.r * 1.9), 28), block(course, ring(lap, -79, 9, 26), 28)]),
+    block(course, DEPOT, 10),
     block(course, ring(SCREEN.lap, SCREEN.off, 3, 10), 9.5),
     block(course, Array.from({ length: 16 }, (_, i) => new THREE.Vector2(HALL.x + Math.cos(i / 2.546) * 78, HALL.z + Math.sin(i / 2.546) * 78)), 12),
   ]
@@ -778,6 +829,9 @@ const LINES: [gap: number, size: number, ...path: number[]][] = [
   [10, 0.55, -500, 700, -300, 742, -100, 800, 60, 792, 220, 724, 380, 694, 580, 706, 780, 756],
 ]
 
+/** In spring the conifers have half their needles: from dull green to rusty brown. */
+const RUST = ['#fff0c0', '#f4eab8', '#e4e2b0', '#ffd49c', '#ffc08a', '#dfe0b0']
+
 /** A row of tall conifers that keeps its distance from the road, evenly spaced on the ground. */
 function row(out: Planted[], course: Course, [from, to]: readonly [number, number], off: number, gap: number, next: () => number) {
   let last: { x: number; z: number } | null = null
@@ -785,7 +839,7 @@ function row(out: Planted[], course: Course, [from, to]: readonly [number, numbe
     const p = at(course, lap, off)
     if (last && Math.hypot(p.x - last.x, p.z - last.z) < gap) continue
     last = p
-    out.push([p.x + next() - 0.5, p.z + next() - 0.5, 0.62 + next() * 0.18, 'conifer'])
+    out.push([p.x + next() - 0.5, p.z + next() - 0.5, 0.5 + next() ** 2 * 0.42, 'conifer', RUST[Math.floor(next() * RUST.length)]])
   }
 }
 
@@ -794,15 +848,21 @@ function trees(course: Course): Planted[] {
   const out: Planted[] = []
   for (const [gap, size, ...p] of LINES) {
     for (let i = 2; i < p.length; i += 2) {
-      const long = Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])
-      for (let m = 0; m < long; m += gap) out.push([p[i - 2] + ((p[i] - p[i - 2]) * m) / long + next() - 0.5, p[i - 1] + ((p[i + 1] - p[i - 1]) * m) / long + next() - 0.5, size * (0.85 + next() * 0.3)])
+      const [dx, dz] = [p[i] - p[i - 2], p[i + 1] - p[i - 1]]
+      const long = Math.hypot(dx, dz)
+      // Closed belts: crowns touch, some stand a second row deep, and shrubs fill the gaps below.
+      for (let m = 0; m < long; m += gap * 0.55) for (const side of next() < 0.68 ? [0, 1] : [0]) {
+        const off = side * (4 + next() * 3) + next() * 2 - 1
+        const f = (m + next() * 2 - 1) / long
+        out.push([p[i - 2] + dx * f - (dz / long) * off, p[i - 1] + dz * f + (dx / long) * off, side && next() < 0.4 ? 0.2 + next() * 0.12 : size * (0.85 + next() * 0.75)])
+      }
     }
   }
   // Tall pointed conifers in rows behind the fences.
   for (const off of [-70, -76]) row(out, course, [25, 28.4], off, 5, next)
   for (const off of [-72, -78]) row(out, course, [29.6, 40], off, 5, next)
   for (const off of [-84, -90]) row(out, course, [63.4, 70], off, 5, next)
-  for (const off of [24, 34]) for (const { far } of curved(BOWL, off, L, 4.4)) out.push([far.x + next(), far.y + next(), 0.62 + next() * 0.18, 'conifer'])
+  for (const off of [24, 34]) for (const { far } of curved(BOWL, off, L, 4.4)) out.push([far.x + next(), far.y + next(), 0.5 + next() ** 2 * 0.42, 'conifer', RUST[Math.floor(next() * RUST.length)]])
   // Dense planting on the shores between the houses of the paddock.
   for (let x = -330; x < 24; x += 5.6) for (let z = -72; z < 140; z += 5.6) {
     const [u, v] = [x + next() * 5, z + next() * 5]
@@ -810,7 +870,7 @@ function trees(course: Course): Planted[] {
   }
   // Copses to the south and by the ponds, and the park round the plaza.
   for (const [cx, cz, r, n] of [[-416, -176, 34, 40], [-290, -185, 26, 26], [250, 325, 40, 40], [265, 445, 55, 70], [330, 480, 45, 40], [-420, 440, 60, 40], [620, 420, 40, 30], [-300, 440, 45, 50], [-330, 760, 110, 90], [160, 820, 110, 80], [-620, 560, 80, 70], [-560, 800, 120, 90], [420, 780, 90, 60]]) {
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n * 1.7; i++) {
       const [a, d] = [next() * 6.28, Math.sqrt(next()) * r]
       out.push([cx + Math.cos(a) * d, cz + Math.sin(a) * d, 0.6 + next() * 0.4])
     }
@@ -878,9 +938,19 @@ function pits({ layout, shell, glass, rail, sweep }: PitTools) {
   // Seven glass houses stand across the terrace, with paving laid between them.
   for (let i = 0; i < 7; i++) {
     const u = from + ((to - from) * (i + 0.5)) / 7
-    shell.in(spot(u, front + 16, top)).box([0, 2.1, 0], [9, 4.2, 21], '#2f6458').box([0, 4.35, 0], [9.8, 0.3, 21.8], '#d9dcd8').box([0, 4.52, 0], [8.6, 0.05, 20.6], '#4d8577')
-    for (let z = -10.5; z <= 10.5; z += 3) shell.box([0, 2.1, z], [9.08, 4.2, 0.14], '#a9c2ba')
-    for (const x of [-4.5, -1.5, 1.5, 4.5]) shell.box([x, 2.1, 0], [0.14, 4.2, 21.08], '#a9c2ba')
+    glass.in(spot(u, front + 16, top)).box([0, 2.3, 0], [10, 4.6, 21], '#4d7a70')
+    shell.in(spot(u, front + 16, top)).box([0, 4.75, 0], [10.6, 0.3, 21.6], '#d9dcd8').box([0, 4.92, 0], [9, 0.05, 20], '#5b8f83').box([0, 0.12, 0], [10.2, 0.24, 21.2], '#c9ccc8')
+    // Frames of pale steel, with a floor's height and a rail showing through. They are flat, for nobody gets near them.
+    for (const s of [-1, 1]) {
+      const side = (z: number, y: number, w: number, h: number) => shell.patch([[s * 5.06, y - h, z + s * w], [s * 5.06, y - h, z - s * w], [s * 5.06, y + h, z - s * w], [s * 5.06, y + h, z + s * w]], '#c3d6cf')
+      const end = (x: number, y: number, w: number, h: number) => shell.patch([[x - s * w, y - h, s * 10.56], [x + s * w, y - h, s * 10.56], [x + s * w, y + h, s * 10.56], [x - s * w, y + h, s * 10.56]], '#c3d6cf')
+      for (let z = -10.5; z <= 10.5; z += 2.1) side(z, 2.3, 0.06, 2.3)
+      for (let x = -5; x <= 5; x += 2) end(x, 2.3, 0.06, 2.3)
+      for (const y of [1.15, 3.4]) {
+        side(0, y, 10.5, 0.05)
+        end(0, y, 5, 0.05)
+      }
+    }
     if (i) shell.box([-(to - from) / 14, 0.02, -2], [0.35, 0.06, 27], '#a2998d')
   }
   // Boards on both sides of the pit wall: red to the track, green to the lane.
@@ -897,19 +967,25 @@ function pits({ layout, shell, glass, rail, sweep }: PitTools) {
   glass.in(new THREE.Matrix4())
 }
 
+/** Two boards side by side, 9 m, as a share of the lap. */
+const PAIR = 900 / 5416
+
 /** Yellow all along the umbrella stands, blue and green in turn inside the hairpin, and green tyre walls behind the gravel. */
 function board(lap: number, side: -1 | 1) {
   const within = (list: number[][]) => list.some(([a, b]) => lap > a && lap < b)
   if (side === L) {
     if (lap > 80 && lap < 94) return AD.yellow
     if (within([[9.8, 15], [25, 32.4], [41, 47], [58.7, 69]])) return 'tyres' as const
-    if (lap > 32.4 && lap < 34.6) return Math.floor(lap / 0.17) % 2 ? AD.green : AD.blue
+    if (lap > 32.4 && lap < 34.6) return Math.round(lap / PAIR) % 2 ? AD.green : AD.blue
   } else {
     if (lap > 86.9 && lap < 87.1) return AD.black
-    if (lap > 84 && lap < 92) return Math.floor(lap / 0.17) % 2 ? AD.green : AD.blue
+    if (lap > 84 && lap < 92) return Math.round(lap / PAIR) % 2 ? AD.green : AD.blue
     if (within([[16, 24], [38, 43], [47, 52]])) return 'tyres' as const
   }
   return undefined
 }
 
-export const SHANGHAI: Own = { gravel: GRAVEL, tarmac: TARMAC, paint: PAINT, bare: PAINT.flatMap((p) => ('band' in p && p.color !== LUSH ? [p.band] : [])), stands, solids, house, build, trees, board, cover: '#2f6b57', pits }
+/** Grass and shrubs under the belts of trees. */
+const BEDS = LINES.map(([, , ...path]) => lane('#69733f', 13, ...path))
+
+export const SHANGHAI: Own = { gravel: GRAVEL, tarmac: TARMAC, paint: [...BEDS, ...PAINT], bare: PAINT.flatMap((p) => ('band' in p && p.color !== LUSH ? [p.band] : [])), stands, solids, house, build, trees, board, cover: '#2f6b57', pits }

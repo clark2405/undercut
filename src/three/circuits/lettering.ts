@@ -17,8 +17,8 @@ const CHARACTERS: Record<string, [x: number, y: number][][]> = {
   定: [[[5, 10.2], [5, 9]], [[0.6, 6.9], [0.6, 8.6], [9.4, 8.6], [9.4, 6.9]], [[2, 6.6], [8, 6.6]], [[5, 6.6], [5, 0.9]], [[5, 4], [8, 4]], [[2.6, 5], [2.2, 2.4], [0.4, 0]], [[1.6, 2.6], [4, 0.8], [9.8, 0.3]]],
 }
 
-/** The strokes of a line of text as four-sided shapes. It is `tall` high, starts at 0 and stands on 0. */
-export function lettering(text: string, tall: number): { shapes: Flat[][]; wide: number } {
+/** The strokes of a line of text as four-sided shapes. It is `tall` high, starts at 0 and stands on 0. `bold` makes its strokes that much thicker. */
+export function lettering(text: string, tall: number, bold = 1): { shapes: Flat[][]; wide: number } {
   const shapes: Flat[][] = []
   let x = 0
   const stroke = (line: readonly Flat[], half: number) => {
@@ -34,12 +34,12 @@ export function lettering(text: string, tall: number): { shapes: Flat[][]; wide:
     const [glyph, character] = [GLYPHS[c], CHARACTERS[c]]
     if (character) {
       const k = tall / 10
-      for (const line of character) stroke(line.map(([a, b]) => [x + a * k, b * k]), k * 0.5)
+      for (const line of character) stroke(line.map(([a, b]) => [x + a * k, b * k]), k * 0.5 * bold)
       x += k * 11.6
     } else if (glyph) {
       const k = tall / 7
       const narrow = c === 'I' || c === "'"
-      for (const line of glyph.split('|')) stroke(line.split(' ').map((p) => [x + (Number(p[0]) + 0.5 - (narrow ? 1.5 : 0)) * k, (Number(p[1]) + 0.5) * k]), k * 0.52)
+      for (const line of glyph.split('|')) stroke(line.split(' ').map((p) => [x + (Number(p[0]) + 0.5 - (narrow ? 1.5 : 0)) * k, (Number(p[1]) + 0.5) * k]), k * 0.52 * bold)
       x += k * (narrow ? 3 : 6)
     } else x += tall * 0.45
   }

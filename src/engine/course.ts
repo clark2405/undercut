@@ -1,4 +1,4 @@
-import type { Circuit, Surroundings } from './circuit'
+import { type Circuit, circuitSlug, type Surroundings } from './circuit'
 import { calm } from './calm'
 import type { Replay } from './replay'
 import { EARLY, type Lanes, lanes, MARGIN, onward, racingLine, spline, untangle } from './traffic'
@@ -22,6 +22,16 @@ const PATH = 2
 /** Points taken together when they are far away, to save time. */
 const GROUP = 6
 
+/**
+ * Banked corners: where on the lap in percent the banking begins, is steepest from and to, and ends,
+ * and how many degrees the right side of the road stands above the left.
+ */
+const BANKED: Record<string, readonly (readonly [from: number, a: number, b: number, to: number, degrees: number])[]> = {
+  zandvoort: [[17.8, 19, 20.7, 22.2, 17], [84.6, 86.6, 90, 92.4, -18]],
+}
+/** The road is banked out to this many metres from its middle. */
+const HALF = 7.5
+
 export interface Pose {
   x: number
   y: number
@@ -31,6 +41,8 @@ export interface Pose {
   dz: number
   /** Metres climbed per metre driven. */
   slope: number
+  /** Metres the road climbs per metre to its right, in a banked corner. */
+  tilt?: number
   /** For a car: how many laps round it is, and metres right of the centre line, by the survey. */
   lap?: number
   across?: number
@@ -72,9 +84,13 @@ export class Course {
 
   /** The real land further out, where it is known. */
   private readonly relief?: Surroundings
+  private readonly banked: (typeof BANKED)[string]
+  /** Metres the land rises above that, where the map leaves out hillocks. */
+  dunes?: (x: number, z: number, away: number) => number
 
   constructor(readonly replay: Replay, circuit: Circuit | null = null) {
     this.relief = circuit?.far
+    this.banked = BANKED[circuitSlug(replay.meta.circuit)] ?? []
     const { track } = replay.meta
     this.points = circuit ? surveyed(circuit) : track.map(([x, y]) => [x / 10, 0, -y / 10, ROAD, ROAD])
     this.length = this.points.reduce((sum, [x, , z], i) => {
@@ -90,7 +106,8 @@ export class Course {
     for (let i = 0; i < n; i++) {
       const p = this.at(i / n)
       this.fine.x[i] = p.x
-      this.fine.y[i] = p.y
+      // The land lies as high as the low side of a banked road.
+      this.fine.y[i] = p.y - Math.abs(p.tilt ?? 0) * HALF
       this.fine.z[i] = p.z
     }
   }
@@ -112,7 +129,19 @@ export class Course {
     const [sx, sy, sz] = [rate(0), rate(1), rate(2)]
     const len = Math.hypot(sx, sz) || 1
     const [dx, dz] = [sx / len, sz / len]
-    return { x: value(0) - dz * offset, y: value(1), z: value(2) + dx * offset, dx, dz, slope: sy / len }
+    const flat = { x: value(0) - dz * offset, y: value(1), z: value(2) + dx * offset, dx, dz, slope: sy / len }
+    const tilt = this.banked.length ? this.tilt(progress) : 0
+    return tilt ? { ...flat, y: flat.y + Math.abs(tilt) * HALF + tilt * Math.max(-HALF, Math.min(HALF, offset)), tilt } : flat
+  }
+
+  /** Metres the road climbs per metre to its right. */
+  private tilt(progress: number): number {
+    const lap = (progress - Math.floor(progress)) * 100
+    const corner = this.banked.find(([from, , , to]) => lap > from && lap < to)
+    if (!corner) return 0
+    const [from, a, b, to, degrees] = corner
+    const f = Math.min(1, (lap - from) / (a - from), (to - lap) / (to - b))
+    return Math.tan((degrees * Math.PI) / 180) * f * f * (3 - 2 * f)
   }
 
   /**
@@ -217,7 +246,9 @@ export class Course {
     const road = this.at(lap, grid && this.line(lap) + aside)
     // On the grid cars stand exactly in their boxes.
     const mix = (a: number, b: number) => a + (b - a) * grid
-    return { x: mix(x - dz * aside, road.x), y: road.y, z: mix(z + dx * aside, road.z), dx: mix(dx, road.dx), dz: mix(dz, road.dz), slope: road.slope }
+    const [px, pz] = [mix(x - dz * aside, road.x), mix(z + dx * aside, road.z)]
+    const y = road.y + (road.tilt ?? 0) * ((px - road.x) * -road.dz + (pz - road.z) * road.dx)
+    return { x: px, y, z: pz, dx: mix(dx, road.dx), dz: mix(dz, road.dz), slope: road.slope, tilt: road.tilt }
   }
 
   /** From the surveyed place `across` metres right of the centre to where a car is drawn there: x and z. */
@@ -278,7 +309,7 @@ export class Course {
       const u = Math.min(1, (away - NEAR) / (FAR - NEAR))
       height += (this.land(this.relief, px, pz) - height) * u * u * (3 - 2 * u)
     }
-    return { y: height, away, progress: at / x.length }
+    return { y: height + (this.dunes?.(px, pz, away) ?? 0), away, progress: at / x.length }
   }
 
   private land({ middle, half, grid, heights }: Surroundings, px: number, pz: number): number {

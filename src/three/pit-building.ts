@@ -94,7 +94,7 @@ export function frameAt(layout: PitLayout, u: number, out: number, up = 0): THRE
  * Pulls a cross-section along the lane. Each strip runs between two points given as [out, up]
  * and faces away from the garages when it runs downwards, or up when it runs towards the wall.
  */
-function sweep(kit: Kit, layout: PitLayout, from: number, to: number, strips: [a: [number, number], b: [number, number], color: string][], step = 6) {
+function sweep(kit: Kit, layout: PitLayout, from: number, to: number, strips: [a: [number, number], b: [number, number], color: string | THREE.Color][], step = 6) {
   const n = Math.max(1, Math.ceil((to - from) / step))
   const flip = layout.side < 0
   kit.in(new THREE.Matrix4())

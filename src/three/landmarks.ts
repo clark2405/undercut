@@ -72,7 +72,7 @@ const SIGHTS: Record<string, Sights> = {
     items: [on('flames', 'flames'), on('maiden', 'maiden')],
   },
   catalunya: { items: [by('banded', 7.1, R, 30, 22, 22, 28, ['#d9dcdd', '#b0272d'])], over: [34.8, 49.4, 72] },
-  hungaroring: { items: [free('mast', 6, L, 120, 5, 5, 50), free('slides', 47.6, L, 90, 160, 90, 18)], over: [6, 22] },
+  hungaroring: { items: [free('slides', 47.6, L, 90, 160, 90, 18)], over: [6, 22] },
   imola: { items: [by('banded', 9, R, 11, 14, 14, 30), free('statue', 20, L, 40, 3, 3, 3), by('bowl', 15.5, L, 40, 150, 90, 6, ['#b0462f', '#d8d5cc'], 0)] },
   interlagos: { items: [by('mural', 7, L, 30, 12, 10, 32, undefined, 0), by('tower', 60, R, 800, 30, 30, 110, ['#e4e0d4', '#cfc9ba', 'balcony'], 120)], over: [7] },
   jeddah: {
@@ -119,7 +119,7 @@ const SIGHTS: Record<string, Sights> = {
     over: [54.4],
     boats: [],
   },
-  zandvoort: { items: [by('decks', 9, R, 18, 90, 32, 15), free('mast', 8.4, L, 60, 7, 7, 40, ['#b9bfc2', '#b9bfc2']), free('wheel', 15, L, 150, 25, 6, 30, ['#f4f4f2', '#e6e6e4', '#d8583a'])], over: [94] },
+  zandvoort: { items: [], over: [94] },
 }
 
 /** Whether two outlines share any ground. */

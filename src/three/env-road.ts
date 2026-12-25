@@ -168,9 +168,12 @@ class Surface {
 
 const WHITE = new THREE.Color('#ffffff')
 
+/** Height of the road `off` metres to the right of its middle, and level beyond its edges. */
+const heightOf = ({ pose, left, right }: Section, off: number) => pose.y + (pose.tilt ?? 0) * Math.max(-left - 1.5, Math.min(right + 1.5, off))
+
 /** The point `off` metres to the right of the centre line, `up` metres above the road. */
 export const beside = (s: Section, off: number, up = 0): Point =>
-  [s.pose.x - s.pose.dz * off, s.pose.y + up, s.pose.z + s.pose.dx * off]
+  [s.pose.x - s.pose.dz * off, heightOf(s, off) + up, s.pose.z + s.pose.dx * off]
 
 /** Height of the ground `off` metres to the side, on the strip or on the open land beyond it. */
 export class Strip {
@@ -226,7 +229,7 @@ export class Strip {
     const [x, , z] = beside(s, this.edge(i, side) + d * side)
     if (s.bridge) return [x, s.pose.y, z]
     if (d > room) return [x, this.course.survey(x, z).y, z]
-    const inner = s.pose.y - 0.02
+    const inner = heightOf(s, this.edge(i, side)) - 0.02
     const k = i * 2 + (side > 0 ? 1 : 0)
     const [rise, t, flat] = [this.outer[k] - inner, d / Math.max(room, 0.1), this.shelf[k]]
     const gentle = Math.max(-0.08 * room, Math.min(0.08 * room, rise))

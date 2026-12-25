@@ -38,6 +38,10 @@ export interface Place {
   over?: string
   /** What grows on the slopes beyond the town, where the picture from above is burnt by the sun. */
   wild?: string
+  /** How big the trees on the map grow, where they stay low. */
+  crowns?: number
+  /** What the ground on high land further off is multiplied by, where woods cover it. */
+  slopes?: string
   /** Colour of far hills. */
   far: string
   /** How much of the country beyond the map is forest, from 0 to 1. */
@@ -99,8 +103,9 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   },
   // A valley floor at 660 m with the Seckau Alps to the north and the Seetal Alps to the south west.
   spielberg: {
-    like: PARK, wooded: 0.6, ground: '#4c7a2c', verge: '#528032', trees: [['conifer', 0.8], ['broadleaf', 0.2]],
-    hills: [[0, 360, 260], [345, 130, 680], [225, 100, 720], [168, 60, 1050], [135, 100, 760], [90, 80, 420]], far: '#1a3f55', tiles: '#7d4633',
+    like: PARK, wooded: 0.6, slopes: '#6d8f7c', ground: '#4c7a2c', verge: '#528032', trees: [['conifer', 0.8], ['broadleaf', 0.2]],
+    // The mountains themselves are drawn with the circuit, range by range.
+    hills: [[0, 360, 90], [345, 130, 200]], far: '#33552f', tiles: '#7d4633',
     // The hillside above turns 3 and 4.
     banks: [[3, 4, 'outside']],
   },
@@ -114,15 +119,15 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   silverstone: { like: PARK, wooded: 0.15, ground: '#55672f', verge: '#5b6f35', hills: [[0, 360, 18]], banks: [[15, 16]] },
   monza: { like: ITALY, wooded: 0.5, trees: [['broadleaf', 1]], ground: '#465c2b', hills: [[0, 360, 15], [0, 110, 120]] },
   imola: { like: ITALY, wooded: 0.3, trees: [['broadleaf', 0.8], ['pine', 0.2]], hills: [[0, 360, 25], [205, 150, 130]] },
-  hungaroring: { like: PARK, wooded: 0.3, ground: '#616a35', verge: '#666f3a', hills: [[0, 360, 70]] },
-  zandvoort: { like: PARK, ground: '#6d7142', verge: '#747646', trees: [['broadleaf', 0.6], ['pine', 0.4]], hills: [[0, 360, 16]] },
+  hungaroring: { like: PARK, wooded: 0.4, ground: '#77753f', verge: '#7b7943', hills: [[0, 360, 110], [35, 100, 280], [120, 80, 190], [250, 60, 170]] },
+  zandvoort: { like: PARK, crowns: 0.55, water: '#3b545a', ground: '#86804a', verge: '#7f8244', kerb: ['#e2621b', '#e9e9e6'], paint: ['#a9694c', '#b87a58', '#d9cfbd', '#96583f', '#c9b79c'], tiles: '#a2472f', walls: { low: ['house'], middle: ['house', 'balcony'], tall: ['balcony'] }, trees: [['broadleaf', 0.6], ['pine', 0.4]], hills: [[0, 360, 16]] },
   catalunya: { like: PARK, wooded: 0.4, ground: '#666a38', verge: '#6b703e', trees: [['pine', 0.7], ['broadleaf', 0.3]], hills: [[0, 360, 60], [330, 150, 190]], tiles: '#a86444', paint: ITALY.paint },
   melbourne: { like: PARK, tar: '#454547', ground: '#716e41', verge: '#4e6d2b', tiles: '#8a5d50', walls: { low: ['house', 'shed', 'suite'], middle: ['suite', 'office'], tall: ['glass', 'office'] }, water: '#3f5450', kerb: ['#1f8a45', '#f0c814', '#e9e9e6', '#1f8a45'], hills: [[0, 360, 8]], skyline: [345, 40, 3200, 290, 60] },
   'mexico-city': { like: PARK, ground: '#5b6a36', walls: { low: ['house', 'office', 'shed'], middle: ['office', 'suite'], tall: ['glass', 'office'] }, hills: [[0, 360, 60], [225, 120, 300]] },
   // The one circuit here whose kerbs are known to be white, green and yellow.
   interlagos: { like: PARK, wooded: 0.2, kerb: ['#e9e9e6', '#1f7a3d', '#e8c21a'], walls: { low: ['house', 'office'], middle: ['balcony', 'office'], tall: ['balcony', 'glass'] }, paint: ITALY.paint, tiles: '#9a5638', hills: [[0, 360, 55]], trees: [['broadleaf', 0.8], ['palm', 0.2]] },
   austin: { like: PARK, runoff: ['#27468c', '#b0302c'], wooded: 0.3, ground: '#6d6d3e', verge: '#6b7040', hills: [[0, 360, 25]] },
-  shanghai: { like: PARK, wooded: 0.25, ground: '#857d61', verge: '#7e785c', far: '#6d6c4c', tar: '#454547', water: '#33524f', walls: { low: ['shed', 'shed', 'house'], middle: ['house', 'balcony'], tall: ['balcony', 'office'] }, paint: ['#d7dadd', '#cfcdc6', '#dcd6ca'], hills: [[0, 360, 4]] },
+  shanghai: { like: PARK, wooded: 0.25, ground: '#857d61', verge: '#7e785c', far: '#6d6c4c', tar: '#353538', water: '#33524f', walls: { low: ['shed', 'shed', 'house'], middle: ['house', 'balcony'], tall: ['balcony', 'office'] }, paint: ['#d7dadd', '#cfcdc6', '#dcd6ca'], hills: [[0, 360, 4]] },
   sepang: { like: PARK, wooded: 0.5, ground: '#4a6a28', verge: '#50712d', trees: [['palm', 0.55], ['broadleaf', 0.45]], hills: [[0, 360, 30], [60, 120, 90]], far: '#35502c' },
   // An island park in the St Lawrence, with the city centre and Mount Royal across the water.
   montreal: { like: PARK, wooded: 0.15, ground: '#4e652d', verge: '#55702f', hills: [[0, 360, 6], [295, 36, 150]], skyline: [285, 34, 2900, 200, 70] },

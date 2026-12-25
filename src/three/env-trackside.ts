@@ -141,7 +141,8 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
   const white = new THREE.Color('#ffffff')
   const grey = new THREE.Color('#9aa0a4')
   const tyre = new THREE.Color('#e8e8e8')
-  const cover = own?.cover && new THREE.Color(own.cover)
+  const pair = typeof own?.cover === 'string' ? undefined : own?.cover?.map((c) => new THREE.Color(c))
+  const cover = pair ? pair[0] : own?.cover && new THREE.Color(own.cover as string)
   const foot = (i: number, side: -1 | 1, d: number, h: number): Point => {
     const p = strip.ground(i, side, d)
     return [p[0], p[1] + h, p[2]]
@@ -185,7 +186,8 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
       }
       const m = (i * STEP) / 4
       const uv = (low: number, high: number) => [m, low, m + STEP / 4, low, m + STEP / 4, high, m, high]
-      const asked = own?.board?.((i / n) * 100, side)
+      // Two names are three steps long, and are asked for as one so that none is cut in half.
+      const asked = own?.board?.(((i - (i % 3)) / n) * 100, side)
       const tyres = (asked === 'tyres' || (asked === undefined && all[i].bend * side < -1 / 150)) && !theme.walls && a > 6
       const ad = tyres || asked === 'tyres' ? null : asked === undefined ? banner(i, side, a) : asked
       // The names read left to right from the road, whichever side they are on.
@@ -208,7 +210,7 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
       if (tyres) {
         // Tyres on the outside of slow corners.
         out.kind = layerOf(own?.cover ? 'plain' : 'tyres')
-        out.quad(foot(i, side, a - 0.95, -0.3), foot(j, side, b - 0.95, -0.3), foot(j, side, b - 0.95, 1.05), foot(i, side, a - 0.95, 1.05), cover ? (i % 5 ? cover : white) : tyre, uv(-0.28, 1).map((v, k) => (k % 2 ? v : v * 1.6)))
+        out.quad(foot(i, side, a - 0.95, -0.3), foot(j, side, b - 0.95, -0.3), foot(j, side, b - 0.95, 1.05), foot(i, side, a - 0.95, 1.05), pair ? pair[i % 2] : cover ? (i % 5 ? cover : white) : tyre, uv(-0.28, 1).map((v, k) => (k % 2 ? v : v * 1.6)))
         out.kind = layerOf('plain')
         out.quad(foot(i, side, a - 0.95, 1.05), foot(j, side, b - 0.95, 1.05), foot(j, side, b, 1.05), foot(i, side, a, 1.05), cover || new THREE.Color('#1a1b1c'))
       }

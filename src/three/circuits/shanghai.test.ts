@@ -58,7 +58,7 @@ describe.each(['2024-chinese', '2025-chinese', '2026-chinese'])('what only Shang
     const site: Site = { course, out, lamps: new Builder(), seats, bright: 0.66, night: false, level: (x, z) => course.survey(x, z).y, free: () => true }
     const spans = own.build!(site)
     // Two wings, the roof of the main stand, the board over the grid, and 26 umbrellas.
-    expect(spans.filter((s) => s.wide === 30)).toHaveLength(26)
+    expect(spans.filter((s) => s.wide === 31)).toHaveLength(26)
     expect(spans.length).toBeGreaterThanOrEqual(30)
     const at = out.build().getAttribute('position')
     const box = course.bounds()

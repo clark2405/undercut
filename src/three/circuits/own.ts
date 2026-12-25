@@ -11,8 +11,10 @@ import { MELBOURNE } from './melbourne'
 import { MIAMI } from './miami'
 import { MONTE_CARLO } from './monte-carlo'
 import { SHANGHAI } from './shanghai'
+import { HUNGARORING } from './hungaroring'
 import { SPIELBERG } from './spielberg'
 import { YAS_MARINA } from './yas-marina'
+import { ZANDVOORT } from './zandvoort'
 
 /** A strip of ground beside the road: rows of [lap in percent, from, to], in metres from the middle of the road. Left is -1. */
 export type Row = readonly [lap: number, near: number, far: number]
@@ -24,7 +26,11 @@ export interface Band {
 /** Colour laid over the land, as a strip beside the road, as a path of `wide` metres, or as an outline, both in metres on the map. */
 export type Paint = { color: string; strength?: number } & ({ band: Band } | { path: readonly number[]; wide: number } | { area: readonly number[] })
 
-export type Planted = [x: number, z: number, size: number, kind?: Species]
+/**
+ * A tree: where, how big, what kind, and the colour its leaves are tinted with, which also makes them brighter.
+ * `sunk` hides that many metres of the trunk in the ground, which makes a bush of a tree.
+ */
+export type Planted = [x: number, z: number, size: number, kind?: Species, tint?: string, sunk?: number]
 
 export interface Grandstand {
   block: Block
@@ -41,6 +47,8 @@ export interface Site {
   night: boolean
   /** Height of the land at a place, and whether anything stands there already. */
   level: (x: number, z: number) => number
+  /** Height of the ground close to the road, which lies higher beside a banked corner. */
+  top?: (x: number, z: number) => number
   free: (x: number, z: number) => boolean
 }
 
@@ -62,6 +70,8 @@ export interface Own {
   build?(site: Site): Span[]
   /** Solid things it builds that the map does not have, which trees and barriers keep clear of. */
   solids?(course: Course): Block[]
+  /** Metres the land rises above what the map gives, as in dunes, `away` metres from the road. */
+  dunes?(x: number, z: number, away: number): number
   /** Trees the map leaves out: where they stand, how big they are and what kind. */
   trees?(course: Course): Planted[]
   /** Which board stands at a place by the road: a number from the list, null for a bare barrier, tyres, or undefined for the usual mix. */
@@ -76,13 +86,13 @@ export interface Own {
   verge?(lap: number, side: -1 | 1): number | undefined
   /** Whether a catch fence stands here, beside those the usual rules put up. */
   fenced?(lap: number, side: -1 | 1): boolean
-  /** Colour of the covers over its walls of tyres. */
-  cover?: string
+  /** Colour of the covers over its walls of tyres, or the two that take turns there. */
+  cover?: string | readonly [string, string]
   /** The floors over the garages. Leaves the garages themselves alone. */
   pits?(tools: PitTools): void
 }
 
-const OWN: Record<string, Own> = { baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, shanghai: SHANGHAI, spielberg: SPIELBERG, 'yas-marina-circuit': YAS_MARINA }
+const OWN: Record<string, Own> = { baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, shanghai: SHANGHAI, spielberg: SPIELBERG, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, zandvoort: ZANDVOORT }
 
 export const ownOf = (slug: string): Own | undefined => OWN[slug]
 

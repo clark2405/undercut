@@ -7,7 +7,7 @@ import { Builder } from '../mesh'
 import { ownOf } from './own'
 
 /** Circuits rebuilt from pictures: a race on each, and how many stands it has at least. */
-const RACES: [id: string, stands: number][] = [['2025-austrian', 9]]
+const RACES: [id: string, stands: number][] = [['2025-austrian', 9], ['2024-hungarian', 9], ['2025-hungarian', 9], ['2025-dutch', 9]]
 
 describe('rebuilt circuits', () => {
   it.each(RACES)('keep the road of %s clear', async (id, least) => {

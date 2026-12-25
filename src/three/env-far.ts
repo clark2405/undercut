@@ -12,8 +12,10 @@ import type { Theme } from './theme'
 export const farArea = ({ middle, half }: Surroundings): Area => ({ x0: middle[0] / 10 - half, z0: -middle[1] / 10 - half, w: half * 2, d: half * 2 })
 
 /** The land from the edge of the near map to the edge of the surroundings, as a grid with a hole in it. */
-export function farLand(course: Course, far: Surroundings, near: Area, wet: (x: number, z: number) => number | null) {
+export function farLand(course: Course, far: Surroundings, near: Area, wet: (x: number, z: number) => number | null, slopes?: THREE.Color) {
   const { x0, z0, w } = farArea(far)
+  const [low, plain] = [course.at(0).y, new THREE.Color(1, 1, 1)]
+  const color: number[] = []
   const n = far.grid
   const step = w / (n - 1)
   const position: number[] = []
@@ -28,6 +30,9 @@ export function farLand(course: Course, far: Surroundings, near: Area, wet: (x: 
       const y = course.survey(x, z).y - (over(x, z, 0) ? 1.5 : 0)
       position.push(x, lake === null ? y : Math.min(y, lake - 2), z)
       away.push(500)
+      // Woods darken what rises above the valley.
+      const c = slopes ? plain.clone().lerp(slopes, THREE.MathUtils.smoothstep(y - low, 25, 120) * 0.95) : plain
+      color.push(c.r, c.g, c.b)
       if (!i || !j) continue
       // Left out where the near map covers the whole square.
       if (over(x, z, 1) && over(x - step, z - step, 1)) continue
@@ -37,7 +42,7 @@ export function farLand(course: Course, far: Surroundings, near: Area, wet: (x: 
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.length).fill(1), 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3))
   g.setAttribute('away', new THREE.Float32BufferAttribute(away, 1))
   g.setIndex(index)
   g.computeVertexNormals()

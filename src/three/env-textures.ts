@@ -171,7 +171,7 @@ export function groundTextures() {
 
 /** What each layer of the building texture is. The order matches PAINT below. */
 export const LAYERS = [
-  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5', 'ads6', 'ads7',
+  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5', 'ads6', 'ads7', 'people', 'fans',
 ] as const
 export type Layer = (typeof LAYERS)[number]
 export const layerOf = (l: Layer) => LAYERS.indexOf(l)
@@ -465,6 +465,9 @@ const PAINT: Record<Layer, (ctx: CanvasRenderingContext2D, pane: Pane, next: () 
     box(ctx, 'rgba(0,0,0,.35)', 0, 145, 256, 3)
   },
   ads7: ads(14),
+  people: (ctx, pane, next) => audience(ctx, pane, next, CLOTHES),
+  // The same where nearly all wear orange.
+  fans: (ctx, pane, next) => audience(ctx, pane, next, ORANGES, 0.7),
   // Steps of a stand: concrete with a dark edge under each seat row.
   planks: (ctx) => {
     fill(ctx, '#c9ccce')
@@ -530,6 +533,28 @@ export function facadeTexture() {
 }
 
 const SKIN = ['#e6bd95', '#d3a077', '#a8734b', '#7a4c31', '#efcfae']
+/** What people wear on race day, seen from across the track. */
+const CLOTHES = ['#c4282e', '#c4282e', '#cf4a40', '#1f2226', '#1f2226', '#1f2226', '#2b2e34', '#3a3d44', '#f4f2ee', '#f4f2ee', '#f4f2ee', '#e2dfd8', '#a3a5a8', '#d97a35', '#3a527a', '#b59a5c', '#6b4a45']
+const ORANGES = ['#ff6a08', '#ff6a08', '#fb7414', '#f05e08', '#ff6a08', '#fa8020', '#ff6a08', '#f05e08', '#f4f2ee', '#22305c', '#2b2e34']
+
+/** A full block of seats from the front: 6 m of people side by side and as much of the slope. What is not a person takes the colour of the seats. */
+function audience(ctx: CanvasRenderingContext2D, pane: Pane, next: () => number, clothes: string[], hats = 0.4) {
+  fill(ctx, '#6e6a66')
+  const pick = (list: string[]) => list[Math.floor(next() * list.length)]
+  const [wide, tall] = [TILE / 12, TILE / 7]
+  for (let r = 0; r < 7; r++) for (let i = 0; i < 12; i++) {
+    const [x, y] = [i * wide + 2 + next() * 3, r * tall + 3 + next() * 5]
+    if (next() < 0.13) {
+      box(ctx, '#ffffff', x, y + 8, 16, 17)
+      box(ctx, '#c9c5c0', x, y + 25, 16, 7)
+      continue
+    }
+    pane(x + 1, y + 11, 16, 20, pick(clothes))
+    box(ctx, 'rgba(0,0,0,.3)', x + 1, y + 24, 16, 7)
+    pane(x + 5, y + 2, 9, 10, pick(SKIN))
+    box(ctx, next() < hats ? pick(clothes) : pick(HAIR), x + 4, y, 11, 5)
+  }
+}
 const HAIR = ['#2a211b', '#4b3524', '#15120f', '#8a6a42', '#9b9b98']
 const SHIRTS = ['#e8e8e6', '#e8e8e6', '#23272c', '#23272c', '#b5262b', '#2b4a86', '#d97a25', '#8f969b', '#2f6b57', '#d9b93f', '#6fa3c4', '#7b2f3c']
 
