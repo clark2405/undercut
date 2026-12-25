@@ -116,7 +116,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
     // Open hillside at Spoon.
     banks: [[13, 14, 'outside']],
   },
-  silverstone: { like: PARK, wooded: 0.15, ground: '#55672f', verge: '#5b6f35', hills: [[0, 360, 18]], banks: [[15, 16]] },
+  silverstone: { like: PARK, wooded: 0.15, ground: '#666f3b', verge: '#63713a', kerb: ['#3b3e42', '#ececea'], hills: [[0, 360, 18]] },
   monza: { like: ITALY, wooded: 0.5, trees: [['broadleaf', 1]], ground: '#465c2b', hills: [[0, 360, 15], [0, 110, 120]] },
   imola: { like: ITALY, wooded: 0.3, trees: [['broadleaf', 0.8], ['pine', 0.2]], hills: [[0, 360, 25], [205, 150, 130]] },
   hungaroring: { like: PARK, wooded: 0.4, ground: '#77753f', verge: '#7b7943', hills: [[0, 360, 110], [35, 100, 280], [120, 80, 190], [250, 60, 170]] },

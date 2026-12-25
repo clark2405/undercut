@@ -100,7 +100,7 @@ const SIGHTS: Record<string, Sights> = {
   monza: { items: [free('banking', 61.7, R, 34, 260, 24, 9.5), by('mushroom', 10, L, 35, 11, 11, 28, ['#e6e8e8', '#4b5b66'], 25)] },
   sakhir: { items: [on('discs', 'sakhir', { h: 55 })] },
   sepang: { items: [by('banded', 5, R, 25, 16, 16, 35, ['#cfd1cf', '#e9e9e6'], 30), by('discs', 95.5, L, 30, 40, 40, 38, ['#e6e4da', '#57666f', '#f4f4f1'], 0)] },
-  silverstone: { items: [], over: [2.2] },
+  silverstone: { items: [] },
   singapore: {
     items: [
       on('skypark', 'skypark', { broad: true }), on('wheel', 'wheel', { h: 165, w: 150, d: 30, paint: ['#eef1f3', '#e4e8ea', '#d5e6ee', '#7fa8ff'] }), on('durian', 'durian'), on('durian', 'durian#1'), on('lotus', 'lotus', { h: 50 }), on('merlion', 'merlion'),
