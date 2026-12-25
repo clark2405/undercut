@@ -58,19 +58,14 @@ interface Sights {
 const SIGHTS: Record<string, Sights> = {
   'monte-carlo': {
     items: [
-      on('casino', 'casino', { w: 62, d: 44, h: 26, snap: 45, look: 28 }),
-      by('palace', 25.5, L, 10, 60, 45, 28),
-      by('bar', 28, L, 25, 40, 30, 10, ['#e9dfc8', '#8a2f2f']),
       on('chapel', 'chapel', { h: 20 }),
-      on('arcades', 'palace', { paint: ['#e6cfa6', '#b08a62'] }),
       on('columns', 'museum', { paint: ['#e2d8c2'] }),
       by('decks', 57, L, 12, 100, 25, 14),
       on('pool', 'pool', { at: 78 }),
-      by('bar', 85.5, R, 4, 18, 12, 6),
-      by('bar', 71, R, 5, 6, 5, 4, ['#2f6b3a', '#d8d2c2'], 0),
     ],
-    over: [2, 73, 93],
-    boats: [{ from: 0.585, to: 0.9, away: 260, long: [16, 46] }],
+    // Piers, which the map takes for houses.
+    without: [[-290, 530], [-90, 480]],
+    boats: [{ from: 0.62, to: 0.77, away: 40, long: [30, 48], most: 40, guests: 0.85 }, { from: 0.54, to: 0.635, away: 190, long: [22, 48], most: 32 }, { from: 0.77, to: 0.9, away: 170, long: [16, 34], most: 52 }, { from: 0.5, to: 0.9, away: 280, long: [16, 44], most: 38 }],
   },
   austin: { items: [by('pipes', 84.5, R, 58, 14, 14, 77, undefined, 90), free('coaster', 94.8, R, 90, 200, 120, 38)], without: [[273, -57]], over: [20.4, 38.9, 81.4] },
   baku: {

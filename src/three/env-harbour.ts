@@ -6,6 +6,7 @@ import { layerOf } from './env-textures'
 import { Kit } from './landmark-kit'
 import { yacht } from './landmark-shapes'
 import { type Builder, inside } from './mesh'
+import { people } from './people'
 import { random } from './textures'
 
 /** Where boats lie along the quay: a stretch of the lap, the furthest from the road, and their lengths. */
@@ -14,6 +15,10 @@ export interface Moorings {
   to: number
   away: number
   long: [number, number]
+  /** How many at most. */
+  most?: number
+  /** Share of them with guests on deck, who look over the quay to the road. */
+  guests?: number
 }
 
 /** How far from the track shores are still built up. */
@@ -60,9 +65,9 @@ export function addQuays(out: Builder, water: Lake[], course: Course) {
 }
 
 /** Yachts side by side with their sterns to the quay, and a few at anchor. Returns them for what they hide. */
-export function addYachts(out: Builder, lamps: Builder, water: Lake[], course: Course, where: Moorings[], bright: number, night: boolean, stands: THREE.Vector2[][]): Span[] {
+export function addYachts(out: Builder, lamps: Builder, water: Lake[], course: Course, where: Moorings[], bright: number, night: boolean, stands: THREE.Vector2[][], seats?: Builder): Span[] {
   const hulls: Span[] = []
-  const next = random(303)
+  const [next, party] = [random(303), random(71)]
   const taken: { x: number; z: number; r: number }[] = []
   const wet = (x: number, z: number) => water.some((w) => inside(w.pts, x, z)) && !stands.some((pts) => inside(pts, x, z))
   const moor = (x: number, z: number, fx: number, fz: number, long: number, level: number) => {
@@ -80,21 +85,32 @@ export function addYachts(out: Builder, lamps: Builder, water: Lake[], course: C
     yacht(new Kit(out, lamps, { x, y: level, z, fx: -fx, fz: -fz, w: 0, d: 0, h: 0 }, bright, night), long)
     return true
   }
-  for (const { from, to, away, long: [least, most] } of where) {
+  for (const { from, to, away, long: [least, most], most: room = 90, guests = 0 } of where) {
+    const full = taken.length + room
     for (const { pts, level } of water) {
       pts.forEach((p, i) => {
         const q = pts[(i + 1) % pts.length]
         const long = p.distanceTo(q)
         const [fx, fz] = [-(q.y - p.y) / long, (q.x - p.x) / long]
-        for (let m = 3; m < long && taken.length < 90; m += 2.5) {
+        for (let m = 3; m < long && taken.length < full; m += 2.5) {
           const [x, z] = [p.x + ((q.x - p.x) * m) / long, p.y + ((q.y - p.y) * m) / long]
           const s = course.survey(x, z)
           if (s.away > away || s.progress < from || s.progress > to) continue
           const size = least + (most - least) * next() ** 1.6
-          if (moor(x + fx * 2.5, z + fz * 2.5, fx, fz, size, level)) m += size * 0.2
+          if (!moor(x + fx * 2.5, z + fz * 2.5, fx, fz, size, level)) continue
+          m += size * 0.2
+          if (seats && party() < guests) aboard(seats, x + fx * 2.5, z + fz * 2.5, fx, fz, size, level, party)
         }
       })
     }
   }
   return hulls
+}
+
+/** Guests along the rail at the stern of a yacht, on its lower and its upper deck. */
+function aboard(seats: Builder, x: number, z: number, fx: number, fz: number, long: number, level: number, next: () => number) {
+  const half = long * 0.21 * 0.36
+  const spot = (across: number, along: number, up: number): [number, number, number] => [x + fx * along + fz * across, level + up, z + fz * along - fx * across]
+  const side = long * 0.07 + 0.8
+  for (const [along, up] of [[long * 0.05, side], [long * 0.17, side + 2.1 + long * 0.01]]) people(seats, spot(half, along, up), spot(-half, along, up), next())
 }

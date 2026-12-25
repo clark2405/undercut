@@ -22,7 +22,8 @@ const THEMES: Record<string, Theme> = {
   jeddah: { ...DESERT, verge: '#77797b', walls: true, sky: 'night' },
   lusail: { ...DESERT, sky: 'night' },
   'yas-marina-circuit': { ...DESERT, verge: '#7f8486', sky: 'dusk' },
-  'monte-carlo': CITY,
+  // Half past three at the end of May: high in the south west.
+  'monte-carlo': { ...CITY, air: { turn: 322, high: 54 } },
   // Three in the afternoon in late September: the sun stands in the south west.
   baku: { ...CITY, air: { turn: 303, high: 34 } },
   singapore: { ...CITY, sky: 'night' },

@@ -9,6 +9,7 @@ import type { PitTools } from '../pit-building'
 import { BAKU } from './baku'
 import { MELBOURNE } from './melbourne'
 import { MIAMI } from './miami'
+import { MONTE_CARLO } from './monte-carlo'
 import { SHANGHAI } from './shanghai'
 import { SPIELBERG } from './spielberg'
 import { YAS_MARINA } from './yas-marina'
@@ -45,6 +46,8 @@ export interface Site {
 
 /** What one circuit has that no other has. Whatever is left out is built the usual way. */
 export interface Own {
+  /** Its walls beside the road are steel rails, where no board hangs on them. */
+  steel?: boolean
   /** Beds of gravel and tarmac run-off that the map does not have. */
   gravel?: readonly Band[]
   tarmac?: readonly Band[]
@@ -79,7 +82,7 @@ export interface Own {
   pits?(tools: PitTools): void
 }
 
-const OWN: Record<string, Own> = { baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, shanghai: SHANGHAI, spielberg: SPIELBERG, 'yas-marina-circuit': YAS_MARINA }
+const OWN: Record<string, Own> = { baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, shanghai: SHANGHAI, spielberg: SPIELBERG, 'yas-marina-circuit': YAS_MARINA }
 
 export const ownOf = (slug: string): Own | undefined => OWN[slug]
 

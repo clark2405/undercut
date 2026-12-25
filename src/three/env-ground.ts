@@ -138,11 +138,11 @@ export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?
 /** `over` has the colours one circuit lays over its land. */
 export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
   const c = (hex: string) => ({ value: new THREE.Color(hex) })
-  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue} ${!!over}`, {
+  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue} ${!!over} ${!!place.wild}`, {
     vertexHead: 'attribute float away;\nattribute float brink;\nvarying float vAway;\nvarying float vBrink;',
     // Only the strip beside the road has a brink: 1 at the edge of the tarmac or kerb, and 0 five metres out.
     vertex: 'vAway = away;\nvBrink = brink;',
-    head: 'varying float vAway;\nvarying float vBrink;\nuniform vec3 open;\nuniform vec3 strip;\nuniform vec3 stony;\nuniform vec3 seenAs;\nuniform float painted;\nuniform vec3 paintA;\nuniform vec3 paintB;' + (over ? '\nuniform sampler2D over;\nuniform vec4 overArea;' : ''),
+    head: 'varying float vAway;\nvarying float vBrink;\nuniform vec3 open;\nuniform vec3 strip;\nuniform vec3 stony;\nuniform vec3 seenAs;\nuniform float painted;\nuniform vec3 paintA;\nuniform vec3 paintB;\nuniform vec3 wild;' + (over ? '\nuniform sampler2D over;\nuniform vec4 overArea;' : ''),
     paint: `
       ${place.quay ? '// The land ends at the quay.\n      if (zone.r > 0.5 && zone.g > 0.5) discard;' : ''}
       vec2 at = vWorld.xz;
@@ -220,6 +220,9 @@ export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
         real = min(real * vec3(1.0, 0.98, 0.86), vec3(0.62, 0.56, 0.47));
         real *= seenAs;
         real *= 0.72 + 0.4 * near2.a * smoothstep(600.0, 60.0, length(cameraPosition.xz - at)) + 0.24 * broad;
+        ${place.wild ? `real = mix(real, wild * (0.4 + 1.8 * dot(real, vec3(0.3, 0.5, 0.2))), 0.8 * smoothstep(200.0, 480.0, vAway));
+        // Bare cliffs high up.
+        real = mix(real, vec3(0.3, 0.285, 0.26) * (0.6 + 0.7 * near2.a), 0.8 * smoothstep(0.5, 0.62, texture2D(tone, at / 610.0).a * 0.6 + texture2D(tone, at / 170.0).r * 0.4) * smoothstep(180.0, 380.0, vWorld.y));` : ''}
         land = mix(land, real, smoothstep(${place.avenue ? '90.0, 260.0' : place.land === 'city' ? '22.0, 80.0' : '45.0, 170.0'}, vAway) * rim2.x * rim2.y * 0.92);
         slopes *= 1.0 - 0.7 * smoothstep(60.0, 200.0, vAway);
       }
@@ -248,7 +251,7 @@ export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
       // Leaf litter under the trees shows through where it is always shaded.
       land *= 1.0 - 0.34 * wet;
       diffuseColor.rgb = land * vColor.rgb * mix(1.0, mix(0.045, 1.0, smoothstep(105.0, 22.0, vAway)), night);`,
-  }, { open: c(place.ground), strip: c(place.verge), stony: c(place.land === 'grass' ? '#a89878' : '#a08a66'), seenAs: c(place.seen ?? '#ffffff'), painted: { value: place.runoff ? 1 : 0 }, paintA: c(place.runoff?.[0] ?? '#000'), paintB: c(place.runoff?.[1] ?? '#000'), ...(over && { over: { value: over.texture }, overArea: { value: over.area } }) }, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+  }, { open: c(place.ground), strip: c(place.verge), stony: c(place.land === 'grass' ? '#a89878' : '#a08a66'), seenAs: c(place.seen ?? '#ffffff'), ...(place.wild && { wild: c(place.wild) }), painted: { value: place.runoff ? 1 : 0 }, paintA: c(place.runoff?.[0] ?? '#000'), paintB: c(place.runoff?.[1] ?? '#000'), ...(over && { over: { value: over.texture }, overArea: { value: over.area } }) }, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
 }
 
 /** The plan of the land seen from above: gravel in red, tarmac in green and shade in blue. */

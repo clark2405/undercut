@@ -193,8 +193,9 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
       const [from, to] = side < 0 ? [i / 1.5, (i + 1) / 1.5] : [-i / 1.5, -(i + 1) / 1.5]
       const adUv = (low: number) => [from, base + low / 2, to, base + low / 2, to, base + 0.496, from, base + 0.496]
       if (theme.walls) {
-        out.kind = ad === null ? layerOf('concrete') : layer
-        out.quad(foot(i, side, a, -0.6), foot(j, side, b, -0.6), foot(j, side, b, 1.05), foot(i, side, a, 1.05), ad === null ? paint : board, ad === null ? uv(-0.5, 1) : adUv(-0.57))
+        const steel = own?.steel && ad === null
+        out.kind = ad === null ? layerOf(steel ? 'armco' : 'concrete') : layer
+        out.quad(foot(i, side, a, steel ? 0.06 : -0.6), foot(j, side, b, steel ? 0.06 : -0.6), foot(j, side, b, 1.05), foot(i, side, a, 1.05), steel ? white : ad === null ? paint : board, ad === null ? uv(steel ? 0 : -0.5, 1) : adUv(-0.57))
         out.kind = layerOf('plain')
         out.quad(foot(i, side, a, 1.05), foot(j, side, b, 1.05), foot(j, side, b + 0.35, 1.05), foot(i, side, a + 0.35, 1.05), grey)
         out.quad(foot(i, side, a + 0.35, -0.6), foot(j, side, b + 0.35, -0.6), foot(j, side, b + 0.35, 1.05), foot(i, side, a + 0.35, 1.05), grey)

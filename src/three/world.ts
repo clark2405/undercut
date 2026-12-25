@@ -226,7 +226,7 @@ export class World {
     })
     this.decks = addFootbridges(near, lamps, slug, course, bright, crossed)
     if (this.place.quay) addQuays(town, this.water, course)
-    this.spans.push(...addYachts(town, lamps, this.water, course, mooringsOf(slug), bright, night, stands.map((s) => s.block.pts)))
+    this.spans.push(...addYachts(town, lamps, this.water, course, mooringsOf(slug), bright, night, stands.map((s) => s.block.pts), seats))
     for (const pts of (far?.pools ?? []).map(outline)) if (pts.length > 2 && !under(pts[0].x, pts[0].y)) this.pool(town, pts, bright)
 
     const square = far ? farArea(far) : area

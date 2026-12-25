@@ -6,6 +6,7 @@ import { nightFade } from './env-ground'
 import { frontMaterials } from './facade-look'
 import { type Look, Mason, type P3, type Roof, type Row, Sheet, tidy } from './facade-parts'
 import { baku } from './facades/baku'
+import { monteCarlo } from './facades/monte-carlo'
 import { inside, outline } from './mesh'
 import { random } from './textures'
 import type { Theme } from './theme'
@@ -61,6 +62,10 @@ export interface Building extends Partial<Look> {
   like: string
   sure: 'photo' | 'part' | 'street'
   parts?: Part[]
+  /** Between two streets, it stands on the lower one. */
+  low?: boolean
+  /** Seen from all round, so that every wall is a front. */
+  round?: boolean
 }
 
 export interface Wall extends Partial<Look> {
@@ -100,9 +105,11 @@ export interface Street {
   looks: string[]
   /** Colours for the walls, one for each house. */
   walls?: string[]
+  /** Metres its houses are high at least, from and to, where the map only has a guess. */
+  least?: readonly [number, number]
 }
 
-const TOWNS: Record<string, Town> = { baku }
+const TOWNS: Record<string, Town> = { baku, 'monte-carlo': monteCarlo }
 
 /** Buildings nearer than this to the road get cornices, balconies and roofs of their own. */
 const NEAR = 60
@@ -126,6 +133,22 @@ export function stacked(rows: Row[], h: number): Row[] {
     left -= row.h
   }
   return out
+}
+
+/** The highest point of the street in front of a house. */
+export function streetLevel(course: Course, pts: THREE.Vector2[]) {
+  let top = -Infinity
+  let any = -Infinity
+  const least = Math.min(...pts.map((p) => course.survey(p.x, p.y).away))
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length]
+    for (const f of [0, 0.5]) {
+      const s = course.survey(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f)
+      any = Math.max(any, s.y)
+      if (s.away < least + 14) top = Math.max(top, s.y)
+    }
+  })
+  return (Number.isFinite(top) ? top : any) + 0.12
 }
 
 export class Fronts {
@@ -152,25 +175,14 @@ export class Fronts {
   private ground = (x: number, z: number) => this.course.survey(x, z).y
 
   /** Where the ground floor starts: at the top of the street in front. */
-  private level(pts: THREE.Vector2[]) {
-    let top = -Infinity
-    let any = -Infinity
-    const least = Math.min(...pts.map((p) => this.course.survey(p.x, p.y).away))
-    pts.forEach((p, i) => {
-      const q = pts[(i + 1) % pts.length]
-      for (const f of [0, 0.5]) {
-        const s = this.course.survey(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f)
-        any = Math.max(any, s.y)
-        if (s.away < least + 14) top = Math.max(top, s.y)
-      }
-    })
-    return (Number.isFinite(top) ? top : any) + 0.12
+  private level(pts: THREE.Vector2[], low = false) {
+    return low ? Math.min(...pts.map((p) => this.course.survey(p.x, p.y).y)) + 0.12 : streetLevel(this.course, pts)
   }
 
   /** What a building looks like: its own record, or the look of its street with the storeys the map gives it. */
-  look(pts: THREE.Vector2[], h: number): { look: Look; parts: Part[] } | null {
+  look(pts: THREE.Vector2[], h: number): { look: Look; parts: Part[]; low?: boolean; round?: boolean; high?: number } | null {
     const own = this.record(pts)
-    if (own) return { look: { ...this.town.looks[own.like], ...own }, parts: own.parts ?? [] }
+    if (own) return { look: { ...this.town.looks[own.like], ...own }, parts: own.parts ?? [], low: own.low, round: own.round }
     const m = pts.reduce((sum, p) => sum.addScaledVector(p, 1 / pts.length), new THREE.Vector2())
     const s = this.course.survey(m.x, m.y)
     if (s.away > FAR) return null
@@ -183,16 +195,20 @@ export class Fronts {
     const roll = random(Math.abs(Math.round(m.x * 7 + m.y * 13)) + 1)
     const look = this.town.looks[street.looks[Math.floor(roll() * street.looks.length)]]
     const wall = street.walls ? street.walls[Math.floor(roll() * street.walls.length)] : look.wall
-    return { look: { ...look, wall, rows: stacked(look.rows, h) }, parts: [] }
+    const high = street.least ? Math.max(h, street.least[0] + roll() * (street.least[1] - street.least[0])) : h
+    return { look: { ...look, wall, rows: stacked(look.rows, high) }, parts: [], high }
   }
 
   /** Gives the buildings of the map their real heights, before anything is measured against them. */
   claim(blocks: Block[]) {
     for (const b of blocks) {
       const own = this.record(b.pts)
-      if (!own) continue
+      if (!own) {
+        b.h = this.look(b.pts, b.h)?.high ?? b.h
+        continue
+      }
       const rows = own.rows ?? this.town.looks[own.like].rows
-      b.h = this.level(b.pts) - b.base + rows.reduce((sum, r) => sum + r.h, 0)
+      b.h = this.level(b.pts, own.low) - b.base + rows.reduce((sum, r) => sum + r.h, 0)
     }
   }
 
@@ -201,10 +217,10 @@ export class Fronts {
     if (this.town.without?.some(([x, z]) => inside(b.pts, x, z))) return true
     const found = this.look(b.pts, b.h)
     if (!found) return false
-    const { look, parts } = found
+    const { look, parts, low, round } = found
     const pts = tidy(b.pts, 0.45)
     const near = b.away ? Math.min(...b.away) : 999
-    const level = this.level(pts)
+    const level = this.level(pts, low)
     this.mason.bright = { day: 0.6, dusk: 0.56, night: 0.3 }[this.theme.sky] * nightFade(this.theme, near)
     const box = new THREE.Box2().setFromPoints(pts).expandByScalar(1)
     const beside = neighbours.filter((n) => n.pts !== b.pts && n.box.intersectsBox(box))
@@ -216,7 +232,9 @@ export class Fronts {
       const faces = ((c.x - x) * nx + (c.z - z) * nz) / long
       // The walls of its yards look at the road too, but the rest of the building stands before them.
       const behind = s.away > 14 && [4, 9, 16, 26].some((d) => d < long && inside(pts, x + ((c.x - x) / long) * d, z + ((c.z - z) / long) * d))
-      return { front: s.away < 130 && !behind && faces > (s.away < 60 ? -0.35 : 0.1), hidden: beside.some((n) => inside(n.pts, ox, oz)) }
+      // A house on the lower street would reach over the upper road with its balconies.
+      const below = !!low && s.away < 11
+      return { front: !below && (round || (s.away < 130 && !behind && faces > (s.away < 60 ? -0.35 : 0.1))), hidden: beside.some((n) => inside(n.pts, ox, oz)) }
     }
     const rich = near < NEAR || (parts.length > 0 && near < SEEN)
     this.mason.volume(look, pts, level, this.ground, judge, rich, (this.bays += 64))

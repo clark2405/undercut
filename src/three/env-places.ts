@@ -36,6 +36,8 @@ export interface Place {
   lanes?: [from: number, to: number][]
   /** Colour of a building the road runs under. */
   over?: string
+  /** What grows on the slopes beyond the town, where the picture from above is burnt by the sun. */
+  wild?: string
   /** Colour of far hills. */
   far: string
   /** How much of the country beyond the map is forest, from 0 to 1. */
@@ -126,10 +128,10 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   montreal: { like: PARK, wooded: 0.15, ground: '#4e652d', verge: '#55702f', hills: [[0, 360, 6], [295, 36, 150]], skyline: [285, 34, 2900, 200, 70] },
   // Steep hills behind the town, open sea in front.
   'monte-carlo': {
-    quay: true,
+    quay: true, lanes: [[0, 0.055], [0.075, 0.23], [0.57, 0.7], [0.93, 1]],
     like: CITY, trees: [['broadleaf', 0.4], ['palm', 0.35], ['pine', 0.25]], ground: '#66635c', verge: '#525456',
     walls: { low: ['house', 'balcony', 'stone'], middle: ['balcony', 'house', 'balcony'], tall: ['balcony', 'balcony', 'office'] },
-    paint: ['#e6cfa4', '#ecdcc0', '#e2bd95', '#f0e8d8', '#dcae8a', '#e9d8b5'], tiles: '#b0623f', hills: [[0, 360, 20], [315, 170, 480]], far: '#5b6347',
+    paint: ['#e6cfa4', '#ecdcc0', '#e2bd95', '#f0e8d8', '#dcae8a', '#e9d8b5'], tiles: '#b0623f', hills: [[0, 360, 20], [315, 170, 480]], far: '#43523a', wild: '#304a1f',
   },
   // Pale limestone fronts in the centre.
   baku: { quay: true,
