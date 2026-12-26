@@ -5,6 +5,7 @@ import type { Course } from '../engine/course'
 import type { PitStops } from '../engine/pitstops'
 import type { Replay } from '../engine/replay'
 import type { Tyre } from '../engine/types'
+import type { Aside } from './cameras'
 import { type WheelFace, WheelFaces } from './car-wheels'
 import { carDimensions, type CarState, createWheel } from './cars'
 import { liveryFor } from './liveries'
@@ -21,6 +22,8 @@ const CREWS = 4
 /** Metres from the camera at which people, small things and moving parts stop being drawn. */
 const PEOPLE = 260
 const SMALL = 380
+/** Metres a helicopter moves over towards the track to see below the roof of the garages. */
+const ASIDE = 24
 const TYRES: Tyre[] = ['S', 'M', 'H', 'I', 'W', '?']
 
 /** One pit lane per race, laid out once and shared by the scenery and the lane itself. */
@@ -191,6 +194,21 @@ export class PitLane implements LooseWheels {
     const spot = box !== null && Math.abs(u - box) < 26 ? box + 8.5 : Math.floor(u / 40) * 40 + 34
     const p = layout.at(spot, layout.wall + 0.4)
     return new THREE.Vector3(p.x, p.y + 3.6, p.z)
+  }
+
+  /** How far a helicopter moves away from the garages to see a car in the lane below their roof, or null when the car is on the track. */
+  aside(car: number, t: number, at: { x: number; z: number }): Aside | null {
+    const { layout, stops } = this
+    const stop = layout && stops?.during(car, t)
+    if (!layout || !stop) return null
+    const { u } = layout.locate(at.x, at.z)
+    // It moves over on the way in and back on the way out, never at once where a lane is short.
+    const near = Math.min(1 - Math.max(0, layout.from - u, u - layout.to) / 90, (t - stop.enter) / 3, ((stop.exit ?? Infinity) - t) / 3, 1)
+    if (near <= 0) return null
+    const p = layout.at(u, layout.fast)
+    const share = near * near * (3 - 2 * near)
+    const far = share * ASIDE * layout.side
+    return { x: p.dz * far, z: -p.dx * far, share }
   }
 
   /** Draws the crews and lights for time t, and leaves out what is too far away to see. */

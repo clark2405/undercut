@@ -99,6 +99,23 @@ describe.each(['2024-belgian', '2025-monaco', '2025-singapore', '2026-malaysian'
     expect(shot([t + 40, t - 3])).toBe(shot([0, t + 0.7]))
   })
 
+  it('moves a helicopter away from the garages for a car at its box, without jumps', () => {
+    const { layout } = motion
+    for (const s of served(motion).slice(0, 6)) {
+      const p = states((s.from + s.to) / 2)[s.car]
+      const aside = lane.aside(s.car, (s.from + s.to) / 2, p)!
+      expect(aside.share).toBeCloseTo(1, 1)
+      // Metres towards the garages: fewer than those of the car.
+      expect(layout.locate(p.x + aside.x, p.z + aside.z, layout.pits.boxOf(s.car)!.at).out).toBeLessThan(layout.box - 15)
+      let last = 0
+      for (let t = s.stop.enter - 1; t < (s.stop.exit ?? s.to) + 1; t += 0.1) {
+        const { share } = lane.aside(s.car, t, states(t)[s.car]) ?? { share: 0 }
+        expect(Math.abs(share - last)).toBeLessThan(0.15)
+        last = share
+      }
+    }
+  })
+
   it('brings out the whole crew nearby and nobody far away', () => {
     const s = served(motion)[0]
     const box = motion.layout.at(motion.layout.pits.boxOf(s.car)!.at, motion.layout.box)

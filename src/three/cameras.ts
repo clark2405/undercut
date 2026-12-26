@@ -60,6 +60,13 @@ interface Option {
 
 const total = ({ seen }: Option) => seen.reduce((a, b) => a + b, 0)
 
+/** How far the helicopter moves over in metres, and how much of that way it has gone, from 0 to 1. */
+export interface Aside {
+  x: number
+  z: number
+  share: number
+}
+
 /** Places the camera from the race time alone, so jumping about in time never leaves it behind. */
 export class Cameras {
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.5, 6000)
@@ -264,6 +271,26 @@ export class Cameras {
     }
   }
 
+  /** The place beside a corner that sees most of the way in and out, and the corner itself in any case. */
+  private corner(bend: number): THREE.Vector3 | null {
+    const { course, world } = this
+    // The cars come from far away, and are soon gone.
+    const way = [0, -20, -40, -65, -90, -115, 20, 40].map((m) => {
+      const p = course.at(bend + m / course.length)
+      return new THREE.Vector3(p.x, p.y + 0.8, p.z)
+    })
+    let best: THREE.Vector3 | null = null
+    let most = 0
+    for (const p of this.places(bend)) {
+      if (this.spots.some((s) => s.equals(p)) || world.hides(p, way[0])) continue
+      const seen = way.reduce((sum, w) => sum + (world.hides(p, w) ? 0 : world.covers(p, w) ? 0.7 : 1), 0)
+      if (seen <= most) continue
+      ;[best, most] = [p, seen]
+      if (most === way.length) break
+    }
+    return best
+  }
+
   /** Where the two pieces of the replay are filmed from: a helicopter over the grid, and beside turn one. */
   again(shot: number, bend: number, cars: { x: number; y: number; z: number }[]) {
     const { second, course, world } = this
@@ -279,7 +306,7 @@ export class Cameras {
     } else {
       const corner = vector(course.at(bend))
       // Somewhere the trackside cameras do not stand, so it is a new look at the corner.
-      this.beside ??= [...this.places(bend)].find((p) => !this.spots.some((s) => s.equals(p)) && !world.hides(p, corner)) ?? corner.add(new THREE.Vector3(5, 14, 5))
+      this.beside ??= this.corner(bend) ?? corner.add(new THREE.Vector3(5, 14, 5))
       second.position.copy(this.beside)
       second.fov = Math.min(46, Math.max(14, THREE.MathUtils.radToDeg(2 * Math.atan(11 / this.beside.distanceTo(at)))))
     }
@@ -289,7 +316,7 @@ export class Cameras {
   }
 
   /** `spot` films the car from somewhere else than the usual trackside cameras, as in the pits. */
-  place(view: View, car: Pick<Pose, 'x' | 'y' | 'z' | 'dx' | 'dz' | 'slope'> & { lift?: number }, progress: number, orbit: Orbit, spot: THREE.Vector3 | null = null) {
+  place(view: View, car: Pick<Pose, 'x' | 'y' | 'z' | 'dx' | 'dz' | 'slope'> & { lift?: number }, progress: number, orbit: Orbit, spot: THREE.Vector3 | null = null, aside: Aside | null = null) {
     const { camera, course } = this
     const eye = camera.position
     let fov = 60
@@ -319,7 +346,12 @@ export class Cameras {
       eye.set(car.x - hx * flat, car.y + 0.9 + Math.sin(tilt) * far, car.z - hz * flat)
       if (heli) {
         const share = (1 - low) * Math.max(0, Math.cos(orbit.yaw))
-        this.aloft(eye, progress, flat, this.climb(progress), share)
+        // The road is no help to a car in the pits: at some circuits it runs behind the garages.
+        this.aloft(eye, progress, flat, this.climb(progress), share * (1 - (aside?.share ?? 0)))
+        if (aside) {
+          eye.x += aside.x * share
+          eye.z += aside.z * share
+        }
         // Seen from nearly straight above, a small move to the side would swing the picture round. The general direction of the road stays up.
         const f = Math.min(1, this.climb(progress) / 0.3) * share
         camera.up.set(hx * f, 1 - f, hz * f).normalize()

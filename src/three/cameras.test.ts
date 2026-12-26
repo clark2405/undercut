@@ -90,3 +90,11 @@ describe('the trackside cameras', () => {
     expect(film({ ...open, picnic: () => true }).distanceTo(first)).toBeLessThan(1)
   })
 })
+
+describe('the replay of the start', () => {
+  it.each([1, -1])('films turn one from where the way into it is in view, with houses on side %i', (side) => {
+    const cameras = new Cameras(road, { ...open, hides: (from, to) => from.x * side > 0 && to.z < 490 }, podOf(2026))
+    cameras.again(1, 0.5, [{ x: 0, y: 0, z: 420 }])
+    expect(cameras.second.position.x * side).toBeLessThan(0)
+  })
+})
