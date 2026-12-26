@@ -3,7 +3,7 @@ import { type Circuit, circuitSlug, type Scenery } from '../engine/circuit'
 import type { Course } from '../engine/course'
 import { addBuilding, addSkyline, type Block, builtMaterial, carved, fit, sphereMesh, untangled } from './env-buildings'
 import { crowdMaterial } from './crowd'
-import { Onlookers } from './onlookers'
+import { Onlookers, seated } from './onlookers'
 import { crisp, paintGeometry, paintMaterial } from './ground-paint'
 import { asMap, ownOf, type Paint, paintTexture, type Planted, type Own } from './circuits/own'
 import { buildCrossings, crossings, narrowed } from './env-bridge'
@@ -58,6 +58,8 @@ export class World {
   /** Trees by 8 m square, to look up the ones near a point. */
   private planted = new Map<string, { x: number; y: number; z: number }[]>()
   private guards = new Guards([])
+  /** Points along the rows of people who sit on the grass. */
+  private sitting: THREE.Vector3[] = []
   /** Catch fences by 8 m square. */
   private fences = new Map<string, Rail[]>()
   private look: GroundLook
@@ -293,6 +295,7 @@ export class World {
     this.add(near, built.material)
     this.add(town, built.material)
     const crowd = this.add(seats, crowdMaterial(theme, this.place.fans))
+    if (crowd) this.sitting = seated(crowd.geometry)
     const people = crowd && new Onlookers(crowd.geometry, night, this.place.fans)
     if (landmark) this.put(landmark, false)
     const dressed = fronts?.meshes(this.look.wet, this.look)
@@ -444,6 +447,11 @@ export class World {
   /** True when a rail, a wall or tyres beside a road cover what is at `to`. */
   covers(from: THREE.Vector3, to: THREE.Vector3): boolean {
     return this.guards.covers(from, to)
+  }
+
+  /** True close to people who sit on the grass. */
+  picnic(spot: THREE.Vector3): boolean {
+    return this.sitting.some((p) => p.distanceToSquared(spot) < 15 * 15)
   }
 
   /** True when a gantry or a bridge hangs over the line to a car, or right beside its start. */

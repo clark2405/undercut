@@ -35,7 +35,7 @@ describe('barriers in front of the cameras', () => {
     } as unknown as Course
     const guards = new Guards([...rail(14, 3.4), ...rail(-14, 0)])
     const spots = (covers: Sight['covers']) => {
-      const sight: Sight = { blocked: () => false, hides: () => false, walled: () => false, veils: () => false, lids: () => false, roof: () => 0, posts: [], covers }
+      const sight: Sight = { blocked: () => false, hides: () => false, walled: () => false, veils: () => false, lids: () => false, picnic: () => false, roof: () => 0, posts: [], covers }
       const cameras = new Cameras(course, sight, [0, 1, 0])
       return Array.from({ length: 50 }, (_, i) => {
         const car = { x: 0, y: 0, z: (i + 0.5) * 20, dx: 0, dz: 1, slope: 0 }

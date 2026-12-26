@@ -46,6 +46,24 @@ function person() {
   return g
 }
 
+/** Lower rows than this many metres are people who sit on the ground. */
+const LOW = 1.3
+
+/** Points no more than 4 m apart along every row of people who sit on the ground. */
+export function seated(rows: THREE.BufferGeometry): THREE.Vector3[] {
+  const p = rows.getAttribute('position').array
+  const out: THREE.Vector3[] = []
+  for (let i = 0; i < p.length; i += 12) {
+    if (p[i + 10] - p[i + 1] >= LOW) continue
+    const n = Math.max(1, Math.ceil(Math.hypot(p[i + 3] - p[i], p[i + 5] - p[i + 2]) / 4))
+    for (let k = 0; k < n; k++) {
+      const f = (k + 0.5) / n
+      out.push(new THREE.Vector3(p[i] + (p[i + 3] - p[i]) * f, p[i + 1] + (p[i + 4] - p[i + 1]) * f, p[i + 2] + (p[i + 5] - p[i + 2]) * f))
+    }
+  }
+  return out
+}
+
 /**
  * A few solid people among the drawn ones, always those nearest the camera. They stand at places on the rows that never
  * change, so nobody jumps about when the camera moves; the ones furthest off are drawn smaller until they are gone.
@@ -91,7 +109,7 @@ export class Onlookers {
     const near: { x: number; y: number; z: number; turn: number; away: number; id: number }[] = []
     for (let i = 0; i < p.length; i += 12) {
       // Who sits on the ground is not among those who stand.
-      if (p[i + 10] - p[i + 1] < 1.3) continue
+      if (p[i + 10] - p[i + 1] < LOW) continue
       // Rows are at most a few dozen metres long, so most are passed over at once.
       const [ax, ay, az, dx, dz] = [p[i], p[i + 1], p[i + 2], p[i + 3] - p[i], p[i + 5] - p[i + 2]]
       const long = Math.hypot(dx, dz)

@@ -11,7 +11,7 @@ const road = {
   length: 1000, at: (p: number, off = 0) => ({ x: off, y: 0, z: p * 1000 }), edges: () => ({ left: 6, right: 6 }), bend: () => 0,
   survey: () => ({ y: 0, away: 100, progress: 0 }),
 } as unknown as Course
-const open: Sight = { blocked: () => false, hides: () => false, walled: () => false, covers: () => false, veils: () => false, lids: () => false, roof: () => 0, posts: [] }
+const open: Sight = { blocked: () => false, hides: () => false, walled: () => false, covers: () => false, veils: () => false, lids: () => false, picnic: () => false, roof: () => 0, posts: [] }
 const STILL = { x: 0, y: 0, z: 0, dx: 0, dz: 1, slope: 0 }
 /** The user's phone upright, a tablet, a desktop and the phone on its side. */
 const SCREENS = [393 / 455, 4 / 3, 16 / 9, 852 / 393]
@@ -71,5 +71,22 @@ describe.each([2025, 2026])('the camera on the airbox in %i', (season) => {
     const up = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(dz, 0, -dx))
     const halo = new THREE.Vector3(car.x, car.y + car.lift, car.z).addScaledVector(up, 0.9).addScaledVector(forward, front + CAB - 1.32)
     expect(at(halo.x, halo.y, halo.z).distanceTo(still)).toBeLessThan(1e-3)
+  })
+})
+
+describe('the trackside cameras', () => {
+  const car = { ...STILL, z: 500 }
+  const film = (sight: Sight) => {
+    const cameras = new Cameras(road, sight, podOf(2026))
+    cameras.place('tv', car, 0.5, { yaw: 0, tilt: 0 })
+    return cameras.camera.position.clone()
+  }
+
+  it('keep away from people who sit on the grass', () => {
+    const first = film(open)
+    const picnic = (spot: THREE.Vector3) => spot.distanceTo(first) < 15
+    expect(film({ ...open, picnic }).distanceTo(first)).toBeGreaterThan(14)
+    // Where there is no other place, among them is still better than no picture.
+    expect(film({ ...open, picnic: () => true }).distanceTo(first)).toBeLessThan(1)
   })
 })
