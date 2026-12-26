@@ -281,9 +281,9 @@ export class Cameras {
     })
     let best: THREE.Vector3 | null = null
     let most = 0
-    for (const p of this.places(bend)) {
+    for (const p of [...this.places(bend), ...this.low(bend)]) {
       if (this.spots.some((s) => s.equals(p)) || world.hides(p, way[0])) continue
-      const seen = way.reduce((sum, w) => sum + (world.hides(p, w) ? 0 : world.covers(p, w) ? 0.7 : 1), 0)
+      const seen = way.reduce((sum, w) => sum + (world.hides(p, w) ? 0 : world.lids(p, w) ? 0.2 : (world.covers(p, w) ? 0.7 : 1) - Number(world.veils(p, w)) * 0.2), 0)
       if (seen <= most) continue
       ;[best, most] = [p, seen]
       if (most === way.length) break
