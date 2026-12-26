@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hourAt, MINUTES, nextSky, SKIES } from './evening'
+import { hourAt, lit, MINUTES, nextSky, SKIES } from './evening'
 
 describe('a race into the night', () => {
   const all = Array.from({ length: 1201 }, (_, i) => hourAt(i / 10))
@@ -49,5 +49,11 @@ describe('a race into the night', () => {
     expect(nextSky(1.7, [0], false)).toBe(2)
     expect(nextSky(1.7, [0, 2], false)).toBe(1)
     expect(nextSky(2, [0], false)).toBe(2)
+  })
+
+  it('lights the coloured lamps after sunset, and fully by the middle of the race', () => {
+    expect(lit(hourAt(28).dark)).toBe(0)
+    expect(lit(hourAt(40).dark)).toBeGreaterThan(0.4)
+    expect(lit(hourAt(46).dark)).toBeCloseTo(1)
   })
 })

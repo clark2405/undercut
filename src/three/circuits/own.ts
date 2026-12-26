@@ -55,6 +55,9 @@ export interface Site {
   marks?: Paint[]
   /** Banks of lamps with a glow round them. */
   glows?: (readonly [x: number, y: number, z: number])[]
+  /** Cladding that no floodlight reaches, which goes dark at nightfall, and small coloured lamps that come on then. */
+  shell?: Builder
+  beads?: (readonly [x: number, y: number, z: number, color: string])[]
   bright: number
   night: boolean
   /** Height of the land at a place, and whether anything stands there already. */

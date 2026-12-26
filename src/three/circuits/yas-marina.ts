@@ -9,6 +9,7 @@ import type { Grandstand, Own, Paint, Planted, Site } from './own'
 import { at, band, frame, front, grandstand, groundName, kitAt, L, type Pair, patches, planting, plot, R, ring, write } from './parts'
 import { behind, facing, low, peaks, pitHouse, screen, sheet, solid, sown, suite, yacht } from './pieces'
 import type { Tier } from './terrace'
+import { random } from '../textures'
 
 /** Abu Dhabi. Places come from the map and a satellite picture, colours and heights from photographs of race weeks. */
 
@@ -110,7 +111,9 @@ const two = (deep: number, lift: number): Tier[] => {
   return [{ lift, walk: 1.2, deep: each, rise: each * 0.5 }, { lift: 3.2, walk: 2.4, deep: each, rise: each * 0.56 }]
 }
 const high = (deep: number, lift: number) => lift + 3.2 + ((deep - 4.4) / 2) * 1.06
-const SEATS = ['#e6e4dc', '#e0ddd4', '#ebe9e2']
+const SEATS = ['#e8e6e0', '#e3e0d8', '#ebe9e2']
+/** Blocks of seats that nobody took, about one in seven, more of them high up. */
+const spare = (seed: number) => (along: number, row: number, tier: number) => random(Math.floor(along / 18) * 37 + Math.floor(row * 2.6) * 911 + tier * 5003 + seed)() < (row > 0.6 ? 0.2 : 0.1)
 
 /** Slices of a stand cut into bays of equal width for its roofs. */
 const runOf = (t: { line: readonly Pair[]; deep: number; side: -1 | 1 }, step = 6) => front(t.line, t.deep, t.side, step)
@@ -118,8 +121,8 @@ const runOf = (t: { line: readonly Pair[]; deep: number; side: -1 | 1 }, step = 
 function stands(course: Course): Grandstand[] {
   const look = { concrete: '#c9c4b8' }
   return [
-    grandstand(course, runOf({ line: MAIN, deep: 27, side: L }), { ...look, tiers: two(27, 3.4), seats: patches(SEATS, 3), full: 0.82, seed: 3, more: 9 }),
-    ...TENTED.map((t) => grandstand(course, runOf(t), { ...look, tiers: two(t.deep, t.lift), seats: patches(SEATS, t.seed), full: t.full, seed: t.seed, more: 9 })),
+    grandstand(course, runOf({ line: MAIN, deep: 27, side: L }), { ...look, tiers: two(27, 3.4), seats: patches(SEATS, 3), full: 0.82, empty: spare(3), seed: 3, more: 9 }),
+    ...TENTED.map((t) => grandstand(course, runOf(t), { ...look, tiers: two(t.deep, t.lift), seats: patches(SEATS, t.seed), full: t.full, empty: spare(t.seed), seed: t.seed, more: 9 })),
   ]
 }
 
@@ -252,6 +255,9 @@ function hotel(site: Site): Span[] {
   const { course } = site
   const y = course.survey(GAP[0], GAP[1]).y
   const shades = ['#93a9b0', '#a3b8be', '#879da6', '#b2c4c8', '#9bb0b6']
+  const skin: Site = { ...site, out: site.shell ?? site.out }
+  // Red all over at night, and violet along its lower edge, where `down` is 1.
+  const lamp = (at: P3, down: number) => site.beads?.push([at[0], at[1], at[2], down > 0.97 ? '#7a3cc8' : down > 0.86 ? '#b02c78' : ['#e0203a', '#ea2a30', '#d61c30'][site.beads.length % 3]])
   /** An egg of glass: its middle, the way it lies, half its length and width, and how far round it the net hangs, in degrees either way. */
   const egg = (x: number, z: number, turn: number, a: number, b: number, mid: number, tall: number, hang: (u: number, s: number) => number, n: number, m: number) => {
     const k = kitAt(site, x, z, Math.sin(turn), Math.cos(turn), site.bright, y)
@@ -262,21 +268,27 @@ function hotel(site: Site): Span[] {
       const t = (v * hang(u, Math.sign(v)) * Math.PI) / 180
       return [u * a, mid + Math.cos(t) * tall * (0.3 + 0.7 * r) + Math.sin(u * 4.2 + 0.8) * 1.6, Math.sin(t) * b * r]
     }
+    const net = kitAt(skin, x, z, Math.sin(turn), Math.cos(turn), site.bright, y)
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
       const c = shades[(i * 7 + j * 3 + ((i * j) % 5)) % 5]
       const [q, s, t, w] = [p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)]
       if ((i + j) % 2) {
-        k.triangle(q, s, t, c, 'plain')
-        k.triangle(q, t, w, shades[(i + j) % 5], 'plain')
-        k.beam(q, t, 0.3, '#e6ecec')
+        net.triangle(q, s, t, c, 'plain')
+        net.triangle(q, t, w, shades[(i + j) % 5], 'plain')
+        net.beam(q, t, 0.3, '#e6ecec')
       } else {
-        k.triangle(q, s, w, c, 'plain')
-        k.triangle(s, t, w, shades[(i + j * 2) % 5], 'plain')
-        k.beam(s, w, 0.3, '#e6ecec')
+        net.triangle(q, s, w, c, 'plain')
+        net.triangle(s, t, w, shades[(i + j * 2) % 5], 'plain')
+        net.beam(s, w, 0.3, '#e6ecec')
       }
-      if (j === 0) k.beam(q, s, 0.5, '#e9eeee')
-      if (j === m - 1) k.beam(w, t, 0.5, '#e9eeee')
-      if ((i * 3 + j * 5) % 4 === 0) k.box(q[0], q[1], q[2], 0.55, 0.55, 0.55, '#ff5a6e', 'light')
+      if (j === 0) net.beam(q, s, 0.5, '#e9eeee')
+      if (j === m - 1) net.beam(w, t, 0.5, '#e9eeee')
+    }
+    // A lamp on every crossing of the net, a little way off the glass.
+    for (let i = 1; i < n; i++) for (let j = 0; j <= m; j++) {
+      const [u, h, v] = p(i, j)
+      const out = Math.hypot(h - mid, v) || 1
+      lamp(net.at([u, h + ((h - mid) / out) * 0.7, v + (v / out) * 0.7]), Math.abs((j / m) * 2 - 1))
     }
     return k
   }
@@ -308,6 +320,7 @@ function hotel(site: Site): Span[] {
   const way = Math.hypot(to[0] - from[0], to[2] - from[2])
   const [dx, dz] = [(to[0] - from[0]) / way, (to[2] - from[2]) / way]
   const k = kitAt(site, from[0], from[2], dx, dz, site.bright, y)
+  const net = kitAt(skin, from[0], from[2], dx, dz, site.bright, y)
   const saddle = (i: number, j: number): P3 => {
     const [f, t] = [i / 10, (((j / 10) * 2 - 1) * 78 * Math.PI) / 180]
     const waist = 0.72 + 0.6 * (f - 0.5) ** 2 * 2
@@ -315,10 +328,10 @@ function hotel(site: Site): Span[] {
   }
   for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) {
     const [q, s, t, w] = [saddle(i, j), saddle(i + 1, j), saddle(i + 1, j + 1), saddle(i, j + 1)]
-    k.quad(q, s, t, w, shades[(i * 2 + j * 3) % 5])
-    k.quad(w, t, s, q, '#74858c')
-    k.beam((i + j) % 2 ? q : s, (i + j) % 2 ? t : w, 0.3, '#e6ecec')
-    if ((i + j) % 3 === 0) k.box(q[0], q[1] + 0.2, q[2], 0.55, 0.55, 0.55, '#ff5a6e', 'light')
+    net.quad(q, s, t, w, shades[(i * 2 + j * 3) % 5])
+    net.quad(w, t, s, q, '#74858c')
+    net.beam((i + j) % 2 ? q : s, (i + j) % 2 ? t : w, 0.3, '#e6ecec')
+    lamp(net.at([q[0] * 1.03, q[1] + 0.6, q[2]]), Math.abs(j / 5 - 1))
   }
   // The tube below it, white and round, with a long dark window on either side.
   const tube = (z: number, t: number): P3 => [Math.cos(t) * 5.2, 12.2 + Math.sin(t) * 3.4 * (1 + 0.22 * Math.cos((z / way) * Math.PI * 2)), z]
@@ -327,7 +340,7 @@ function hotel(site: Site): Span[] {
     k.quad(tube(z0, b), tube(z1, b), tube(z1, a), tube(z0, a), '#e2e5e4')
   }
   // A long window of blue glass lies in the curve of either side, pointed at its ends, with the evening sky in its lower half.
-  const skin = (z: number, t: number): P3 => {
+  const face = (z: number, t: number): P3 => {
     const [x, h, w] = tube(z, t)
     return [x + Math.cos(t) * 0.06, h + Math.sin(t) * 0.06, w]
   }
@@ -335,7 +348,7 @@ function hotel(site: Site): Span[] {
   for (const side of [0, Math.PI]) for (let i = 0; i < panes; i++) for (let j = 0; j < 4; j++) {
     const glass = (a: number, b: number) => {
       const u = (a / panes) * 2 - 1
-      return skin(way * (0.5 + u * 0.4), side + ((b / 4) * 2 - 1) * 0.5 * Math.sqrt(Math.max(0, 1 - u * u)))
+      return face(way * (0.5 + u * 0.4), side + ((b / 4) * 2 - 1) * 0.5 * Math.sqrt(Math.max(0, 1 - u * u)))
     }
     k.quad(glass(i, j + 1), glass(i + 1, j + 1), glass(i + 1, j), glass(i, j), ['#a9b9cf', '#5f7cb4', '#34509a', '#2a4186'][side ? 3 - j : j])
     if (i && i % 2 === 0 && j === 0) for (let m = 0; m < 4; m++) k.beam(glass(i, m), glass(i, m + 1), 0.12, '#e3e8ea')

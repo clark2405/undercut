@@ -83,6 +83,7 @@ export interface Seating {
   tiers: Tier[]
   seats: (along: number, row: number, tier: number) => string
   full: number
+  empty?: (along: number, row: number, tier: number) => boolean
   seed: number
   shirts?: readonly string[]
   share?: number
@@ -98,7 +99,7 @@ export interface Seating {
   scaffold?: boolean
 }
 
-export function grandstand(course: Course, run: Slice[], { tiers, seats, full, seed, shirts, share, concrete = '#c0bdb4', pitch, more = 1, lifted = 0, scaffold, level }: Seating): Grandstand {
+export function grandstand(course: Course, run: Slice[], { tiers, seats, full, empty, seed, shirts, share, concrete = '#c0bdb4', pitch, more = 1, lifted = 0, scaffold, level }: Seating): Grandstand {
   const pts = [...run.map((s) => s.near), ...run.map((s) => s.far).reverse()]
   const tall = topOf(tiers)
   const b = block(course, pts, tall + more + lifted)
@@ -112,7 +113,7 @@ export function grandstand(course: Course, run: Slice[], { tiers, seats, full, s
   })
   return {
     block: { ...b, h: (typeof slope === 'number' ? slope : Math.max(...slope)) + tall + more - b.base },
-    plan: { runs: [run], base, tall, roofed: false, own: (out, crowd, bright) => terrace(out, crowd, { run, base: slope, foot, tiers, seats, full, bright, next: random(seed), concrete, shirts, share, pitch, scaffold }) },
+    plan: { runs: [run], base, tall, roofed: false, own: (out, crowd, bright) => terrace(out, crowd, { run, base: slope, foot, tiers, seats, full, empty, bright, next: random(seed), concrete, shirts, share, pitch, scaffold }) },
   }
 }
 

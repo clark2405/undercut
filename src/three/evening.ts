@@ -76,15 +76,37 @@ export function hourAt(minute: number): Hour {
   }
 }
 
-/** The glow round banks of lamps, which grows as it gets dark: one soft disc each, all drawn in one go. */
-export function halos(at: readonly (readonly [number, number, number])[]) {
-  const map = canvasTexture(64, 64, (ctx) => {
+/** A round light with a bright middle, from there out to its edge: how far, and how strong. */
+const disc = (tint: string, stops: readonly (readonly [number, number])[]) =>
+  canvasTexture(64, 64, (ctx) => {
     const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-    for (const [stop, a] of [[0, 1], [0.12, 0.6], [0.3, 0.2], [0.6, 0.05], [1, 0]]) g.addColorStop(stop, `rgba(255, 246, 226, ${a})`)
+    for (const [stop, a] of stops) g.addColorStop(stop, `rgba(${tint}, ${a})`)
     ctx.fillStyle = g
     ctx.fillRect(0, 0, 64, 64)
   })
+
+/** Lights that show only once it gets dark. Haze would paint the whole square of each, so they have none. */
+const glowing = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }
+
+/** Small coloured lamps, about a metre across, all drawn in one go. They come on when the sun has set. */
+export function beads(list: readonly (readonly [number, number, number, string])[]) {
+  const color = new THREE.Color()
+  const geometry = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(([x, y, z]) => [x, y, z]), 3))
+    .setAttribute('color', new THREE.Float32BufferAttribute(list.flatMap(([, , , hex]) => color.set(hex).multiplyScalar(1.35).toArray()), 3))
+  const material = new THREE.PointsMaterial({ ...glowing, map: disc('255, 255, 255', [[0, 1], [0.5, 1], [0.62, 0.3], [1, 0]]), size: 2.2, opacity: 0, vertexColors: true })
+  // From far away each stays large enough to be seen, as bright lamps do.
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', 'gl_PointSize = max(gl_PointSize, 4.5);\n#include <logdepthbuf_vertex>')
+  }
+  return new THREE.Points(geometry, material)
+}
+
+/** How far such lamps are lit when it is this dark, from 0 to 1: from soon after sunset until the sky has gone. */
+export const lit = (dark: number) => Math.min(1, Math.max(0, (dark - 0.5) / 0.35))
+
+/** The glow round banks of lamps, which grows as it gets dark: one soft disc each, all drawn in one go. */
+export function halos(at: readonly (readonly [number, number, number])[]) {
   const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at.flat(), 3))
-  // Haze would paint the whole square of each disc.
-  return new THREE.Points(geometry, new THREE.PointsMaterial({ map, size: 15, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }))
+  return new THREE.Points(geometry, new THREE.PointsMaterial({ ...glowing, map: disc('255, 246, 226', [[0, 1], [0.12, 0.6], [0.3, 0.2], [0.6, 0.05], [1, 0]]), size: 15, opacity: 0.3 }))
 }
