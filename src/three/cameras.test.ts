@@ -11,7 +11,7 @@ const road = {
   length: 1000, at: (p: number, off = 0) => ({ x: off, y: 0, z: p * 1000 }), edges: () => ({ left: 6, right: 6 }), bend: () => 0,
   survey: () => ({ y: 0, away: 100, progress: 0 }),
 } as unknown as Course
-const open: Sight = { blocked: () => false, hides: () => false, walled: () => false, veils: () => false, lids: () => false, roof: () => 0, posts: [] }
+const open: Sight = { blocked: () => false, hides: () => false, walled: () => false, covers: () => false, veils: () => false, lids: () => false, roof: () => 0, posts: [] }
 const STILL = { x: 0, y: 0, z: 0, dx: 0, dz: 1, slope: 0 }
 /** The user's phone upright, a tablet, a desktop and the phone on its side. */
 const SCREENS = [393 / 455, 4 / 3, 16 / 9, 852 / 393]

@@ -136,8 +136,53 @@ export interface Rail {
   high?: number
 }
 
-/** Steel rail or concrete, tyres where cars run wide, and catch fencing in front of people. Returns where the fences stand. */
-export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers: Barriers, stands: Block[], start: number, theme: Theme, own?: Own): Rail[] {
+/** How high rails, walls and tyres stand. */
+const SOLID = 1.05
+/** Metres to a side of the squares that barriers are looked up by. A length of barrier is shorter than this. */
+const SQUARE = 12
+
+/** Everything solid that lines the road, for what it hides of the cars. */
+export class Guards {
+  private squares = new Map<number, Rail[]>()
+
+  constructor(rails: readonly Rail[]) {
+    for (const rail of rails) {
+      const key = this.key(Math.floor((rail.a[0] + rail.b[0]) / 2 / SQUARE), Math.floor((rail.a[2] + rail.b[2]) / 2 / SQUARE))
+      const list = this.squares.get(key)
+      if (list) list.push(rail)
+      else this.squares.set(key, [rail])
+    }
+  }
+
+  private key = (i: number, j: number) => i * 8192 + j
+
+  /** True when one of them covers what is at `to`, seen from `from`. */
+  covers(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }): boolean {
+    const [dx, dy, dz] = [to.x - from.x, to.y - from.y, to.z - from.z]
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / SQUARE))
+    let [li, lj] = [Infinity, Infinity]
+    for (let k = 0; k <= steps; k++) {
+      const [i, j] = [Math.floor((from.x + (dx * k) / steps) / SQUARE), Math.floor((from.z + (dz * k) / steps) / SQUARE)]
+      for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) {
+        // Those round the last step have been looked at.
+        if (Math.abs(u - li) <= 1 && Math.abs(v - lj) <= 1) continue
+        for (const { a, b, high = SOLID } of this.squares.get(this.key(u, v)) ?? []) {
+          const [ex, ez] = [b[0] - a[0], b[2] - a[2]]
+          const cross = dx * ez - dz * ex
+          if (!cross) continue
+          const f = ((a[0] - from.x) * ez - (a[2] - from.z) * ex) / cross
+          const g = ((a[0] - from.x) * dz - (a[2] - from.z) * dx) / cross
+          if (f > 0 && f < 1 && g >= 0 && g <= 1 && from.y + dy * f < a[1] + (b[1] - a[1]) * g + high) return true
+        }
+      }
+      ;[li, lj] = [i, j]
+    }
+    return false
+  }
+}
+
+/** Steel rail or concrete, tyres where cars run wide, and catch fencing in front of people. Returns where the fences stand, and adds every barrier to `solid`. */
+export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers: Barriers, stands: Block[], start: number, theme: Theme, own?: Own, solid: Rail[] = []): Rail[] {
   const rails: Rail[] = []
   const { all } = strip
   const n = all.length
@@ -188,6 +233,7 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
         a += 1
         b += 1
       }
+      solid.push({ a: foot(i, side, a, 0), b: foot(j, side, b, 0) })
       const m = (i * STEP) / 4
       const uv = (low: number, high: number) => [m, low, m + STEP / 4, low, m + STEP / 4, high, m, high]
       // Two names are three steps long, and are asked for as one so that none is cut in half.

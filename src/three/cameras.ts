@@ -11,6 +11,8 @@ export interface Sight {
   hides(from: THREE.Vector3, to: THREE.Vector3): boolean
   /** True when a building stands between two points. */
   walled(from: THREE.Vector3, to: THREE.Vector3): boolean
+  /** True when a rail or a wall beside the road covers a point. */
+  covers(from: THREE.Vector3, to: THREE.Vector3): boolean
   /** True when a catch fence stands between two points. It can be seen through, but not well. */
   veils(from: THREE.Vector3, to: THREE.Vector3): boolean
   /** True when a gantry or a bridge hangs across the picture just above what is filmed, or right beside the camera. */
@@ -83,7 +85,8 @@ export class Cameras {
     })
     const targets = Array.from({ length: SLOTS }, (_, i) => points[i * 2 + 1][0])
     const sees = (spot: THREE.Vector3) => {
-      const clear = points.map((across, i) => !across.some((p) => this.world.hides(spot, p)) && (i % 2 === 0 || !this.buried(spot, across[0])))
+      // What is quickest to find out comes first. A rail may cover the wheels, but no more of the car.
+      const clear = points.map((across, i) => !this.world.covers(spot, across[0]) && !across.some((p) => this.world.hides(spot, p)) && (i % 2 === 0 || !this.buried(spot, across[0])))
       return targets.map((_, i) => clear[i * 2] && clear[i * 2 + 1] && clear[i * 2 + 2])
     }
     /** How well a place would see each piece if nothing solid were in the way: 2 through a fence, 3 without one, and less under a gantry. */
@@ -130,12 +133,13 @@ export class Cameras {
     return out
   }
 
-  /** True when a rise in the land stands between two points, or a barrier on it would. */
+  /** True when a rise in the land stands between two points. Close to the car it takes less of one, as the line of sight is low there. */
   private buried(from: THREE.Vector3, to: THREE.Vector3) {
     const long = Math.hypot(to.x - from.x, to.z - from.z)
-    for (let m = 10; m < long - 8; m += 12) {
+    for (let m = 10; m < long - 4; m += 9) {
       const f = m / long
-      if (this.course.survey(from.x + (to.x - from.x) * f, from.z + (to.z - from.z) * f).y > from.y + (to.y - from.y) * f - 0.9) return true
+      const room = Math.min(0.9, (long - m) * 0.06)
+      if (this.course.survey(from.x + (to.x - from.x) * f, from.z + (to.z - from.z) * f).y > from.y + (to.y - from.y) * f - room) return true
     }
     return false
   }

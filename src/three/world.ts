@@ -14,7 +14,7 @@ import { type Place, pitTar, placeOf } from './env-places'
 import { buildRoad, joined, type Point, roadMaterial, sections, Strip } from './env-road'
 import { addBankCrowd, addStand, BANK, rise, roofed, slices, type StandPlan, standSeed } from './env-stands'
 import { signTexture } from './env-textures'
-import { addBarriers, addBoards, addFurniture, addGantry, type Barriers, FENCE, fenceMesh, placeBarriers, type Rail } from './env-trackside'
+import { addBarriers, addBoards, addFurniture, addGantry, type Barriers, FENCE, fenceMesh, Guards, placeBarriers, type Rail } from './env-trackside'
 import { Forest, kindsOf, type Tree, TREE, treeSheet, Tufts } from './env-trees'
 import { addQuays, addYachts } from './env-harbour'
 import { Tunnels } from './env-tunnel'
@@ -57,6 +57,7 @@ export class World {
   private readonly sorted: { of: Block[]; count: number; last?: Block; cells: Map<number, Block[]> } = { of: [], count: 0, cells: new Map() }
   /** Trees by 8 m square, to look up the ones near a point. */
   private planted = new Map<string, { x: number; y: number; z: number }[]>()
+  private guards = new Guards([])
   /** Catch fences by 8 m square. */
   private fences = new Map<string, Rail[]>()
   private look: GroundLook
@@ -192,7 +193,9 @@ export class World {
     const bridges = buildCrossings(near, course, this.strip, over)
     this.blocks.push(...bridges.blocks)
     this.spans.push(...bridges.spans)
-    const rails = addBarriers(near, wire, this.strip, this.barriers, stands.map((s) => s.block), start, theme, own)
+    const guards: Rail[] = []
+    const rails = addBarriers(near, wire, this.strip, this.barriers, stands.map((s) => s.block), start, theme, own, guards)
+    this.guards = new Guards(guards)
     for (const rail of rails) {
       const key = patchOf(rail.a[0], rail.a[2])
       const list = this.fences.get(key)
@@ -436,6 +439,11 @@ export class World {
       if (blocks.some((b) => p.y < b.base + b.h + 3 && p.y > (b.from ?? -Infinity) && inside(b.pts, p.x, p.z))) return true
     }
     return false
+  }
+
+  /** True when a rail, a wall or tyres beside a road cover what is at `to`. */
+  covers(from: THREE.Vector3, to: THREE.Vector3): boolean {
+    return this.guards.covers(from, to)
   }
 
   /** True when a gantry or a bridge hangs over the line to a car, or right beside its start. */
