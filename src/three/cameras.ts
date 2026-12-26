@@ -49,6 +49,8 @@ const SLOTS = 11
 /** Where the helicopter flies: its tilt down in radians, and metres from the car. */
 const HELI = { tilt: 0.72, far: 62 }
 const STEEPEST = 1.45
+/** Between tall houses it hangs nearly straight above the road. */
+const UPRIGHT = 1.54
 
 interface Option {
   spot: THREE.Vector3
@@ -161,16 +163,17 @@ export class Cameras {
         const car = course.at(at)
         const eye = new THREE.Vector3()
         const seen = [-1, 0, 1].map((side) => {
-          const p = course.at(at, side * 4)
+          const p = course.at(at, side * 6)
           return new THREE.Vector3(p.x, p.y + 1, p.z)
         })
         const [hx, hz] = this.heading(at, 130)
-        for (let more = 0; more < STEEPEST - HELI.tilt; more += 0.08) {
+        for (let more = 0; more < UPRIGHT - HELI.tilt; more += 0.08) {
           const flat = Math.cos(HELI.tilt + more) * HELI.far
           eye.set(car.x - hx * flat, car.y + 0.9 + Math.sin(HELI.tilt + more) * HELI.far, car.z - hz * flat)
+          this.aloft(eye, at, flat, more)
           if (!seen.some((p) => world.walled(eye, p))) return more
         }
-        return STEEPEST - HELI.tilt
+        return UPRIGHT - HELI.tilt
       })
       // It is up there in good time, and moves slowly.
       const around = (list: number[], i: number, reach: number) => Array.from({ length: reach * 2 + 1 }, (_, k) => list[(i + k - reach + count * 2) % count])
@@ -180,6 +183,15 @@ export class Cameras {
     const f = (progress - Math.floor(progress)) * this.steeper.length
     const i = Math.floor(f) % this.steeper.length
     return this.steeper[i] + (this.steeper[(i + 1) % this.steeper.length] - this.steeper[i]) * (f - Math.floor(f))
+  }
+
+  /** Moves the helicopter over the road behind the car as it climbs: between houses, that is where the view down is open. */
+  private aloft(eye: THREE.Vector3, progress: number, flat: number, climb: number, share = 1) {
+    const f = Math.min(1, climb / 0.3) * share
+    if (f <= 0) return
+    const road = this.course.at(progress - flat / this.course.length)
+    eye.x += (road.x - eye.x) * f
+    eye.z += (road.z - eye.z) * f
   }
 
   /** The general direction of the road, from `reach` metres before to as far after a place. */
@@ -295,22 +307,30 @@ export class Cameras {
     } else {
       const heli = view === 'heli'
       // It cannot see through a roof, so there it comes down behind the car.
-      const low = heli ? this.world.roof(progress, 110) ** 0.7 : 0
+      const low = heli ? this.world.roof(progress, 170) ** 0.7 : 0
       const mix = (a: number, b: number) => a + (b - a) * low
       // The helicopter follows the general direction of the road, not every kink in it.
       let [hx, hz] = heli ? this.heading(progress, mix(130, 12)) : [car.dx, car.dz]
       const [c, s] = [Math.cos(orbit.yaw), Math.sin(orbit.yaw)]
       ;[hx, hz] = [hx * c - hz * s, hx * s + hz * c]
-      const tilt = Math.min(STEEPEST, Math.max(0.04, (heli ? mix(HELI.tilt + this.climb(progress), 0.215) : 0.215) + orbit.tilt * (1 - low)))
+      const tilt = Math.min(heli ? UPRIGHT : STEEPEST, Math.max(0.04, (heli ? mix(HELI.tilt + this.climb(progress), 0.215) : 0.215) + orbit.tilt * (1 - low)))
       const far = heli ? mix(HELI.far, 7.6) : 7.6
       const flat = Math.cos(tilt) * far
       eye.set(car.x - hx * flat, car.y + 0.9 + Math.sin(tilt) * far, car.z - hz * flat)
+      if (heli) {
+        const share = (1 - low) * Math.max(0, Math.cos(orbit.yaw))
+        this.aloft(eye, progress, flat, this.climb(progress), share)
+        // Seen from nearly straight above, a small move to the side would swing the picture round. The general direction of the road stays up.
+        const f = Math.min(1, this.climb(progress) / 0.3) * share
+        camera.up.set(hx * f, 1 - f, hz * f).normalize()
+      }
       const behind = orbit.yaw === 0 && !heli ? car.y - car.slope * flat + 1.3 : -Infinity
       const land = heli ? -Infinity : course.survey(eye.x, eye.z).y + 0.8
       eye.y = Math.max(eye.y - (heli ? 0 : car.slope * flat * Math.cos(orbit.yaw)), behind, land)
       fov = heli ? mix(45, 60) : 60
       const ahead = heli ? mix(10, 5) : 5
       camera.lookAt(car.x + hx * ahead, car.y + 0.9 + (heli ? 0 : car.slope * ahead * Math.cos(orbit.yaw)), car.z + hz * ahead)
+      camera.up.set(0, 1, 0)
     }
     this.lens(fov, near)
   }

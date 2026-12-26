@@ -440,16 +440,19 @@ export class World {
     return false
   }
 
-  /** True when a building stands between two points. */
+  /** True when a building stands between two points. Its height on the map leaves out steep roofs, domes and walls round the edge. */
   walled(from: THREE.Vector3, to: THREE.Vector3): boolean {
     const [x0, x1, z0, z1] = [Math.min(from.x, to.x), Math.max(from.x, to.x), Math.min(from.z, to.z), Math.max(from.z, to.z)]
     const blocks = this.blocks.filter(({ box: { min, max } }) => min.x <= x1 && max.x >= x0 && min.y <= z1 && max.y >= z0)
     if (!blocks.length) return false
     const steps = Math.ceil(from.distanceTo(to) / 2)
     const p = new THREE.Vector3()
+    // Balconies and the edges of roofs reach out beyond the walls.
+    const long = Math.hypot(to.x - from.x, to.z - from.z) || 1
+    const [ax, az] = [((to.z - from.z) / long) * 2, ((from.x - to.x) / long) * 2]
     for (let i = 0; i < steps; i++) {
       p.lerpVectors(from, to, i / steps)
-      if (blocks.some((b) => p.y < b.base + b.h + 3 && p.y > (b.from ?? -Infinity) && inside(b.pts, p.x, p.z))) return true
+      if (blocks.some((b) => p.y < b.base + b.h + 8 && p.y > (b.from ?? -Infinity) && [0, 1, -1].some((k) => inside(b.pts, p.x + ax * k, p.z + az * k)))) return true
     }
     return false
   }
