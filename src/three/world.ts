@@ -57,7 +57,7 @@ export class World {
   private blocks: Block[] = []
   private readonly sorted: { of: Block[]; count: number; last?: Block; cells: Map<number, Block[]> } = { of: [], count: 0, cells: new Map() }
   /** Trees by 8 m square, to look up the ones near a point. */
-  private planted = new Map<string, { x: number; y: number; z: number }[]>()
+  private planted = new Map<string, { x: number; y: number; z: number; wide: number }[]>()
   private guards = new Guards([])
   /** Points along the rows of people who sit on the grass. */
   private sitting: THREE.Vector3[] = []
@@ -426,7 +426,8 @@ export class World {
       for (let x = cx - 1; x <= cx + 1; x++) {
         for (let z = cz - 1; z <= cz + 1; z++) {
           for (const t of this.planted.get(`${x},${z}`) ?? []) {
-            if (Math.hypot(t.x - p.x, t.z - p.z) < 5.5 && p.y < t.y + 17) return true
+            // Leaves close to the lens would fill the picture.
+            if (Math.hypot(t.x - p.x, t.z - p.z) < (i ? 5.5 : t.wide + 2) && p.y < t.y + 17) return true
           }
         }
       }
@@ -914,8 +915,9 @@ export class World {
       if (t.size < 0.45) continue
       const key = patchOf(t.x, t.z)
       const list = this.planted.get(key)
-      if (list) list.push(t)
-      else this.planted.set(key, [t])
+      const crown = { x: t.x, y: t.y, z: t.z, wide: Math.max(5.5, (TREE[t.species].wide / 2) * t.size) }
+      if (list) list.push(crown)
+      else this.planted.set(key, [crown])
     }
     return out
   }

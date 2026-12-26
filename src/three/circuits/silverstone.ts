@@ -304,7 +304,7 @@ function tower(site: Site) {
 const WALLS = [[17.2, 19.4, 34], [24.4, 26.8, 24], [57.4, 61, -26], [72.4, 75.6, 20], [77, 81, 20]] as const
 
 /** What the show brings: a round white tent, a dark blue big top with two points, a wheel and rows of small tents. */
-function infield(site: Site) {
+function infield(site: Site): Span[] {
   const spot = (x: number, z: number, turn = 0) => kitAt(site, x, z, Math.sin(turn), Math.cos(turn))
   spot(215, -784).round(0, 0, 0, [[11, -1], [11, 4], [7, 6.6], [0.2, 9.5]], '#f4f4f1', 20)
   const top = spot(150, -870, 0.5)
@@ -315,6 +315,7 @@ function infield(site: Site) {
     top.box(x, 14, 0, 0.3, 6, 0.3, '#e8e8e4')
   }
   bigWheel(spot(236, -930, 0.7), 16, 18.5)
+  const seen = [spanOf(top, -18, 18, 38, 0, 16)]
   const next = random(12)
   for (const [x, z, w, d, turn] of [[150, -760, 90, 50, 0.1], [300, -890, 60, 40, 0.7], [-20, -1010, 40, 46, 0], [520, -600, 26, 50, 0.6], [-120, -330, 40, 16, 0.6], [620, -960, 60, 26, 0.1]]) {
     const k = spot(x, z, turn)
@@ -323,8 +324,10 @@ function infield(site: Site) {
       if (next() < 0.3 || !site.free(px, pz) || site.course.survey(px, pz).away < 34) continue
       if (next() < 0.6) pagoda(k, u, v, 5)
       else k.box(u, 0, v, 6, 2.7, 2.6, ['#e8e8e4', '#2d3136', '#c23a34', '#2f5c9c'][Math.floor(next() * 4)])
+      seen.push({ a: new THREE.Vector2(px, pz), b: new THREE.Vector2(px + 0.1, pz), wide: 6, low: k.at([u, 0, v])[1], high: k.at([u, 5.5, v])[1] })
     }
   }
+  return seen
 }
 
 /** Caravans and tents of those who stay the weekend, in the fields all round. */
@@ -376,7 +379,7 @@ function cars(site: Site, x: number, z: number, turn: number, w: number, d: numb
 
 function build(site: Site): Span[] {
   tower(site)
-  infield(site)
+  const show = infield(site)
   camp(site)
   lorries(site)
   YARDS.forEach(([x, z, turn, w, d, full], i) => cars(site, x, z, turn, w, d, full, 60 + i))
@@ -389,6 +392,7 @@ function build(site: Site): Span[] {
   return [
     screen(kitAt(site, s.x, s.z, s.dz, -s.dx), 13, 7.4, 4.6),
     link(site),
+    ...show,
     // Ways across on foot.
     crossing(site, 48.7, { left: 15, right: 24, color: '#eceeed', ink: '#b3262e', name: 'HALVERIC', stairs: true }),
     crossing(site, 59.55, { left: 17, right: 15, color: '#eceeed', ink: '#1f7a4d', name: 'GLISKANE', side: 2, wide: 2.4, stairs: true }),
