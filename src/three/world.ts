@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { type Circuit, circuitSlug, type Scenery } from '../engine/circuit'
 import type { Course } from '../engine/course'
 import { addBuilding, addSkyline, type Block, builtMaterial, carved, fit, sphereMesh, untangled } from './env-buildings'
-import { crowdMaterial } from './crowd'
+import { crowdMaterial, crowdShadow } from './crowd'
 import { Onlookers, seated } from './onlookers'
 import { crisp, paintGeometry, paintMaterial, pieces } from './ground-paint'
 import { asMap, ownOf, type Paint, paintTexture, type Planted, type Own } from './circuits/own'
@@ -304,7 +304,7 @@ export class World {
     this.add(near, built.material)
     this.add(town, built.material)
     const crowd = this.add(seats, crowdMaterial(theme, this.place.fans))
-    if (crowd) this.sitting = seated(crowd.geometry)
+    if (crowd) [this.sitting, crowd.customDepthMaterial] = [seated(crowd.geometry), crowdShadow()]
     const people = crowd && new Onlookers(crowd.geometry, night, this.place.fans)
     if (landmark) this.put(landmark, false)
     const dressed = fronts?.meshes(this.look.wet, this.look)

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CLOTHES, type Fans } from './crowd'
+import { CLOTHES, type Fans, VIEWS } from './crowd'
 import { random } from './textures'
 
 /** How many people near the camera are solid, and how far from it the last of them stand. */
@@ -52,9 +52,11 @@ const LOW = 1.3
 /** Points no more than 4 m apart along every row of people who sit on the ground. */
 export function seated(rows: THREE.BufferGeometry): THREE.Vector3[] {
   const p = rows.getAttribute('position').array
+  // What is drawn for a look from above belongs to a row that is here already.
+  const kind = rows.getAttribute('kind')?.array
   const out: THREE.Vector3[] = []
   for (let i = 0; i < p.length; i += 12) {
-    if (p[i + 10] - p[i + 1] >= LOW) continue
+    if (p[i + 10] - p[i + 1] >= LOW || (kind && kind[i / 3] > VIEWS.down)) continue
     const n = Math.max(1, Math.ceil(Math.hypot(p[i + 3] - p[i], p[i + 5] - p[i + 2]) / 4))
     for (let k = 0; k < n; k++) {
       const f = (k + 0.5) / n
@@ -106,10 +108,11 @@ export class Onlookers {
     if (this.last.distanceToSquared(camera) < 1.5) return
     this.last.copy(camera)
     const p = this.rows.getAttribute('position').array
+    const kind = this.rows.getAttribute('kind')?.array
     const near: { x: number; y: number; z: number; turn: number; away: number; id: number }[] = []
     for (let i = 0; i < p.length; i += 12) {
       // Who sits on the ground is not among those who stand.
-      if (p[i + 10] - p[i + 1] < LOW) continue
+      if (p[i + 10] - p[i + 1] < LOW || (kind && kind[i / 3] > VIEWS.down)) continue
       // Rows are at most a few dozen metres long, so most are passed over at once.
       const [ax, ay, az, dx, dz] = [p[i], p[i + 1], p[i + 2], p[i + 3] - p[i], p[i + 5] - p[i + 2]]
       const long = Math.hypot(dx, dz)
