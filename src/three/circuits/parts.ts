@@ -287,9 +287,9 @@ const CHAIRS = ['#1f3f78', '#2f3a35', '#7a2a26']
 
 /**
  * People who watch from the grass in small groups, on rugs and folding chairs, looking at the road. Half of them wear
- * one of `clothes`, the others what people wear at this circuit. On `sand` they sit low, without chairs.
+ * one of `clothes`, the others what people wear at this circuit.
  */
-export function picnic(site: Site, spots: readonly Spot[], seed: number, clothes: readonly string[], sand = false) {
+export function picnic(site: Site, spots: readonly Spot[], seed: number, clothes: readonly string[]) {
   const next = random(seed)
   const worn = clothes.map((c) => new THREE.Color(c))
   const [rugs, chairs] = [RUGS, CHAIRS].map((list) => list.map((c) => new THREE.Color(c).multiplyScalar(site.bright)))
@@ -310,7 +310,7 @@ export function picnic(site: Site, spots: readonly Spot[], seed: number, clothes
       const half = 0.5 + Math.floor(next() * 3) * 0.25
       const a = turn + (next() - 0.5) * 0.5
       const [c, s] = [Math.cos(a), Math.sin(a)]
-      const chair = !sand && next() < 0.4
+      const chair = next() < 0.4
       const cut = chair ? 0.1 : 0.42
       const [du, dv] = [u + (next() - 0.5) * 0.5, v + (next() - 0.5) * 0.5]
       const q = (side: number, back: number, up: number) => p(du + side * half * c - back * s, dv - side * half * s - back * c, up)
@@ -356,13 +356,14 @@ export function hillside(site: Site, hills: readonly Hill[], seed: number, cloth
         const slant = next() < 0.4 ? (next() < 0.5 ? -1 : 1) * (0.5 + next() * 0.4) * group * 0.5 : (next() - 0.5) * 0.8
         const half = (group - Math.abs(slant) * 0.6) / 2
         const [a, b] = [[at0 + group / 2 - half, off - slant], [at0 + group / 2 + half, off + slant]].map(([d, o]) => at(course, from + (d / course.length) * 100, side * o))
-        if (![a, b].every((p) => site.free(p.x, p.z) && course.survey(p.x, p.z).away > near - 3 && clear(p.x, p.z))) continue
+        if (course.survey((a.x + b.x) / 2, (a.z + b.z) / 2).away < near - 2 || ![a, b].every((p) => site.free(p.x, p.z) && clear(p.x, p.z))) continue
         const cut = next() < stand + up * 0.2 ? 0 : 0.42
         const [ex, ez] = [((b.x - a.x) / Math.hypot(b.x - a.x, b.z - a.z)) * side * 0.65, ((b.z - a.z) / Math.hypot(b.x - a.x, b.z - a.z)) * side * 0.65]
         const [bx, bz] = [-ez, ex]
-        const point = (p: typeof a, back: number): P3 => [p.x + bx * back, site.level(p.x, p.z) + (back ? CROWD.tall - cut : 0), p.z + bz * back]
         const [l, r] = side < 0 ? [b, a] : [a, b]
-        addRow(site.seats, point(l, 0), point(r, 0), point(r, 1), point(l, 1), 0, Math.hypot(b.x - a.x, b.z - a.z), Math.floor(next() * 4096), { full: 0.86, fans: worn[Math.floor(next() * worn.length)], share: 0.33, cut })
+        const [low, high] = [site.level(l.x, l.z), site.level(r.x, r.z)]
+        const top = CROWD.tall - cut
+        addRow(site.seats, [l.x, low, l.z], [r.x, high, r.z], [r.x + bx, high + top, r.z + bz], [l.x + bx, low + top, l.z + bz], 0, Math.hypot(b.x - a.x, b.z - a.z), Math.floor(next() * 4096), { full: 0.86, fans: worn[Math.floor(next() * worn.length)], share: 0.33, cut })
       }
     }
   }

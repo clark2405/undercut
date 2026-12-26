@@ -286,7 +286,7 @@ export class World {
     }
     const sharp = [...(own?.paint ?? []).filter((p) => crisp(course, p)), ...names]
     const soft = (own?.paint ?? []).filter((p) => !sharp.includes(p))
-    const coat = soft.length ? paintTexture(course, soft) : undefined
+    const coat = soft.length || own?.mosaic ? paintTexture(course, soft, own?.mosaic) : undefined
     const land = landMaterial(this.look, this.place, coat)
     const { road, verge } = buildRoad(course, this.strip, lane, pitTar(slug))
     const plain = terrain(course, area, this.place.quay ? [] : this.water, this.level, this.place.slope)

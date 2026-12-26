@@ -72,6 +72,8 @@ export interface Own {
   gravel?: readonly Band[]
   tarmac?: readonly Band[]
   paint?: readonly Paint[]
+  /** Lies under the paint. */
+  mosaic?: Mosaic
   /** Painted strips by the road, where no grass grows. */
   bare?: readonly Band[]
   /** Its grandstands, in place of those on the map, which it is given. */
@@ -177,8 +179,41 @@ export function looseCover(pts: readonly number[], loose: number, x: number, z: 
   return cover * cover * (3 - 2 * cover)
 }
 
+/**
+ * What grows on the land and where it lies bare, too fine to give as outlines. `at` writes the colour of a place into
+ * `out` as red, green, blue and cover, from 0 to 255. `away` is how far the road is.
+ */
+export interface Mosaic {
+  /** The land it lies on: west, north, east and south. */
+  within: readonly [number, number, number, number]
+  at(x: number, z: number, away: number, out: [number, number, number, number]): void
+}
+
+/** Metres to a dot of a mosaic, and between the places where the distance to the road is asked for. */
+const [DOT, ASK] = [3, 18]
+
+function mosaicPicture(course: Course, { within: [x0, z0, x1, z1], at }: Mosaic) {
+  const canvas = document.createElement('canvas')
+  const [n, m] = [canvas.width, canvas.height] = [Math.ceil((x1 - x0) / DOT), Math.ceil((z1 - z0) / DOT)]
+  const ctx = canvas.getContext('2d')!
+  const image = ctx.createImageData(n, m)
+  const wide = Math.ceil((n * DOT) / ASK) + 2
+  const away = Array.from({ length: wide * (Math.ceil((m * DOT) / ASK) + 2) }, (_, k) => course.survey(x0 + (k % wide) * ASK, z0 + Math.floor(k / wide) * ASK).away)
+  const out: [number, number, number, number] = [0, 0, 0, 0]
+  for (let j = 0, k = 0; j < m; j++) for (let i = 0; i < n; i++, k += 4) {
+    const [u, v] = [((i + 0.5) * DOT) / ASK, ((j + 0.5) * DOT) / ASK]
+    const [a, b] = [Math.floor(u), Math.floor(v)]
+    const [f, g, c] = [u - a, v - b, a + b * wide]
+    out[3] = 0
+    at(x0 + (i + 0.5) * DOT, z0 + (j + 0.5) * DOT, (away[c] * (1 - f) + away[c + 1] * f) * (1 - g) + (away[c + wide] * (1 - f) + away[c + wide + 1] * f) * g, out)
+    for (let e = 0; e < 4; e++) image.data[k + e] = out[e]
+  }
+  ctx.putImageData(image, 0, 0)
+  return canvas
+}
+
 /** The colours laid over the land, seen from above. */
-export function paintTexture(course: Course, list: readonly Paint[]): Painted {
+export function paintTexture(course: Course, list: readonly Paint[], mosaic?: Mosaic): Painted {
   const b = course.bounds()
   const [x0, z0] = [b.x0 - ROUND, b.z0 - ROUND]
   const wide = Math.max(b.x1 - b.x0, b.z1 - b.z0) + ROUND * 2
@@ -188,6 +223,10 @@ export function paintTexture(course: Course, list: readonly Paint[]): Painted {
   const k = PIXELS / wide
   ctx.setTransform(k, 0, 0, k, -x0 * k, -z0 * k)
   ctx.lineCap = ctx.lineJoin = 'round'
+  if (mosaic) {
+    const picture = mosaicPicture(course, mosaic)
+    ctx.drawImage(picture, mosaic.within[0], mosaic.within[1], picture.width * DOT, picture.height * DOT)
+  }
   for (const p of list) {
     ctx.fillStyle = ctx.strokeStyle = p.color
     ctx.globalAlpha = p.strength ?? 1
