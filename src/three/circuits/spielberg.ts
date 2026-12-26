@@ -7,7 +7,7 @@ import type { Range } from '../mountains'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
-import { at, band, bed, beside, block, flags, frame, front, gabled, gantry, grandstand, groundName, type Hill, hillside, kitAt, L, lane, lay, marquee, type Pair, patches, picnic, planting, plot, R, ribbon, ring, screenTruck, shades, shed, type Spot, villages, woods, write } from './parts'
+import { at, band, bed, beside, block, flags, frame, front, gabled, gantry, grandstand, groundName, type Hill, hillside, kitAt, L, lane, lay, type Line, marquee, type Pair, patches, picnic, planting, plot, R, ribbon, ring, screenTruck, shades, shed, type Spot, villages, woods, write } from './parts'
 import { parked } from './pieces'
 import type { Tier } from './terrace'
 
@@ -17,7 +17,7 @@ import type { Tier } from './terrace'
  */
 
 const [RED, NAVY, GREEN] = ['#d4232f', '#14234f', '#1d9e5a']
-const [TAR, PALE, LOT, GRIT, MEADOW] = ['#7f7d7b', '#a19b90', '#6b6863', '#b59a70', '#7f8f3e']
+const [TAR, PALE, LOT, MEADOW] = ['#7f7d7b', '#a19b90', '#6b6863', '#7f8f3e']
 
 const FLAG = [RED, '#f4f4f4', RED]
 
@@ -32,6 +32,8 @@ const PATHS = [
 
 const PAINT: Paint[] = [
   // The meadows are mown for hay about now, some earlier than others.
+  // Grass covers the hill above the climb, which looks bare from high up.
+  { color: '#4f7230', strength: 0.8, loose: 14, area: [-790, -690, -730, -820, -560, -860, -340, -830, -270, -740, -290, -640, -420, -620, -600, -636, -720, -650] },
   { color: MEADOW, strength: 0.4, area: [-700, -545, -440, -524, -160, -478, -60, -450, -120, -372, -260, -356, -500, -400, -560, -410] },
   { color: '#8b8f48', strength: 0.4, loose: 14, area: [236, -88, 300, -110, 400, -100, 384, -10, 330, 38, 230, 52, 200, 6] },
   { color: '#8b8f48', strength: 0.36, loose: 14, area: [80, -140, 180, -150, 200, -60, 150, -20, 90, -30] },
@@ -53,9 +55,8 @@ const PAINT: Paint[] = [
   // Tarmac beyond the first corner, where the old circuit went on, and beyond the third.
   { color: '#66635f', area: [-436, 248, -318, 226, -252, 234, -402, 306, -570, 290, -611, 246, -560, 204, -502, 246] },
   { color: '#6b6864', area: [-926, -602, -834, -594, -760, -582, -814, -548, -826, -514, -834, -493, -897, -569] },
-  // The motocross course.
-  { color: GRIT, soft: true, loose: 9, area: [-610, -730, -501, -764, -501, -788, -401, -788, -368, -755, -401, -714, -484, -697, -534, -655, -609, -651] },
-  ...[[-590, -720, -540, -700, -580, -680, -540, -668], [-490, -760, -440, -740, -400, -764], [-520, -730, -470, -712, -430, -730]].map((p) => lane('#8d7348', 5, ...p)),
+  // The motocross course: narrow tracks in the grass.
+  ...[[-590, -720, -540, -700, -580, -680, -540, -668], [-490, -760, -440, -740, -400, -764], [-520, -730, -470, -712, -430, -730]].map((p) => lane('#7d7a48', 3.5, ...p)),
   ...PATHS.map((p) => lane(PALE, 5, ...p)),
 ]
 
@@ -322,10 +323,50 @@ function chapel(site: Site) {
 /** How high the mountains stand at a compass bearing: highest to the south and the north. */
 const alps = (bearing: number) => Math.max(0.55, ...([[345, 130, 0.8], [225, 100, 0.85], [168, 80, 1], [135, 100, 0.85]] as const).map(([peak, wide, high]) => high * (1 - ((Math.abs(((bearing - peak + 540) % 360) - 180)) / wide) ** 2)))
 
-/** The valley below: villages with brown roofs, long halls, hedges of parked cars. */
+/** Fields on the valley floor: middle, width and depth in metres, colour. They all lie along the railway, `LIE` radians round. */
+const LIE = -0.86
+const FIELDS: readonly (readonly [x: number, z: number, wide: number, deep: number, color: string])[] = [
+  [470, 340, 330, 190, '#557e33'], [1120, 400, 300, 230, '#658b3b'], [150, 880, 340, 210, '#718f40'], [640, 850, 280, 190, '#4f7631'], [1170, 800, 300, 210, '#7a9546'], [900, 1010, 260, 170, '#567d34'],
+  [-230, 760, 260, 170, '#527932'], [1580, 760, 300, 210, '#5b8237'], [600, 1270, 360, 240, '#6e903f'], [-130, 1190, 320, 220, '#537b33'], [1620, 1130, 340, 240, '#698d3d'], [-560, 760, 240, 170, '#62883a'],
+  [1150, 1500, 480, 280, '#63893b'], [300, 1720, 460, 280, '#58803a'], [1950, 1300, 420, 280, '#719042'], [-420, 1560, 380, 240, '#678b3d'],
+]
+/** From the middle of a field to a place `u` along it and `v` across. */
+const inField = (x: number, z: number, u: number, v: number): Pair => [x + u * Math.cos(LIE) - v * Math.sin(LIE), z + u * Math.sin(LIE) + v * Math.cos(LIE)]
+const onField = (x: number, z: number, edge = 0) => FIELDS.some(([cx, cz, w, d]) => {
+  const [dx, dz] = [x - cx, z - cz]
+  return Math.abs(dx * Math.cos(LIE) + dz * Math.sin(LIE)) < w / 2 + edge && Math.abs(dz * Math.cos(LIE) - dx * Math.sin(LIE)) < d / 2 + edge
+})
+/** Hedgerows with trees in them along the far side and one end of every field. */
+const HEDGES: Line[] = FIELDS.map(([x, z, w, d]) => [13, 0.5, 'broadleaf', ...inField(x, z, -w / 2 - 6, -d / 2), ...inField(x, z, -w / 2 - 6, d / 2 + 6), ...inField(x, z, w / 2, d / 2 + 6)])
+/** Long white halls at the edges of the fields. */
+const HALLS: readonly Pair[] = [[330, 700], [420, 760], [780, 560], [850, 500], [900, 790], [980, 720], [1380, 620], [1340, 1000], [380, 1120], [400, 1040]]
+
+/** The valley below: fields between hedges, villages with brown roofs, long halls, rows of parked cars. */
 function valley(site: Site) {
   const next = random(97)
-  const empty = villages(site, [[820, 640, 300, 8], [1500, 420, 300, 7], [380, 980, 300, 7], [1240, 1180, 340, 8], [-420, 860, 280, 6], [-960, 560, 260, 5], [0, 1500, 360, 7], [900, 1750, 380, 7], [1900, 900, 380, 7], [-700, 1450, 320, 5]], next,
+  for (const [cx, cz, w, d, color] of FIELDS) {
+    // In strips, as it is mown, each following the land.
+    const [n, m] = [Math.round(w / 45), Math.round(d / 45)]
+    const tint = new THREE.Color(color)
+    for (let i = 0; i < n; i++) {
+      const c = tint.clone().multiplyScalar(site.bright * (i % 2 ? 1 : 0.93))
+      for (let j = 0; j < m; j++) {
+        const middle = inField(cx, cz, ((i + 0.5) / n - 0.5) * w, ((j + 0.5) / m - 0.5) * d)
+        if (!site.free(...middle)) continue
+        const p = ([[i, j + 1], [i + 1, j + 1], [i + 1, j], [i, j]] as const).map(([a, b]): P3 => {
+          const [x, z] = inField(cx, cz, (a / n - 0.5) * w, (b / m - 0.5) * d)
+          return [x, site.level(x, z) + 0.5, z]
+        })
+        site.out.quad(p[0], p[1], p[2], p[3], c)
+      }
+    }
+  }
+  for (const [x, z] of HALLS) {
+    const k = kitAt(site, x, z, Math.sin(LIE), -Math.cos(LIE))
+    k.box(0, -1, 0, 56 + next() * 10, 10, 20, '#e2e4e4', 'shed')
+    k.roof(0, 9, 0, 67, 3.6, 21.6, '#e2e4e4')
+  }
+  const empty = villages({ ...site, free: (x, z) => site.free(x, z) && !onField(x, z, 12) && !HALLS.some(([u, v]) => Math.hypot(u - x, v - z) < 44) }, [[820, 640, 300, 6], [1500, 420, 280, 5], [380, 980, 300, 5], [1240, 1180, 340, 6], [-420, 860, 280, 5], [-960, 560, 260, 4], [0, 1500, 360, 5], [900, 1750, 380, 5], [1900, 900, 380, 5], [-700, 1450, 320, 3]], next,
     ['#efe9da', '#e6dcc4', '#f1f0ea', '#e2d3b0', '#d9dcd8'], ['#8a4632', '#7a4334', '#9a5038', '#6e4a40', '#5d5654'])
   // Works and warehouses lie together by the railway.
   for (const [cx, cz, turn, rows, count] of [[1330, 690, 0.35, 4, 7], [2050, 420, 0.35, 3, 6], [560, 1330, -0.2, 3, 5], [-150, 1130, 0.5, 2, 4]] as const) for (let j = 0; j < rows; j++) for (let i = 0; i < count; i++) {
@@ -428,12 +469,12 @@ const solids = (course: Course): Block[] => {
 const WOODS = 'fef0efc7fffffff fef9ffe3fffffff 8ff53ef9ffdffff ff8c3ffcffe3f7f ffccfffc3f83e6f 3fffffff3f17fff dfffffff065ffff fffdff7f82ffe4f fff1e19fc3fff3f 7fffe009e3fffff 3fff701fa0fffff fff3ffff70ffffd 3fe3fffff8f7fef 3ff3fffff87fcff 9ffbfef3fe3f9ff ffffbdfff81f1ff fffffefffe079ff ff7fffffbe03fff fffffffff803dff fdfffffff8419ff fb0bfffff1c3f3d fb0bffdff0c7f07 fb07ffff80c3f01 df23ffe18040d00 ff01cc008000600 ff8000000200600 7fc000000620000 3fe107002e30000 bfe787806c0c000 1f871380460e000 0f2789c0460e000 142681c0071e000 e366c0e00723000 5207c0001f33804'.split(' ')
 
 function trees(course: Course): Planted[] {
-  return [...woods(course, WOODS, -3199, -3169, 6, [['conifer', 0.86], ['broadleaf', 0.14]], 91), ...planting(course, [
+  const list = [...woods(course, WOODS, -3199, -3169, 6, [['conifer', 0.86], ['broadleaf', 0.14]], 91), ...planting(course, [
     // A row between the public road and the fields, hedges by the farms, and the edge of the wood along the climb.
     [9, 0.55, 'broadleaf', -960, -90, -915, 20, -850, 100, -770, 176, -690, 230], [10, 0.5, 'broadleaf', -560, 300, -470, 316, -400, 318], [11, 0.5, 'broadleaf', -240, 296, -180, 300],
     [8, 0.6, 'broadleaf', -652, -140, -600, -60, -560, 10, -520, 76, -470, 150], [9, 0.6, 'broadleaf', -700, -330, -668, -260, -650, -200],
     [7, 0.7, 'conifer', 96, -590, 128, -540, 136, -470, 130, -410], [9, 0.5, 'broadleaf', 20, 214, 90, 196, 150, 178],
-    [12, 0.7, 'broadleaf', 400, 420, 760, 380, 1200, 300], [11, 0.8, 'broadleaf', 60, 470, 300, 520, 640, 460], [11, 0.8, 'broadleaf', -700, 480, -300, 560, 60, 640, 200, 620], [13, 0.9, 'broadleaf', -900, 900, -300, 1080, 300, 1240, 900, 1420], [13, 0.9, 'broadleaf', 560, 540, 700, 860, 760, 1300], [12, 0.8, 'broadleaf', 1100, 200, 1160, 620, 1080, 960], [12, 0.7, 'broadleaf', 200, 620, 560, 700, 980, 860], [13, 0.7, 'broadleaf', 600, 980, 1000, 960, 1500, 760],
+    [12, 0.7, 'broadleaf', 400, 420, 760, 380, 1200, 300], [11, 0.8, 'broadleaf', 60, 470, 300, 520, 640, 460], [11, 0.8, 'broadleaf', -700, 480, -300, 560, 60, 640, 200, 620], [13, 0.9, 'broadleaf', -900, 900, -300, 1080, 300, 1240, 900, 1420], [13, 0.9, 'broadleaf', 560, 540, 700, 860, 760, 1300], [12, 0.8, 'broadleaf', 1100, 200, 1160, 620, 1080, 960], [13, 0.7, 'broadleaf', 600, 980, 1000, 960, 1500, 760], ...HEDGES,
   ], [
     // Single trees and copses in the meadows, round the farms and by the driving centre.
     [-450, 300, 40, 10, 0.6, 'broadleaf'], [-210, -660, 60, 16, 0.5, 'broadleaf'], [-300, -590, 40, 6, 0.5, 'broadleaf'], [-60, -610, 60, 22, 0.42, 'broadleaf'], [-120, -640, 50, 14, 0.4, 'broadleaf'], [-216, 62, 22, 12, 0.5, 'broadleaf'],
@@ -442,6 +483,7 @@ function trees(course: Course): Planted[] {
     // Spruce on the rise behind the last two corners.
     [760, -160, 150, 90, 0.9, 'conifer'], [700, 60, 120, 50, 0.9, 'conifer'], [820, -420, 160, 80, 0.9, 'conifer'],
   ], 37, 20)]
+  return list.filter(([x, z]) => !onField(x, z))
 }
 
 /**
