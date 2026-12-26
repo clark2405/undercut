@@ -29,6 +29,7 @@
 .battery-line .word { grid-column: 1 / -1; font-size: 12px; line-height: 1.1; font-weight: 600; color: var(--say, var(--now)); }
 @media (max-width: 860px) {
   .raised:has(.battery-line) :is(.minimap, .hud) { height: 82px; }
+  .raised .hud:has(.battery-line) { grid-template-rows: auto auto; align-content: center; }
   .stage:has(> .raised .battery-line) .lights { top: 100px; }
   .raised .battery-line { gap: 8px; }
   .raised .battery-line .cell { height: 9px; padding: 1.5px; border-radius: 3px; }
