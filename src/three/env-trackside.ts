@@ -317,25 +317,31 @@ export function addBoards(site: Site, faces: Builder, posts: Builder) {
   const n = strip.all.length
   const { corners } = course.replay.meta
   const white = new THREE.Color('#ffffff')
-  const grey = new THREE.Color('#70767b')
+  const [grey, steel] = ['#70767b', '#c3c8ca'].map((c) => new THREE.Color(c))
   posts.kind = layerOf('plain')
   const board = (m: number, side: -1 | 1, cell: number, size: number, low: number) => {
     const i = ((Math.round(m / STEP) % n) + n) % n
     const s = strip.all[i]
     if (s.bridge || strip.room(i, side) < 2) return
     const wall = barrierAt(site, i, side)
-    const d = theme.walls ? 1.6 : Math.min(5, Number.isNaN(wall) ? 5 : wall - 1.4)
+    // On streets the boards stand on top of the wall.
+    const on = theme.walls && !Number.isNaN(wall)
+    const d = on ? wall + 0.17 : theme.walls ? 1.6 : Math.min(5, Number.isNaN(wall) ? 5 : wall - 1.4)
     const [x, y, z] = strip.ground(i, side, d)
     if (site.blocked(x, z)) return
     const { dx, dz } = s.pose
-    // On streets the boards hang over the wall.
-    const up = theme.walls ? 1.2 : low
+    const up = theme.walls ? 1.3 : low
     const v = (k: number, h: number): Point => [x - dz * k * size * 0.5, y + h, z + dx * k * size * 0.5]
     const [u, w] = boardCell(cell)
     const [du, dv] = [1 / BOARD.across, 1 / BOARD.down]
     faces.quad(v(-1, up), v(1, up), v(1, up + size), v(-1, up + size), white, [u, w - dv, u + du, w - dv, u + du, w, u, w])
     posts.box(x + dx * 0.05, y + up, z + dz * 0.05, size, size, 0.06, dx, dz, grey)
-    if (!theme.walls) for (const k of [-0.32, 0.32]) posts.box(x - dz * k * size + dx * 0.06, y - 0.6, z + dx * k * size + dz * 0.06, 0.09, up + 0.7, 0.07, dx, dz, grey)
+    if (on) {
+      // A post on a plate that is bolted to the wall, and two rails across the back of the board.
+      posts.box(x + dx * 0.12, y + 1.03, z + dz * 0.12, 0.34, 0.05, 0.34, dx, dz, steel)
+      posts.box(x + dx * 0.12, y + 1.03, z + dz * 0.12, 0.1, up + size - 1.03, 0.1, dx, dz, steel)
+      for (const h of [0.16, 0.76]) posts.box(x + dx * 0.1, y + up + size * h, z + dz * 0.1, size * 0.94, 0.08, 0.06, dx, dz, steel)
+    } else for (const k of [-0.32, 0.32]) posts.box(x - dz * k * size + dx * 0.06, y - 0.6, z + dx * k * size + dz * 0.06, 0.09, up + 0.7, 0.07, dx, dz, grey)
   }
   let last = -1e9
   corners.slice(0, 32).forEach((c, i) => {

@@ -231,6 +231,14 @@ function screen(site: Site) {
   for (const x of [-4.3, 4.3]) k.lattice(x, 0, -0.7, 0.7, 0.7, 9.6, '#8d9397', 6)
   k.beam([-4.3, 9.4, -0.7], [4.3, 9.4, -0.7], 0.3, '#8d9397')
   k.box(0, 3.4, -0.2, 8.4, 5.4, 0.5, '#1b1d20')
+  // Its back, which the road sees as well: cabinets in a steel frame, with struts between the masts.
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) k.box(-3.06 + i * 2.04, 3.55 + j * 1.74, -0.52, 1.9, 1.6, 0.16, (i + j) % 2 ? '#6d747a' : '#7a8288')
+  for (const y of [3.35, 5.2, 6.95, 8.75]) k.beam([-4.3, y, -0.72], [4.3, y, -0.72], 0.14, '#9aa1a5')
+  for (const x of [-2.04, 0, 2.04]) k.beam([x, 3.35, -0.72], [x, 8.75, -0.72], 0.12, '#9aa1a5')
+  for (const x of [-1, 1]) {
+    k.beam([x * 4.3, 3.35, -0.8], [0, 8.75, -0.8], 0.1, '#8d9397')
+    k.beam([x * 4.3, 0.2, -2.6], [x * 4.3, 5.2, -0.8], 0.16, '#8d9397')
+  }
   k.quad([-4, 3.6, 0.08], [4, 3.6, 0.08], [4, 8.6, 0.08], [-4, 8.6, 0.08], '#ffffff', 'screen', [0, 0, 1, 0, 1, 1, 0, 1])
 }
 
