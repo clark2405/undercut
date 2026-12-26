@@ -5,7 +5,9 @@ import type { Course } from '../engine/course'
 import type { PitStops } from '../engine/pitstops'
 import type { Replay } from '../engine/replay'
 import type { Tyre } from '../engine/types'
-import { carDimensions, type CarState, createWheel, wheelLook } from './cars'
+import type { Aside } from './cameras'
+import { type WheelFace, WheelFaces } from './car-wheels'
+import { carDimensions, type CarState, createWheel } from './cars'
 import { liveryFor } from './liveries'
 import { Paddock, paddockShot } from './paddock'
 import { planPaddock } from './paddock-plan'
@@ -20,6 +22,8 @@ const CREWS = 4
 /** Metres from the camera at which people, small things and moving parts stop being drawn. */
 const PEOPLE = 260
 const SMALL = 380
+/** Metres a helicopter moves over towards the track to see below the roof of the garages. */
+const ASIDE = 24
 const TYRES: Tyre[] = ['S', 'M', 'H', 'I', 'W', '?']
 
 /** One pit lane per race, laid out once and shared by the scenery and the lane itself. */
@@ -48,8 +52,12 @@ export function pitArea(course: Course, replay: Replay, circuit: Circuit | null)
   const paddock = planPaddock(layout, course, circuit)
   const [xs, zs] = [layout.line.map((p) => p[0]), layout.line.map((p) => p[1])]
   const [x0, x1, z0, z1] = [Math.min(...xs) - 5, Math.max(...xs) + 5, Math.min(...zs) - 5, Math.max(...zs) + 5]
+  const deep = Math.max(...[layout.wall, layout.front, layout.back].map(Math.abs)) + 10
   return (x, z, margin = 0) => {
     if (paddock?.covers(x, z, margin)) return true
+    // Most of the world is nowhere near, and looking along the whole lane takes long.
+    const far = deep + margin
+    if (x < x0 - far || x > x1 + far || z < z0 - far || z > z1 + far) return false
     const { u, out } = layout.locate(x, z)
     // The lane itself, all the way from the road and back to it.
     if (x > x0 - margin && x < x1 + margin && z > z0 - margin && z < z1 + margin && layout.line.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < (5 + margin) ** 2)) return true
@@ -86,8 +94,9 @@ export class PitLane implements LooseWheels {
   private lights: THREE.InstancedMesh | null = null
   private readonly hubs: ReturnType<typeof carDimensions>['hubs']
   private used = 0
-  /** Wheel colour and kind of each car. */
-  private readonly rims: ReturnType<typeof wheelLook>[]
+  /** What fills the wheels of each car. */
+  private readonly faces: WheelFaces
+  private readonly worn: WheelFace[]
   private readonly m = new THREE.Matrix4()
   private readonly n = new THREE.Matrix4()
 
@@ -96,7 +105,8 @@ export class PitLane implements LooseWheels {
     const season = Number(meta.date.slice(0, 4))
     this.object.name = 'pits'
     this.hubs = carDimensions(season).hubs
-    this.rims = meta.drivers.map((d) => wheelLook(liveryFor(meta.id, d)))
+    this.worn = meta.drivers.map((d) => liveryFor(meta.id, d).wheel ?? 'plain')
+    this.faces = WheelFaces.of(this.worn)
     this.motion = motionFor(course, replay, circuit)
     this.layout = this.motion?.layout ?? null
     this.stops = this.layout?.pits ?? null
@@ -186,6 +196,21 @@ export class PitLane implements LooseWheels {
     return new THREE.Vector3(p.x, p.y + 3.6, p.z)
   }
 
+  /** How far a helicopter moves away from the garages to see a car in the lane below their roof, or null when the car is on the track. */
+  aside(car: number, t: number, at: { x: number; z: number }): Aside | null {
+    const { layout, stops } = this
+    const stop = layout && stops?.during(car, t)
+    if (!layout || !stop) return null
+    const { u } = layout.locate(at.x, at.z)
+    // It moves over on the way in and back on the way out, never at once where a lane is short.
+    const near = Math.min(1 - Math.max(0, layout.from - u, u - layout.to) / 90, (t - stop.enter) / 3, ((stop.exit ?? Infinity) - t) / 3, 1)
+    if (near <= 0) return null
+    const p = layout.at(u, layout.fast)
+    const share = near * near * (3 - 2 * near)
+    const far = share * ASIDE * layout.side
+    return { x: p.dz * far, z: -p.dx * far, share }
+  }
+
   /** Draws the crews and lights for time t, and leaves out what is too far away to see. */
   update(t: number, cameraPosition: THREE.Vector3): void {
     const { layout, building, figures, crews, wheels } = this
@@ -215,7 +240,7 @@ export class PitLane implements LooseWheels {
     wheels.count = this.used
     wheels.visible = this.used > 0
     wheels.instanceMatrix.needsUpdate = true
-    for (const name of ['wheel', 'rim', 'style']) wheels.geometry.getAttribute(name).needsUpdate = true
+    for (const name of ['wheel', 'face']) wheels.geometry.getAttribute(name).needsUpdate = true
     this.signal(t)
   }
 
@@ -228,18 +253,16 @@ export class PitLane implements LooseWheels {
     this.m.makeRotationY(yaw).setPosition(...at).premultiply(frame)
     this.m.multiply(this.n.makeRotationX(roll)).multiply(this.n.makeScale(this.hubs[wheel].width / rear, 1, 1))
     wheels.setMatrixAt(i, this.m)
-    const { color, style } = this.rims[car]
     const own = (name: string) => wheels.geometry.getAttribute(name) as THREE.InstancedBufferAttribute
     own('wheel').setXY(i, TYRES.indexOf(tyre as Tyre), 0)
-    own('rim').setXYZ(i, color.r, color.g, color.b)
-    own('style').setX(i, style)
+    own('face').setXY(i, ...this.faces.at(this.worn[car], wheel > 1))
   }
 
   private loose(season: number): THREE.InstancedMesh {
-    const { geometry, material } = createWheel(season, 'M')
+    const { geometry, material } = createWheel(season, 'M', 'rear', this.faces)
     const count = CREWS * 8
     const own = geometry.clone()
-    for (const [name, size] of [['wheel', 2], ['rim', 3], ['style', 1]] as const) {
+    for (const [name, size] of [['wheel', 2], ['face', 2]] as const) {
       own.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage))
     }
     const mesh = new THREE.InstancedMesh(own, material, count)
@@ -290,6 +313,7 @@ export class PitLane implements LooseWheels {
   }
 
   dispose(): void {
+    this.faces.dispose()
     this.object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
       if (o instanceof THREE.InstancedMesh) o.dispose()

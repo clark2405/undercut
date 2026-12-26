@@ -1,19 +1,19 @@
 import * as THREE from 'three'
 import { circuitSlug } from '../engine/circuit'
 import type { Driver } from '../engine/types'
+import { ownOf } from './circuits/own'
+import { pitTar } from './env-places'
 import { type Livery, liveryFor } from './liveries'
 import { Kit, type Vec3, worn } from './pit-kit'
 import { doorsIn, type PitLayout, type Plot } from './pit-layout'
 
 /** Height of a garage doorway, and of the ground floor above it. */
 const DOOR = 3.55
-const FLOOR = 4.7
+export const FLOOR = 4.7
 /** How deep the garages go. */
 const DEEP = 7.5
 const STOREY = 3.6
 
-const TAR = '#3d3f43'
-const TAR_FAST = '#34363a'
 const CONCRETE = '#77797a'
 const LINE = '#d9dbd8'
 const YELLOW = '#d8b21f'
@@ -93,7 +93,7 @@ export function frameAt(layout: PitLayout, u: number, out: number, up = 0): THRE
  * Pulls a cross-section along the lane. Each strip runs between two points given as [out, up]
  * and faces away from the garages when it runs downwards, or up when it runs towards the wall.
  */
-function sweep(kit: Kit, layout: PitLayout, from: number, to: number, strips: [a: [number, number], b: [number, number], color: string][], step = 6) {
+function sweep(kit: Kit, layout: PitLayout, from: number, to: number, strips: [a: [number, number], b: [number, number], color: string | THREE.Color][], step = 6) {
   const n = Math.max(1, Math.ceil((to - from) / step))
   const flip = layout.side < 0
   kit.in(new THREE.Matrix4())
@@ -115,6 +115,15 @@ const slab = (kit: Kit, layout: PitLayout, from: number, to: number, near: numbe
   sweep(kit, layout, from, to, [[[far, up], [near, up], color]], step)
 
 const mirror = (color: string, by: number) => `#${new THREE.Color(color).multiplyScalar(by).getHexString()}`
+
+/** What a circuit gets to build its own floors over the garages with. */
+export interface PitTools {
+  layout: PitLayout
+  shell: Kit
+  glass: Kit
+  rail: Kit
+  sweep: typeof sweep
+}
 
 /** The parts of the pits that never move. */
 export class PitBuilding {
@@ -166,8 +175,11 @@ export class PitBuilding {
     const { wall, front, fast, fastEdge, from, to, box, entry, exit } = layout
     const kit = new Kit()
     const [a, b] = [from - 9, to + 9]
-    slab(kit, layout, a, b, fastEdge, front + 0.5, 0, TAR)
-    slab(kit, layout, a, b, wall - 0.3, fastEdge, 0, TAR_FAST)
+    // These surfaces reflect more than the road, so the same tarmac needs a darker colour here.
+    const light = pitTar(circuitSlug(layout.replay.meta.circuit))
+    const [tar, fastTar] = [0.24, 0.2].map((k) => `#${new THREE.Color(light).multiplyScalar(k).getHexString()}`)
+    slab(kit, layout, a, b, fastEdge, front + 0.5, 0, tar)
+    slab(kit, layout, a, b, wall - 0.3, fastEdge, 0, fastTar)
     // Rubber down the middle of the fast lane, and along the edges a skirt into the ground.
     sweep(kit, layout, a, b, [[[wall - 0.3, 0], [wall - 0.3, -1.6], CONCRETE]])
     // The lane narrows to one car's width towards the entry and exit.
@@ -185,7 +197,7 @@ export class PitBuilding {
         if (f1 - f0 + g1 - g0 < 0.2) continue
         const four: [Vec3, Vec3, Vec3, Vec3] = [p(f, f0), p(g, g0), p(g, g1), p(f, f1)]
         const up = (u1 > u0) === (layout.side < 0)
-        kit.patch(up ? four : (four.reverse() as typeof four), TAR)
+        kit.patch(up ? four : (four.reverse() as typeof four), tar)
       }
     }
     this.mesh(kit, worn({ rough: 0.92, wear: 0.3, grit: 0.34 }), false)
@@ -358,6 +370,8 @@ export class PitBuilding {
   /** The floors above the garages: glazed lounges behind a terrace, under a deep roof. */
   private floors(shell: Kit, glass: Kit, rail: Kit) {
     const { layout } = this
+    const own = ownOf(circuitSlug(layout.replay.meta.circuit))
+    if (own?.pits) return own.pits({ layout, shell, glass, rail, sweep })
     const { front, from, to, tall } = layout
     const back = layout.back
     const levels = Math.max(1, Math.floor((tall - FLOOR) / STOREY))
@@ -507,6 +521,10 @@ export class PitBuilding {
         shell.box([(s * wide) / 2, 1.1, 0.7], [0.05, 1.3, 1.1], look.color)
       }
       shell.box([0, 2.78, 0.68], [wide + 0.3, 0.1, 1.55], '#2a2d32')
+      // From above: pale panels with seams between them, one in the team's colour, a cooler and a dish.
+      for (let i = 0; i < 4; i++) shell.box([((i - 1.5) * (wide + 0.1)) / 4, 2.845, 0.68], [(wide + 0.1) / 4 - 0.1, 0.03, 1.36], i === 1 ? look.color : '#c3c8ca')
+      shell.box([wide * 0.36, 2.98, 0.8], [0.9, 0.26, 0.7], '#8d9397')
+      small.drum([-wide * 0.38, 3, 0.75], 0.26, 0.3, '#eceeee', 10)
       shell.box([0, 2.74, 1.47], [wide + 0.3, 0.3, 0.05], look.color)
       shell.box([0, 2.74, -0.1], [wide + 0.3, 0.3, 0.05], look.color)
       const seats = Math.max(3, Math.floor(wide / 1.05))

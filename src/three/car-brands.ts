@@ -96,6 +96,8 @@ export interface Brand {
   split?: number
   /** A line under the name in the second colour. */
   line?: boolean
+  /** Widens the letters until they fill the space, however far that is. */
+  fill?: boolean
 }
 
 /** Partners big enough to give a team its name. They get twice the detail in the texture. */
@@ -109,7 +111,7 @@ export const TITLES = {
   meridaxa: { name: 'Meridaxa', symbol: 'orbit', weight: 700, stretch: 115 },
   pellune: { name: 'pellune', symbol: 'drop', weight: 800, stretch: 118 },
   kestruma: { name: 'Kestruma', crest: 'gable', weight: 900, stretch: 108, lean: 0.18, upper: true, split: 5 },
-  tormelund: { name: 'Tormelund', symbol: 'ridge', weight: 700, stretch: 100, upper: true, space: 0.05 },
+  tormelund: { name: 'Tormelund', symbol: 'arch', weight: 700, stretch: 100, upper: true, space: 0.05 },
   mossvane: { name: 'Mossvane', symbol: 'leaves', weight: 600, stretch: 112 },
   astrubel: { name: 'Astrubel', symbol: 'dawn', weight: 800, stretch: 108, upper: true },
 } satisfies Record<string, Brand>
@@ -210,9 +212,11 @@ export function cellOf(id: CellId): [u: number, v: number, halfU: number, halfV:
   return [(c.x + c.w / 2) / WIDTH, 1 - (c.y + c.h / 2) / HEIGHT, c.w / 2 / WIDTH, c.h / 2 / HEIGHT]
 }
 
-/** Draws one brand into a box. Red says how much ink there is and green how much of it is the second colour. */
-function draw(ctx: CanvasRenderingContext2D, brand: Brand, x: number, y: number, w: number, h: number) {
-  const [ink, second] = ['#f00', '#ff0']
+/**
+ * Draws one brand into a box. Left as they are, the colours fit the texture below: red says how much ink
+ * there is and green how much of it is the second colour. An outline goes round the letters.
+ */
+export function drawBrand(ctx: CanvasRenderingContext2D, brand: Brand, x: number, y: number, w: number, h: number, ink = '#f00', second = '#ff0', outline?: { color: string; width: number }) {
   const pad = h * 0.09
   const tall = h - pad * 2
   const text = brand.upper ? brand.name.toUpperCase() : brand.name
@@ -227,7 +231,7 @@ function draw(ctx: CanvasRenderingContext2D, brand: Brand, x: number, y: number,
   const before = brand.symbol ? tall * 1.2 : 0
   const room = w - pad * 3 - before - lean * size * 0.72
   const natural = ctx.measureText(text).width
-  const wide = Math.min(1.25, room / natural)
+  const wide = brand.fill ? room / natural : Math.min(1.25, room / natural)
   const left = x + pad * 1.5 + (room - natural * wide) / 2
 
   ctx.save()
@@ -243,6 +247,14 @@ function draw(ctx: CanvasRenderingContext2D, brand: Brand, x: number, y: number,
   const base = y + pad + tall * (brand.line ? 0.77 : brand.upper ? 0.94 : /[gjpqy]/.test(text) ? 0.78 : 0.9)
   ctx.transform(wide, 0, -lean, 1, left + before, base)
   const cut = brand.split ?? text.length
+  if (outline) {
+    ctx.save()
+    ctx.strokeStyle = outline.color
+    ctx.lineWidth = outline.width * size * 2
+    ctx.lineJoin = 'round'
+    ctx.strokeText(text, 0, 0)
+    ctx.restore()
+  }
   ctx.fillText(text.slice(0, cut), 0, 0)
   if (brand.split) {
     ctx.fillStyle = second
@@ -263,7 +275,7 @@ function drawCrest(ctx: CanvasRenderingContext2D, brand: Brand, x: number, y: nu
   ctx.fillStyle = ctx.strokeStyle = '#f00'
   SYMBOLS[brand.symbol ?? brand.crest ?? 'facets']({ ctx, accent: () => (ctx.fillStyle = ctx.strokeStyle = '#ff0') })
   ctx.restore()
-  draw(ctx, { ...brand, symbol: undefined, line: false }, x + w * 0.02, y + h * 0.59, w * 0.96, name)
+  drawBrand(ctx, { ...brand, symbol: undefined, line: false }, x + w * 0.02, y + h * 0.59, w * 0.96, name)
 }
 
 /** Draws the badge: a six-sided plaque with a border, and in it the symbol and name of the timing partner. */
@@ -310,9 +322,6 @@ export const brandTexture = (): THREE.Texture => inkTexture(WIDTH, HEIGHT, (ctx)
   for (const { id, x, y, w, h } of cells) {
     if (id === BADGE) drawBadge(ctx, x, y, w, h)
     else if (isTall(id)) drawCrest(ctx, all[id.split(' ')[0]], x, y, w, h)
-    else draw(ctx, all[id], x, y, w, h)
+    else drawBrand(ctx, all[id], x, y, w, h)
   }
 })
-
-/** The name on the side of a tyre. */
-export const tyreTexture = (): THREE.Texture => inkTexture(BIG.w, BIG.h, (ctx) => draw(ctx, TYRE_BRAND, 0, 0, BIG.w, BIG.h))

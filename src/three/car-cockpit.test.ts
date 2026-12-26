@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { pose } from './car-cockpit'
 import { carDimensions } from './cars'
 import { lampsLit } from './cockpit-prints'
-import { buildCockpit, buttonsFor, CUFF, DIALS, FACE, JOINT, LAMPS, NAMES, REACH, RIM, SLOT } from './cockpit-shape'
+import { buildCockpit, buttonsFor, CAB, CUFF, DIALS, FACE, JOINT, LAMPS, NAMES, REACH, RIM, SLOT } from './cockpit-shape'
 import { helmetOf } from './helmets'
 
 /** The steering wheel in the car, as `steering` in cars.ts has it. */
 const wheelAt = (front: number) => ({ middle: [0, 0.65, front - 1.4] as [number, number, number], up: [0, Math.cos(0.42), Math.sin(0.42)] as [number, number, number], face: [0, Math.sin(0.42), -Math.cos(0.42)] as [number, number, number] })
 
 describe.each([2025, 2026])('the cockpit in %i', (season) => {
-  const front = carDimensions(season).wheelbase / 2
+  const front = carDimensions(season).wheelbase / 2 + CAB
   const model = buildCockpit(season >= 2026, front)
   const [position, normal, part, print] = ['position', 'normal', 'part', 'print'].map((name) => model.getAttribute(name))
 

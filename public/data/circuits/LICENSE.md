@@ -7,6 +7,7 @@ These files combine several open datasets. They are a derivative database, so th
 - **Height, and the line where there is no survey**: [TracingInsights](https://github.com/TracingInsights), MIT.
 - **Land heights in the `.far.json` files**: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under Copernicus by the European Union and ESA; all rights reserved. Where it has gaps, [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
 - **Ground colours in the `.webp` files**: contain modified Copernicus Sentinel data 2024-2025, by way of [Sentinel-2 Cloud-Optimized GeoTIFFs](https://registry.opendata.aws/sentinel-2-l2a-cogs/).
+- **Ground and single trees beside the track at Silverstone** (`src/three/circuits/silverstone-land.ts`): traced from "Silverstone Circuit, July 2, 2018 SkySat" by [Planet Labs, Inc.](https://commons.wikimedia.org/wiki/File:Silverstone_Circuit,_July_2,_2018_SkySat.jpg), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). That file stays under the same licence.
 - **Position on the globe**: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), MIT.
 - **Corner names**: public sources listed per circuit in `scripts/corner_names.json`. Corners with no established name, or where sources disagree, show only a number.
 

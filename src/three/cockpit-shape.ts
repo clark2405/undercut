@@ -85,6 +85,8 @@ export const WRIST: { at: V3; along: V3 } = { at: [0.1405, -0.07, 0.068], along:
 
 // ---------------------------------------------------------------- the cockpit
 
+/** All that belongs to the cockpit is measured lengthwise from a point this far ahead of the front axle. */
+export const CAB = 0.23
 /** Middle of the helmet and half its width, height and length. The car's own model has it in the same place. */
 export const HEAD: { at: V3; size: V3 } = { at: [0, 0.728, -1.86], size: [0.124, 0.14, 0.153] }
 
@@ -394,10 +396,10 @@ function arm(s: Shape, side: 1 | -1) {
   sleeve(0.93, 0.965, 2, 14, () => 0.0338, { kind: 'palm' }, SLOT.none, 0, [1, 1])
 }
 
-/** Everything that stays put, `front` metres from the front axle to the middle of the car. Heights are from the road. */
 /** The cockpit opening in the car's own model: half its width and length, its middle and how much it narrows to the front. */
 export const RIM = { half: 0.24, long: 0.4, middle: -1.62, taper: 0.14 }
 
+/** Everything that stays put. `front` is where the cockpit is measured from, in metres ahead of the middle of the car. Heights are from the road. */
 function surroundings(s: Shape, front: number) {
   const f = (p: V3): V3 => [p[0], p[1], p[2] + front]
   const path = (points: V3[], count: number) => curve(points.map(f), count)
@@ -514,7 +516,7 @@ function helmet(s: Shape, front: number) {
   s.solid(new THREE.CylinderGeometry(0.0115, 0.0135, 0.003, 12).translate(...shell(0.75, 0.9, 0.001)), { kind: 'plastic' })
 }
 
-/** The whole cockpit in one mesh, in the frame of a car whose front axle is `front` metres ahead of its middle. */
+/** The whole cockpit in one mesh, in the frame of a car. It is measured from a point `front` metres ahead of the car's middle. */
 export function buildCockpit(modern: boolean, front: number): THREE.BufferGeometry {
   const s = new Shape()
   surroundings(s, front)

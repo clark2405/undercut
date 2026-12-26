@@ -123,6 +123,31 @@ export class Replay {
     return Math.max(0, now - this.timeAt(ahead, progress))
   }
 
+  /** For each car that starts from the pit lane, when the last of the field has gone past it. */
+  private behind?: Map<Driver, number>
+
+  /** Whether a car that starts from the pit lane still has to let the field past. When most of the field starts there, none has to. */
+  private held(driver: Driver, t: number): boolean {
+    if (!this.behind) {
+      const { drivers } = this.meta
+      const waiting = drivers.filter((d) => d.pits[0]?.[0] === 0)
+      const grid = drivers.flatMap((d, car) => (waiting.includes(d) ? [] : [car]))
+      this.behind = new Map(waiting.length < drivers.length / 2 ? waiting.map((d) => [d, this.passedBy(d, grid)]) : [])
+    }
+    return t < (this.behind.get(driver) ?? 0)
+  }
+
+  private passedBy(driver: Driver, grid: number[]): number {
+    const car = this.meta.drivers.indexOf(driver)
+    const out = driver.pits[0][1]
+    // In a few races the feed has the car jump into the middle of the field on the way out, and drop back within the minute.
+    for (let t = out + 60; t > out; t -= 0.5) {
+      const own = this.progress(car, t)
+      if (grid.filter((other) => this.status(other, t) === 'running' && this.progress(other, t) < own).length > 3) return t
+    }
+    return out
+  }
+
   standings(t: number): Standing[] {
     const rows = this.meta.drivers.map((driver, car) => ({
       car,
@@ -130,24 +155,27 @@ export class Replay {
       progress: this.progress(car, t),
       status: this.status(car, t),
       tyre: this.currentTyre(car, t),
+      held: this.held(driver, t),
     }))
     const level = (progress: number) => Math.round(progress * this.meta.progressScale)
     const crossed = (r: { driver: Driver; progress: number }) => r.driver.laps[Math.round(r.progress) - 1]?.end ?? 0
     rows.sort((a, b) => {
       const out = Number(a.status === 'retired') - Number(b.status === 'retired')
       if (out) return out
+      // The pit lane runs beside the grid, and often past it. Whoever waits there is behind all the others.
+      if (a.held !== b.held) return Number(a.held) - Number(b.held)
       // Cars can be level after the flag, or queued on the line. Whoever crossed it first is ahead.
       return level(b.progress) - level(a.progress) || crossed(a) - crossed(b)
     })
     const leader = rows[0]
-    return rows.map((r, i) => {
-      const measurable = i > 0 && r.status !== 'retired'
+    return rows.map(({ held, ...r }, i) => {
+      const measurable = i > 0 && r.status !== 'retired' && !held
       return {
         ...r,
         position: i + 1,
         gap: measurable ? this.gapBetween(leader.car, r.car, r.progress, t) : null,
         interval: measurable ? this.gapBetween(rows[i - 1].car, r.car, r.progress, t) : null,
-        lapsDown: Math.floor(leader.progress - r.progress),
+        lapsDown: Math.max(0, Math.floor(leader.progress - r.progress)),
       }
     })
   }

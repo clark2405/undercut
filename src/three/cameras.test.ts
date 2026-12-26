@@ -4,13 +4,14 @@ import type { Course } from '../engine/course'
 import { Cameras, type Sight } from './cameras'
 import { layDecals, placesFor } from './car-decals'
 import { buildCar, carDimensions, podOf } from './cars'
+import { CAB } from './cockpit-shape'
 
 /** A flat, straight road with nothing beside it. */
 const road = {
   length: 1000, at: (p: number, off = 0) => ({ x: off, y: 0, z: p * 1000 }), edges: () => ({ left: 6, right: 6 }), bend: () => 0,
   survey: () => ({ y: 0, away: 100, progress: 0 }),
 } as unknown as Course
-const open: Sight = { blocked: () => false, hides: () => false, veils: () => false, roof: () => 0, posts: [] }
+const open: Sight = { blocked: () => false, hides: () => false, walled: () => false, covers: () => false, veils: () => false, lids: () => false, picnic: () => false, roof: () => 0, posts: [] }
 const STILL = { x: 0, y: 0, z: 0, dx: 0, dz: 1, slope: 0 }
 /** The user's phone upright, a tablet, a desktop and the phone on its side. */
 const SCREENS = [393 / 455, 4 / 3, 16 / 9, 852 / 393]
@@ -36,10 +37,10 @@ describe.each([2025, 2026])('the camera on the airbox in %i', (season) => {
     }
     // The left of the car is on the left of the picture.
     expect(at(hubs[0].x, tyreRadius, hubs[0].z).x).toBeLessThan(0)
-    const halo = at(0, 0.9, front - 1.32)
+    const halo = at(0, 0.9, front + CAB - 1.32)
     expect(halo.y).toBeGreaterThan(-0.2)
     expect(halo.y).toBeLessThan(0.1)
-    expect(at(0, 0.65, front - 1.4).y).toBeGreaterThan(-0.95)
+    expect(at(0, 0.65, front + CAB - 1.4).y).toBeGreaterThan(-0.95)
   })
 
   it('cuts no name on the halo in half, on any screen', () => {
@@ -62,13 +63,38 @@ describe.each([2025, 2026])('the camera on the airbox in %i', (season) => {
   })
 
   it('is bolted to the car, uphill, round a bend and on the jacks', () => {
-    const still = look(16 / 9)(0, 0.9, front - 1.32)
+    const still = look(16 / 9)(0, 0.9, front + CAB - 1.32)
     const [dx, dz, slope] = [Math.sin(0.7), Math.cos(0.7), 0.09]
     const car = { x: 40, y: 3, z: -25, dx, dz, slope, lift: 0.08 }
     const at = look(16 / 9, car)
     const forward = new THREE.Vector3(dx, slope, dz).normalize()
     const up = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(dz, 0, -dx))
-    const halo = new THREE.Vector3(car.x, car.y + car.lift, car.z).addScaledVector(up, 0.9).addScaledVector(forward, front - 1.32)
+    const halo = new THREE.Vector3(car.x, car.y + car.lift, car.z).addScaledVector(up, 0.9).addScaledVector(forward, front + CAB - 1.32)
     expect(at(halo.x, halo.y, halo.z).distanceTo(still)).toBeLessThan(1e-3)
+  })
+})
+
+describe('the trackside cameras', () => {
+  const car = { ...STILL, z: 500 }
+  const film = (sight: Sight) => {
+    const cameras = new Cameras(road, sight, podOf(2026))
+    cameras.place('tv', car, 0.5, { yaw: 0, tilt: 0 })
+    return cameras.camera.position.clone()
+  }
+
+  it('keep away from people who sit on the grass', () => {
+    const first = film(open)
+    const picnic = (spot: THREE.Vector3) => spot.distanceTo(first) < 15
+    expect(film({ ...open, picnic }).distanceTo(first)).toBeGreaterThan(14)
+    // Where there is no other place, among them is still better than no picture.
+    expect(film({ ...open, picnic: () => true }).distanceTo(first)).toBeLessThan(1)
+  })
+})
+
+describe('the replay of the start', () => {
+  it.each([1, -1])('films turn one from where the way into it is in view, with houses on side %i', (side) => {
+    const cameras = new Cameras(road, { ...open, hides: (from, to) => from.x * side > 0 && to.z < 490 }, podOf(2026))
+    cameras.again(1, 0.5, [{ x: 0, y: 0, z: 420 }])
+    expect(cameras.second.position.x * side).toBeLessThan(0)
   })
 })

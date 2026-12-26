@@ -65,6 +65,36 @@ function eased(on: boolean[], reach: number) {
   })
 }
 
+/**
+ * Lines across the road at neighbouring places, inside a bend that is wide enough for them, must not cross within the strip
+ * beside it. Where the survey wavers they do, and the land there would be folded over: those are turned a little.
+ */
+export function fanned(poses: Pose[], edges: readonly { left: number; right: number }[], bends: readonly number[]): Pose[] {
+  const n = poses.length
+  const out = poses.map((p) => ({ ...p }))
+  // In a bend tighter than that, they may meet in its middle.
+  const wide = (i: number, side: number) => Math.min((side < 0 ? edges[i].left : edges[i].right) + VERGE, bends[i] * side > 0 ? 0.8 / Math.abs(bends[i]) : Infinity)
+  /** Metres from one line to the next at the edge of the strip, along the way of the road. */
+  const step = (i: number, side: number) => {
+    const [p, q] = [out[i], out[(i + 1) % n]]
+    const [a, b] = [wide(i, side) * side, wide((i + 1) % n, side) * side]
+    return (q.x - q.dz * b - p.x + p.dz * a) * p.dx + (q.z + q.dx * b - p.z - p.dx * a) * p.dz
+  }
+  for (let round = 0; round < 8; round++) {
+    const bad = out.map((_, i) => step(i, -1) < 0.2 || step(i, 1) < 0.2)
+    if (!bad.includes(true)) break
+    const next = out.map((p, i) => {
+      if (!bad[i] && !bad[(i + n - 1) % n]) return p
+      const [a, b] = [out[(i + n - 1) % n], out[(i + 1) % n]]
+      const [dx, dz] = [a.dx + p.dx * 2 + b.dx, a.dz + p.dz * 2 + b.dz]
+      const long = Math.hypot(dx, dz) || 1
+      return { ...p, dx: dx / long, dz: dz / long }
+    })
+    out.splice(0, n, ...next)
+  }
+  return out
+}
+
 export function sections(course: Course): Section[] {
   const n = Math.round(course.length / STEP)
   const brake = brakingZones(course, n)
@@ -82,8 +112,9 @@ export function sections(course: Course): Section[] {
   // The inside of any corner, and the outside of tight ones where cars run wide.
   const kerb = (side: -1 | 1) => eased(bends.map((k, i) => !bridges[i] && (k * side > 1 / 260 || k * side < -1 / 110)), 4)
   const [kl, kr] = [kerb(-1), kerb(1)]
+  const poses = fanned(bends.map((_, i) => course.at(i / n)), bends.map((_, i) => course.edges(i / n)), bends)
   return bends.map((bend, i) => {
-    const pose = course.at(i / n)
+    const pose = poses[i]
     const { left, right } = course.edges(i / n)
     const bridge = bridges[i]
     // Stop the strip half way to the next road.
@@ -168,9 +199,12 @@ class Surface {
 
 const WHITE = new THREE.Color('#ffffff')
 
+/** Height of the road `off` metres to the right of its middle, and level beyond its edges. */
+const heightOf = ({ pose, left, right }: Section, off: number) => pose.y + (pose.tilt ?? 0) * Math.max(-left - 1.5, Math.min(right + 1.5, off))
+
 /** The point `off` metres to the right of the centre line, `up` metres above the road. */
 export const beside = (s: Section, off: number, up = 0): Point =>
-  [s.pose.x - s.pose.dz * off, s.pose.y + up, s.pose.z + s.pose.dx * off]
+  [s.pose.x - s.pose.dz * off, heightOf(s, off) + up, s.pose.z + s.pose.dx * off]
 
 /** Height of the ground `off` metres to the side, on the strip or on the open land beyond it. */
 export class Strip {
@@ -219,6 +253,18 @@ export class Strip {
     return d < 0 || d > this.room(i, side) ? s.y : Math.max(s.y, this.ground(i, side, d)[1])
   }
 
+  /** Whether the strip lies over a point at this height, so that nothing there is seen. */
+  covers(x: number, y: number, z: number): boolean {
+    const s = this.course.survey(x, z)
+    const n = this.all.length
+    const i = Math.floor((((s.progress % 1) + 1) % 1) * n)
+    const { pose } = this.all[i]
+    const off = (x - pose.x) * -pose.dz + (z - pose.z) * pose.dx
+    const side = off < 0 ? -1 : 1
+    const d = Math.abs(off) - Math.abs(this.edge(i, side))
+    return d < 0 || (d < this.room(i, side) - 1 && this.ground(i, side, d)[1] > y + 0.3)
+  }
+
   /** `d` is metres beyond the edge of the road. */
   ground(i: number, side: -1 | 1, d: number): Point {
     const s = this.all[i]
@@ -226,7 +272,7 @@ export class Strip {
     const [x, , z] = beside(s, this.edge(i, side) + d * side)
     if (s.bridge) return [x, s.pose.y, z]
     if (d > room) return [x, this.course.survey(x, z).y, z]
-    const inner = s.pose.y - 0.02
+    const inner = heightOf(s, this.edge(i, side)) - 0.02
     const k = i * 2 + (side > 0 ? 1 : 0)
     const [rise, t, flat] = [this.outer[k] - inner, d / Math.max(room, 0.1), this.shelf[k]]
     const gentle = Math.max(-0.08 * room, Math.min(0.08 * room, rise))
@@ -238,7 +284,7 @@ export class Strip {
 const racingLine = (course: Course & { line?: (progress: number) => number }, progress: number) => course.line?.(progress) ?? 0
 
 /** The road with its kerbs, painted lines and pit lane, and the strip of land on either side. */
-export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]) {
+export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[], pitTar: string) {
   const { all } = strip
   const road = new Surface()
   const n = all.length
@@ -319,7 +365,7 @@ export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]
     }
   }
   startLine(course, road)
-  pitRoad(course, strip, gpsLane, road)
+  pitRoad(course, strip, gpsLane, road, pitTar)
 
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(verge.position, 3))
@@ -360,8 +406,41 @@ function startLine(course: Course, road: Surface) {
   })
 }
 
-function pitRoad(course: Course, strip: Strip, lane: THREE.Vector2[], road: Surface) {
-  const tar = new THREE.Color('#585b5f')
+/**
+ * The way through the pits where it nears the road at both ends, without the wobble of the cars it was read from:
+ * once it is clearly nearer than along the garages it only comes closer.
+ */
+export function calmed(course: Course, line: THREE.Vector2[]): THREE.Vector2[] {
+  const out = line.map((p) => p.clone())
+  const offs = line.map((p) => {
+    const s = course.survey(p.x, p.y)
+    const c = course.at(s.progress)
+    const off = (p.x - c.x) * -c.dz + (p.y - c.z) * c.dx
+    return { at: s.progress, off, away: Math.abs(off) }
+  })
+  const middle = offs.slice(Math.floor(line.length * 0.3), Math.ceil(line.length * 0.7)).map((o) => o.away).sort((a, b) => a - b)
+  const close = (middle[middle.length >> 1] ?? 0) * 0.75
+  for (const way of [1, -1]) {
+    const order = line.map((_, i) => (way > 0 ? i : line.length - 1 - i))
+    const last = Math.max(-1, ...order.slice(0, line.length >> 1).map((i, k) => (offs[i].away < close ? k : -1)))
+    const end = order.slice(0, last + 1)
+    // The run of the last metres that are never further off than any place deeper in the pits.
+    const calm = end.map((i) => offs[i].away)
+    for (let k = calm.length - 2; k >= 0; k--) calm[k] = Math.min(calm[k], calm[k + 1])
+    end.forEach((i, k) => {
+      const some = calm.slice(Math.max(0, k - 5), k + 6)
+      const off = Math.sign(offs[i].off || 1) * (some.reduce((sum, v) => sum + v, 0) / some.length)
+      const p = course.at(offs[i].at, off)
+      // The last one before the open lane goes half way back to where it was.
+      out[i].lerp(new THREE.Vector2(p.x, p.z), Math.min(1, (end.length - k) / 2))
+    })
+  }
+  return out
+}
+
+function pitRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[], road: Surface, color: string) {
+  const lane = calmed(course, gpsLane)
+  const tar = new THREE.Color(color)
   const line = new THREE.Color('#dfe2e0')
   const rows = lane.map((p, i) => {
     const [a, b] = [lane[Math.max(i - 1, 0)], lane[Math.min(i + 1, lane.length - 1)]]
@@ -405,7 +484,7 @@ function pitRoad(course: Course, strip: Strip, lane: THREE.Vector2[], road: Surf
   }
 }
 
-export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunnels: THREE.Vector2[] = []) {
+export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunnels: THREE.Vector2[] = [], lanes: THREE.Vector2[] = []) {
   const kerb = [0, 1, 2, 3].map((i) => new THREE.Color(place.kerb[i % place.kerb.length]))
   const uniforms = {
     kerbs: { value: kerb },
@@ -414,7 +493,10 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
     glow: { value: theme.walls && theme.sky === 'night' ? 0.035 : 0 },
     /** Where the road runs under lamps, in metres of the lap. */
     tubes: { value: [0, 1].map((i) => tunnels[i] ?? new THREE.Vector2(-9, -9)) },
-    tar: { value: new THREE.Color(theme.walls ? '#58585a' : '#575656') },
+    /** Where the road has the lane lines of every day, in metres of the lap. */
+    lanes: { value: [0, 1, 2, 3].map((i) => lanes[i] ?? new THREE.Vector2(-9, -9)) },
+    mended: { value: place.whole ? 0 : 1 },
+    tar: { value: new THREE.Color(place.tar ?? (theme.walls ? '#58585a' : '#575656')) },
   }
   return groundMaterial(look, 'road', {
     vertexHead: 'attribute vec4 road;\nattribute vec3 kind;\nvarying vec4 vRoad;\nvarying vec3 vKind;',
@@ -426,7 +508,9 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
       uniform float tints;
       uniform vec3 tar;
       uniform float glow;
+      uniform float mended;
       uniform vec2 tubes[2];
+      uniform vec2 lanes[4];
       vec3 neon(float i) { return 0.5 + 0.5 * cos(6.2832 * (fract(sin(i * 12.989) * 43758.5) + vec3(0.0, 0.33, 0.67))); }
       float chance(float n) { return fract(sin(n * 91.345) * 47453.5453); }
       // How much of this pixel a painted line covers.
@@ -500,17 +584,16 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
         face *= 0.95 + 0.1 * chance(day * 3.0 + strip2);
         float fresh = step(line, 40.0 + 90.0 * chance(day)) * step(0.62, chance(day + 7.0));
         face *= 1.0 - 0.17 * fresh;
-        // A few repaired patches with sealed edges.
+        // A few repaired patches, weathered until they hardly show.
         float lot = floor(along / 61.0);
-        if (chance(lot + 3.0) > 0.58) {
+        if (mended > 0.5 && chance(lot + 3.0) > 0.58) {
           vec2 mid = vec2((chance(lot) - 0.5) * 7.0, 61.0 * (0.3 + 0.4 * chance(lot + 1.0)));
           vec2 half2 = vec2(0.8 + 1.3 * chance(lot + 2.0), 2.0 + 9.0 * chance(lot + 4.0));
           vec2 gap = half2 - abs(vec2(off, fract(along / 61.0) * 61.0) - mid);
           float inner = min(gap.x, gap.y);
           float patch2 = clamp(inner / max(fwidth(inner), 0.0005) + 0.5, 0.0, 1.0);
           float sealed2 = stripe(inner, 0.0, 0.07 + 0.05 * near2.a, max(fwidth(inner), 0.0005));
-          face *= 1.0 - (chance(lot + 5.0) > 0.35 ? 0.22 : -0.14) * patch2 - 0.42 * sealed2;
-          gloss += 0.08 * sealed2;
+          face *= 1.0 - (chance(lot + 5.0) > 0.35 ? 0.09 : -0.06) * patch2 - 0.05 * sealed2;
         }
         // White lines at both edges.
         float rim = min(off + vRoad.z, vRoad.w - off);
@@ -519,6 +602,18 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
         float paint2 = stripe(rim, 0.09, 0.17, px) * (0.94 - 0.62 * scuff);
         face = mix(face, vec3(0.78, 0.79, 0.77) * (0.8 + 0.25 * near1.r), paint2);
         gloss = mix(gloss, 0.62, paint2);
+        // Lane lines: three metres of paint and six without, at each third of the road.
+        float street = 0.0;
+        for (int i = 0; i < 4; i++) street += step(lanes[i].x, along) * step(along, lanes[i].y);
+        if (street > 0.0) {
+          float lots = along / 9.0;
+          float soft2 = max(fwidth(lots), 0.001);
+          float dash = smoothstep(0.0, soft2, fract(lots)) * smoothstep(0.333 + soft2, 0.333, fract(lots));
+          dash = mix(dash, 0.33, smoothstep(0.3, 1.0, soft2));
+          float third = (vRoad.z + vRoad.w) / 3.0;
+          float white = (stripe(off, third - vRoad.z, 0.15, px) + stripe(off, third * 2.0 - vRoad.z, 0.15, px)) * dash * (0.8 - 0.5 * scuff);
+          face = mix(face, vec3(0.62, 0.62, 0.59) * (0.8 + 0.25 * near1.r), white);
+        }
       } else if (vKind.x < 1.5) {
         // Kerb: blocks of colour with ribs across them, dirty where the tyres climb on.
         float count = along / 1.5;

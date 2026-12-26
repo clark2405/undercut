@@ -9,6 +9,15 @@ export function nearLine(ax: number, az: number, bx: number, bz: number, p: THRE
   return { f, gap: Math.hypot(ax + x * f - p.x, az + z * f - p.y) }
 }
 
+const hues = new Map<string, THREE.Color>()
+
+/** A colour by its name, read only once however many faces have it. Not to be changed by whoever gets it. */
+export function hue(name: string): Readonly<THREE.Color> {
+  let c = hues.get(name)
+  if (!c) hues.set(name, (c = new THREE.Color(name)))
+  return c
+}
+
 /** Collects quads and triangles into one geometry, so a whole surface is one draw call. */
 export class Builder {
   private position: number[] = []
@@ -41,6 +50,15 @@ export class Builder {
     this.vertex(b, color, uv[2], uv[3])
     this.vertex(c, color, uv[4], uv[5])
     this.index.push(i, i + 1, i + 2)
+  }
+
+  /** Rows of points joined to one surface that is lit smoothly, with a colour of its own at every point. `tile` is how much ground its picture covers. */
+  sheet(rows: readonly (readonly V3[])[], paint: (row: number, at: number) => THREE.Color, tile: (row: number, at: number) => readonly [number, number] = () => [0, 0]) {
+    const first = rows.map((row, i) => row.map((p, j) => this.vertex(p, paint(i, j), ...tile(i, j)))[0])
+    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < rows[i].length; j++) {
+      const [a, d] = [first[i] + j, first[i + 1] + j]
+      this.index.push(a, a + 1, d + 1, a, d + 1, d)
+    }
   }
 
   /** An upright box turned to point along (dx, dz). */

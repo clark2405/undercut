@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { undersides } from './underside'
 
 export type Vec3 = readonly [x: number, y: number, z: number]
 
@@ -90,7 +91,7 @@ export function worn({ rough = 0.8, metal = 0, wear = 0.25, grit = 0.15, glow = 
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPit;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPit = (modelMatrix * vec4(position, 1.0)).xyz;')
-    shader.fragmentShader = shader.fragmentShader
+    shader.fragmentShader = undersides(shader.fragmentShader)
       .replace('#include <common>', `#include <common>\nvarying vec3 vPit;${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 pitAt = vPit.xz + vPit.y * vec2(0.73, 0.41);

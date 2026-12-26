@@ -58,27 +58,25 @@ interface Sights {
 const SIGHTS: Record<string, Sights> = {
   'monte-carlo': {
     items: [
-      on('casino', 'casino', { w: 62, d: 44, h: 26, snap: 45, look: 28 }),
-      by('palace', 25.5, L, 10, 60, 45, 28),
-      by('bar', 28, L, 25, 40, 30, 10, ['#e9dfc8', '#8a2f2f']),
-      on('chapel', 'chapel', { h: 20 }),
-      on('arcades', 'palace', { paint: ['#e6cfa6', '#b08a62'] }),
       on('columns', 'museum', { paint: ['#e2d8c2'] }),
       by('decks', 57, L, 12, 100, 25, 14),
       on('pool', 'pool', { at: 78 }),
-      by('bar', 85.5, R, 4, 18, 12, 6),
-      by('bar', 71, R, 5, 6, 5, 4, ['#2f6b3a', '#d8d2c2'], 0),
     ],
-    over: [2, 73, 93],
-    boats: [{ from: 0.585, to: 0.9, away: 260, long: [16, 46] }],
+    // Piers, which the map takes for houses.
+    without: [[-290, 530], [-90, 480]],
+    boats: [
+      // Big ones with their sterns to the road, then pontoons behind them, row after row.
+      { from: 0.62, to: 0.77, away: 40, long: [30, 58], most: 40, guests: 0.95, mixed: true },
+      ...([[-660, 556, -400, 548, 17, 24], [-585, 622, -372, 615, 24, 32], [-548, 698, -330, 692, 18, 27], [-545, 768, -330, 762, 12, 22], [-655, 852, -560, 875, 9, 14]] as const).map(([x0, z0, x1, z1, a, b]) => ({ from: 0, to: 0, away: 0, long: [a, b] as [number, number], dock: [x0, z0, x1, z1] as const, guests: 0.5 })),
+      { from: 0.54, to: 0.635, away: 190, long: [24, 60], most: 30, guests: 0.4, mixed: true }, { from: 0.77, to: 0.9, away: 170, long: [9, 34], most: 44, guests: 0.35, mixed: true }, { from: 0.5, to: 0.9, away: 280, long: [16, 50], most: 22, guests: 0.2, mixed: true },
+    ],
   },
   austin: { items: [by('pipes', 84.5, R, 58, 14, 14, 77, undefined, 90), free('coaster', 94.8, R, 90, 200, 120, 38)], without: [[273, -57]], over: [20.4, 38.9, 81.4] },
   baku: {
-    items: [on('flames', 'flames'), on('maiden', 'maiden'), on('arcades', 'palace'), by('gate', 48.5, L, 10, 30, 6, 12), by('arcades', 63, L, 6, 55, 45, 22, ['#e0c48e', '#b8794a']), by('palace', 69, L, 18, 80, 35, 28, ['#d6c196', '#7a6f5c'])],
-    over: [20, 57, 92],
+    items: [on('flames', 'flames'), on('maiden', 'maiden')],
   },
   catalunya: { items: [by('banded', 7.1, R, 30, 22, 22, 28, ['#d9dcdd', '#b0272d'])], over: [34.8, 49.4, 72] },
-  hungaroring: { items: [free('mast', 6, L, 120, 5, 5, 50), free('slides', 47.6, L, 90, 160, 90, 18)], over: [6, 22] },
+  hungaroring: { items: [free('slides', 47.6, L, 90, 160, 90, 18)], over: [6, 22] },
   imola: { items: [by('banded', 9, R, 11, 14, 14, 30), free('statue', 20, L, 40, 3, 3, 3), by('bowl', 15.5, L, 40, 150, 90, 6, ['#b0462f', '#d8d5cc'], 0)] },
   interlagos: { items: [by('mural', 7, L, 30, 12, 10, 32, undefined, 0), by('tower', 60, R, 800, 30, 30, 110, ['#e4e0d4', '#cfc9ba', 'balcony'], 120)], over: [7] },
   jeddah: {
@@ -99,23 +97,14 @@ const SIGHTS: Record<string, Sights> = {
   lusail: { items: [by('discs', 9, R, 40, 55, 40, 25, ['#e8dfcc', '#54646e', '#f1efe8'])] },
   madring: { items: [by('halls', 85, R, 9, 400, 130, 18)], over: [22.5] },
   melbourne: {
-    items: [on('spire', 'eureka', { paint: ['#5d7f95', '#d8a93a', '0'] }), on('spire', 'spire', { paint: ['#a9b7bd', '#d9dddd', '0.18'] }), on('shrine', 'shrine'), place('bowl', [-449, -938], 185, 120, 14, ['#8fa3b5', '#d8d8d3']), by('halls', 18, L, 45, 200, 100, 16)],
-    over: [3],
+    items: [on('spire', 'eureka', { paint: ['#5d7f95', '#d8a93a', '0'] }), on('spire', 'spire', { paint: ['#a9b7bd', '#d9dddd', '0.18'] }), on('shrine', 'shrine'), place('bowl', [-449, -938], 185, 120, 14, ['#8fa3b5', '#d8d8d3'])],
   },
   'mexico-city': { items: [on('facets', 'copper'), by('bowl', 24.5, R, 20, 190, 180, 40, ['#b9bec2', '#e9e9e4', '#f2f2ef'], 60)], over: [11.4, 20.6, 36, 43.2] },
-  miami: {
-    items: [
-      on('bowl', 'stadium', { h: 66, around: true, paint: ['#2aa3a8', '#eceeed', '#f6f7f6', '#3f8a3f', '#f1f2f1'] }), free('seaside', 30, L, 30, 110, 60, 8),
-      free('gondola', 32, L, 24, 120, 4, 13), by('bowl', 38.5, R, 30, 80, 75, 18, ['#3a6fb0', '#e8e8e4', '', '#2f6fb0']), free('tennis', 36, L, 14, 120, 30, 1), free('pool', 60, R, 45, 40, 18, 1),
-    ],
-    over: [26.4, 31.9],
-  },
   montreal: { items: [on('drum', 'casino2'), on('geodesic', 'geodesic', { h: 62 }), on('habitat', 'habitat'), on('cantilever', 'cantilever')] },
   monza: { items: [free('banking', 61.7, R, 34, 260, 24, 9.5), by('mushroom', 10, L, 35, 11, 11, 28, ['#e6e8e8', '#4b5b66'], 25)] },
   sakhir: { items: [on('discs', 'sakhir', { h: 55 })] },
   sepang: { items: [by('banded', 5, R, 25, 16, 16, 35, ['#cfd1cf', '#e9e9e6'], 30), by('discs', 95.5, L, 30, 40, 40, 38, ['#e6e4da', '#57666f', '#f4f4f1'], 0)] },
-  shanghai: { items: [place('drumTower', [39, 98], 22, 22, 44), place('drumTower', [-312, 176], 22, 22, 44)] },
-  silverstone: { items: [], over: [2.2] },
+  silverstone: { items: [] },
   singapore: {
     items: [
       on('skypark', 'skypark', { broad: true }), on('wheel', 'wheel', { h: 165, w: 150, d: 30, paint: ['#eef1f3', '#e4e8ea', '#d5e6ee', '#7fa8ff'] }), on('durian', 'durian'), on('durian', 'durian#1'), on('lotus', 'lotus', { h: 50 }), on('merlion', 'merlion'),
@@ -123,7 +112,6 @@ const SIGHTS: Record<string, Sights> = {
     ],
     over: [72],
   },
-  spielberg: { items: [place('bull', [-262, -240], 24, 14, 18), by('chapel', 45, L, 185, 14, 26, 30, ['#f3f1ea', '#5c4a3c', '#39363a'], 0)] },
   'spa-francorchamps': { items: [by('chalet', 14.6, R, 30, 18, 10, 11, undefined, 40)] },
   suzuka: {
     items: [free('wheel', 98.5, L, 180, 45, 10, 50, ['#f4f4f2', '#d1383a', '#e8a63c']), by('discs', 6, R, 40, 30, 25, 20, ['#f2f3f1', '#3d4a54'], 0)],
@@ -131,11 +119,11 @@ const SIGHTS: Record<string, Sights> = {
     without: [[256, 112], [347, 213], [233, 111], [241, 135], [208, 82], [397, 273], [435, 334]],
   },
   'yas-marina-circuit': {
-    items: [on('redroof', 'redroof'), by('mushroom', 7.5, R, 56, 18, 18, 60, undefined, 40)],
-    over: [54.4, 90],
-    boats: [{ from: 0.78, to: 0.95, away: 220, long: [16, 38] }],
+    items: [on('redroof', 'redroof')],
+    over: [54.4],
+    boats: [],
   },
-  zandvoort: { items: [by('decks', 9, R, 18, 90, 32, 15), free('mast', 8.4, L, 60, 7, 7, 40, ['#b9bfc2', '#b9bfc2']), free('wheel', 15, L, 150, 25, 6, 30, ['#f4f4f2', '#e6e6e4', '#d8583a'])], over: [94] },
+  zandvoort: { items: [], over: [94] },
 }
 
 /** Whether two outlines share any ground. */

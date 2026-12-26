@@ -286,7 +286,7 @@ export class Stage {
     const until = Math.min(t, course.lastSeen(this.car))
     // The pits may have moved the car, so follow it where it is drawn.
     const followed = states[this.car]
-    cameras.place(this.view, followed, course.progress(this.car, until), this.orbit, this.view === 'tv' ? this.pits.viewpoint(this.car, t, followed) : null)
+    cameras.place(this.view, followed, course.progress(this.car, until), this.orbit, this.view === 'tv' ? this.pits.viewpoint(this.car, t, followed) : null, this.view === 'heli' ? this.pits.aside(this.car, t, followed) : null)
     return followed
   }
 

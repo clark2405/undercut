@@ -1,4 +1,4 @@
-import type { Circuit, Surroundings } from './circuit'
+import { type Circuit, circuitSlug, type Surroundings } from './circuit'
 import { calm } from './calm'
 import type { Replay } from './replay'
 import { EARLY, type Lanes, lanes, MARGIN, onward, racingLine, spline, untangle } from './traffic'
@@ -22,6 +22,16 @@ const PATH = 2
 /** Points taken together when they are far away, to save time. */
 const GROUP = 6
 
+/**
+ * Banked corners: where on the lap in percent the banking begins, is steepest from and to, and ends,
+ * and how many degrees the right side of the road stands above the left.
+ */
+const BANKED: Record<string, readonly (readonly [from: number, a: number, b: number, to: number, degrees: number])[]> = {
+  zandvoort: [[17.8, 19, 20.7, 22.2, 17], [84.6, 86.6, 90, 92.4, -18]],
+}
+/** The road is banked out to this many metres from its middle. */
+const HALF = 7.5
+
 export interface Pose {
   x: number
   y: number
@@ -31,6 +41,8 @@ export interface Pose {
   dz: number
   /** Metres climbed per metre driven. */
   slope: number
+  /** Metres the road climbs per metre to its right, in a banked corner. */
+  tilt?: number
   /** For a car: how many laps round it is, and metres right of the centre line, by the survey. */
   lap?: number
   across?: number
@@ -58,6 +70,8 @@ export class Course {
   /** One entry per track point: x, height, z, and the road to the left and right. */
   private readonly points: number[][]
   private readonly fine: { x: Float64Array; y: Float64Array; z: Float64Array }
+  /** The middle point of every group of those: x, z and y, one after the other. */
+  private readonly some: Float64Array
 
   private sides?: number[]
   private from?: number[]
@@ -72,9 +86,13 @@ export class Course {
 
   /** The real land further out, where it is known. */
   private readonly relief?: Surroundings
+  private readonly banked: (typeof BANKED)[string]
+  /** Metres the land rises above that, where the map leaves out hillocks. */
+  dunes?: (x: number, z: number, away: number, height: number) => number
 
   constructor(readonly replay: Replay, circuit: Circuit | null = null) {
     this.relief = circuit?.far
+    this.banked = BANKED[circuitSlug(replay.meta.circuit)] ?? []
     const { track } = replay.meta
     this.points = circuit ? surveyed(circuit) : track.map(([x, y]) => [x / 10, 0, -y / 10, ROAD, ROAD])
     this.length = this.points.reduce((sum, [x, , z], i) => {
@@ -90,8 +108,14 @@ export class Course {
     for (let i = 0; i < n; i++) {
       const p = this.at(i / n)
       this.fine.x[i] = p.x
-      this.fine.y[i] = p.y
+      // The land lies as high as the low side of a banked road.
+      this.fine.y[i] = p.y - Math.abs(p.tilt ?? 0) * HALF
       this.fine.z[i] = p.z
+    }
+    this.some = new Float64Array(Math.ceil(n / GROUP) * 3)
+    for (let g = 0; g * GROUP < n; g++) {
+      const m = Math.min(g * GROUP + GROUP / 2, n - 1)
+      this.some.set([this.fine.x[m], this.fine.z[m], this.fine.y[m]], g * 3)
     }
   }
 
@@ -112,7 +136,19 @@ export class Course {
     const [sx, sy, sz] = [rate(0), rate(1), rate(2)]
     const len = Math.hypot(sx, sz) || 1
     const [dx, dz] = [sx / len, sz / len]
-    return { x: value(0) - dz * offset, y: value(1), z: value(2) + dx * offset, dx, dz, slope: sy / len }
+    const flat = { x: value(0) - dz * offset, y: value(1), z: value(2) + dx * offset, dx, dz, slope: sy / len }
+    const tilt = this.banked.length ? this.tilt(progress) : 0
+    return tilt ? { ...flat, y: flat.y + Math.abs(tilt) * HALF + tilt * Math.max(-HALF, Math.min(HALF, offset)), tilt } : flat
+  }
+
+  /** Metres the road climbs per metre to its right. */
+  private tilt(progress: number): number {
+    const lap = (progress - Math.floor(progress)) * 100
+    const corner = this.banked.find(([from, , , to]) => lap > from && lap < to)
+    if (!corner) return 0
+    const [from, a, b, to, degrees] = corner
+    const f = Math.min(1, (lap - from) / (a - from), (to - lap) / (to - b))
+    return Math.tan((degrees * Math.PI) / 180) * f * f * (3 - 2 * f)
   }
 
   /**
@@ -217,7 +253,9 @@ export class Course {
     const road = this.at(lap, grid && this.line(lap) + aside)
     // On the grid cars stand exactly in their boxes.
     const mix = (a: number, b: number) => a + (b - a) * grid
-    return { x: mix(x - dz * aside, road.x), y: road.y, z: mix(z + dx * aside, road.z), dx: mix(dx, road.dx), dz: mix(dz, road.dz), slope: road.slope }
+    const [px, pz] = [mix(x - dz * aside, road.x), mix(z + dx * aside, road.z)]
+    const y = road.y + (road.tilt ?? 0) * ((px - road.x) * -road.dz + (pz - road.z) * road.dx)
+    return { x: px, y, z: pz, dx: mix(dx, road.dx), dz: mix(dz, road.dz), slope: road.slope, tilt: road.tilt }
   }
 
   /** From the surveyed place `across` metres right of the centre to where a car is drawn there: x and z. */
@@ -256,21 +294,39 @@ export class Course {
     let weight = 0
     let best = Infinity
     let at = 0
-    const add = (i: number, d2: number, count: number) => {
-      const w = count / (d2 + 4) ** 2
-      sum += y[i] * w
-      weight += w
-      if (d2 < best) {
-        best = d2
-        at = i
-      }
-    }
-    for (let i = 0; i < x.length; i += GROUP) {
-      const m = Math.min(i + GROUP / 2, x.length - 1)
-      const d2 = (x[m] - px) ** 2 + (z[m] - pz) ** 2
+    const n = x.length
+    const { some } = this
+    let next = 0
+    // Worlds ask for tens of thousands of places, so this does without anything that takes time.
+    for (let i = 0; i < n; i += GROUP) {
+      const ox = some[next] - px
+      const oz = some[next + 1] - pz
+      const far = ox * ox + oz * oz
+      next += 3
       // One point stands in for its neighbours when they are all far away.
-      if (d2 > 120 ** 2) add(m, d2, GROUP)
-      else for (let k = i; k < Math.min(i + GROUP, x.length); k++) add(k, (x[k] - px) ** 2 + (z[k] - pz) ** 2, 1)
+      if (far > 14400) {
+        const w = GROUP / ((far + 4) * (far + 4))
+        sum += some[next - 1] * w
+        weight += w
+        if (far < best) {
+          best = far
+          at = Math.min(i + GROUP / 2, n - 1)
+        }
+        continue
+      }
+      const end = Math.min(i + GROUP, n)
+      for (let k = i; k < end; k++) {
+        const dx = x[k] - px
+        const dz = z[k] - pz
+        const d2 = dx * dx + dz * dz
+        const w = 1 / ((d2 + 4) * (d2 + 4))
+        sum += y[k] * w
+        weight += w
+        if (d2 < best) {
+          best = d2
+          at = k
+        }
+      }
     }
     const away = Math.sqrt(best)
     let height = sum / weight
@@ -278,7 +334,7 @@ export class Course {
       const u = Math.min(1, (away - NEAR) / (FAR - NEAR))
       height += (this.land(this.relief, px, pz) - height) * u * u * (3 - 2 * u)
     }
-    return { y: height, away, progress: at / x.length }
+    return { y: height + (this.dunes?.(px, pz, away, height) ?? 0), away, progress: at / x.length }
   }
 
   private land({ middle, half, grid, heights }: Surroundings, px: number, pz: number): number {
@@ -452,8 +508,32 @@ export class Course {
       const turn = Math.max(-0.25, Math.min(0.25, (b.aside - a.aside) / Math.max(b.along - a.along, 4)))
       const len = Math.hypot(1, turn)
       const [dx, dz] = [(road.dx - road.dz * turn) / len, (road.dz + road.dx * turn) / len]
-      return { ...this.inPit(car, at, { ...road, dx, dz }), lap, across }
+      return { ...this.inPit(car, at, this.stand({ ...road, dx, dz }, lap)), lap, across }
     })
+  }
+
+  /**
+   * Puts a car on the road just where it is. In a tight bend its line runs beside another part of the centre line than its
+   * place on the lap says, and on a steep one that part lies higher or lower.
+   */
+  private stand(car: Pose, lap: number): Pose {
+    let foot = lap
+    let [road, off, turn] = [this.at(foot), 0, 1]
+    for (let k = 0; k < 4; k++) {
+      const [x, z] = [car.x - road.x, car.z - road.z]
+      off = x * -road.dz + z * road.dx
+      // Metres across the road for each metre along its middle: fewer inside a bend.
+      turn = Math.max(0.35, 1 - this.bend(foot) * off)
+      const on = (x * road.dx + z * road.dz) / turn
+      foot += Math.max(-8, Math.min(8, on)) / this.length
+      road = this.at(foot)
+      if (Math.abs(on) < 0.02) break
+    }
+    const side = road.tilt ?? 0
+    // Measured where the car is, as a bank that begins or ends lifts one side more than the other.
+    const rise = (this.at(foot + 1 / this.length, off).y - this.at(foot - 1 / this.length, off).y) / 2 / turn
+    const [ahead, askew] = [car.dx * road.dx + car.dz * road.dz, car.dz * road.dx - car.dx * road.dz]
+    return { ...car, y: this.at(foot, off).y, slope: rise * ahead + side * askew, tilt: side * ahead - rise * askew }
   }
 
   /** 1 for a car still on its place on the grid, down to 0 once it has driven 250 m. */

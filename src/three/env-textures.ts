@@ -171,7 +171,7 @@ export function groundTextures() {
 
 /** What each layer of the building texture is. The order matches PAINT below. */
 export const LAYERS = [
-  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3',
+  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'seats', 'hut', 'door', 'bands', 'grid', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5', 'ads6', 'ads7',
 ] as const
 export type Layer = (typeof LAYERS)[number]
 export const layerOf = (l: Layer) => LAYERS.indexOf(l)
@@ -189,12 +189,27 @@ const ADS: [name: string, back: string, ink: string, accent: string][] = [
   [TITLES.pellune.name, '#e9471f', '#ffffff', '#1d1f24'],
   [TITLES.meridaxa.name, '#f4f4f0', '#20242a', '#d8262c'],
   [TITLES.kyrvanta.name.toUpperCase(), '#1b1240', '#7ff0dc', '#ff4f9a'],
+  // From here on only where a circuit asks for them by number.
+  [PARTNERS.caldrivo.name.toUpperCase(), '#ffc800', '#cf1020', '#ffc800'],
+  [PARTNERS.gliskane.name.toUpperCase(), '#00a650', '#ffffff', '#00a650'],
+  [PARTNERS.barnaquay.name.toUpperCase(), '#0a5fc4', '#ffffff', '#0a5fc4'],
+  ['SHANGHAI', '#111215', '#ffffff', '#c81e2b'],
+  [PARTNERS.quillmoor.name.toUpperCase(), '#7a1f45', '#ffffff', '#7a1f45'],
+  // The brick wall has no name.
+  ['', '#8a5a46', '#8a5a46', '#8a5a46'],
+  ['MELBOURNE', '#1f1a3d', '#ffffff', '#1f1a3d'],
+  // A painted wall without a name.
+  ['', '#3aae78', '#3aae78', '#3aae78'],
 ]
-export const AD_COUNT = ADS.length
+/** How many boards the usual mix draws from. */
+export const AD_COUNT = 8
+/** Boards in one colour from end to end. */
+export const AD = { white: 2, red: 3, navy: 4, yellow: 8, green: 9, blue: 10, black: 11, maroon: 12, brick: 13, melbourne: 14, bareGreen: 15 }
 /** The layer a board is on, and how far up that layer it starts. */
 export const adCell = (i: number): [layer: number, low: number] => [layerOf('ads0') + (i >> 1), i % 2 ? 0 : 0.5]
 const ads = (first: number) => (ctx: CanvasRenderingContext2D) => {
   for (const k of [0, 1]) {
+    if (!ADS[first + k]) continue
     const [name, back, ink, accent] = ADS[first + k]
     const y = k * 128
     box(ctx, back, 0, y, 256, 128)
@@ -206,7 +221,7 @@ const ads = (first: number) => (ctx: CanvasRenderingContext2D) => {
     // Boards are 4.5 m long and 1 m tall, so letters are drawn narrow here to look right there.
     ctx.save()
     ctx.translate(128, y + 58)
-    ctx.scale(Math.min(0.62, 226 / ctx.measureText(name).width), 1.18)
+    ctx.scale(Math.min(0.62, 226 / (ctx.measureText(name).width || 226)), 1.18)
     ctx.fillText(name, 0, 0)
     ctx.restore()
     box(ctx, 'rgba(0,0,0,.35)', 0, y, 2, 128)
@@ -276,6 +291,26 @@ const PAINT: Record<Layer, (ctx: CanvasRenderingContext2D, pane: Pane, next: () 
       box(ctx, '#aab4b8', 0, y + 82, 256, 30)
       for (let x = 0; x < 256; x += 8) box(ctx, '#dfe4e5', x, y + 82, 2, 30)
       box(ctx, '#f6f6f3', 0, y + 80, 256, 4)
+    }
+  },
+  // Modern flats and offices: long white bands with a ribbon of light glass between them.
+  bands: (ctx, pane) => {
+    fill(ctx, '#ffffff')
+    for (const y of [0, 128]) {
+      for (let x = 0; x < 4; x++) pane(x * 64 + 2, y + 34, 60, 50, x % 3 ? '#7d92a0' : '#92a5b0')
+      box(ctx, 'rgba(0,0,0,.22)', 0, y + 30, 256, 6)
+      box(ctx, '#dde1e2', 0, y + 84, 256, 3)
+      box(ctx, 'rgba(0,0,0,.08)', 0, y + 122, 256, 3)
+    }
+  },
+  // A pale wall with one square window to each bay, set in a deep frame.
+  grid: (ctx, pane) => {
+    fill(ctx, '#ffffff')
+    grime(ctx, 9)
+    for (const y of [0, 128]) for (let x = 0; x < 4; x++) {
+      box(ctx, '#c9ccca', x * 64 + 13, y + 28, 38, 66)
+      pane(x * 64 + 17, y + 34, 31, 58, '#5f7482')
+      box(ctx, '#eef0ef', x * 64 + 31, y + 34, 2, 58)
     }
   },
   // Concrete frames with bands of windows.
@@ -439,11 +474,31 @@ const PAINT: Record<Layer, (ctx: CanvasRenderingContext2D, pane: Pane, next: () 
   ads1: ads(2),
   ads2: ads(4),
   ads3: ads(6),
-  // Steps of a stand: concrete with a dark edge under each seat row.
-  planks: (ctx) => {
-    fill(ctx, '#c9ccce')
-    grime(ctx, 12)
-    for (let x = 0; x < 256; x += 11) box(ctx, 'rgba(20,45,90,.4)', x, 60, 8, 90)
+  ads4: ads(8),
+  ads5: ads(10),
+  ads6: (ctx, _pane, next) => {
+    ads(12)(ctx)
+    // The lower half is no board but a low wall of red brick, with a cap of pale stone.
+    box(ctx, '#6d4a3c', 0, 128, 256, 128)
+    for (let y = 0; y < 9; y++) for (let x = -1; x < 17; x++) box(ctx, ['#8a5a46', '#93624c', '#7f513f', '#9a6b54'][Math.floor(next() * 4)], x * 16 + (y % 2) * 8 + 1, 146 + y * 12.4, 14.5, 10.6)
+    box(ctx, '#b9a27f', 0, 128, 256, 17)
+    box(ctx, 'rgba(0,0,0,.35)', 0, 145, 256, 3)
+  },
+  ads7: ads(14),
+  // One row of seats, four in two metres, each as wide as the texture's quarter. White takes the colour of the seats.
+  seats: (ctx) => {
+    fill(ctx, '#3a3b3d')
+    for (let i = 0; i < 4; i++) {
+      const x = i * (TILE / 4) + 5
+      ctx.fillStyle = '#f4f4f4'
+      ctx.beginPath()
+      ctx.roundRect(x, 4, TILE / 4 - 10, 150, 14)
+      ctx.fill()
+      ctx.fillStyle = '#c9c9c9'
+      ctx.fillRect(x + 4, 120, TILE / 4 - 18, 30)
+      ctx.fillStyle = '#8f9092'
+      ctx.fillRect(x + 6, 160, TILE / 4 - 22, 24)
+    }
   },
 }
 
@@ -503,62 +558,104 @@ export function facadeTexture() {
   return texture
 }
 
-const SKIN = ['#e6bd95', '#d3a077', '#a8734b', '#7a4c31', '#efcfae']
-const HAIR = ['#2a211b', '#4b3524', '#15120f', '#8a6a42', '#9b9b98']
-const SHIRTS = ['#e8e8e6', '#e8e8e6', '#23272c', '#23272c', '#b5262b', '#2b4a86', '#d97a25', '#8f969b', '#2f6b57', '#d9b93f', '#6fa3c4', '#7b2f3c']
+/** People in rows: how many different rows there are, metres along until they repeat, and metres from the floor to over their heads. */
+export const CROWD = { rows: 4, metres: 12, tall: 1.5 }
 
-export const CROWD = { rows: 4, metres: 12, tall: 1.25 }
-
-/** Four rows of seated people, each 12 m long, with a gap for the stairs at the end. */
+/**
+ * Four rows of people side by side, two to a metre, some of them standing. The colours say what a part is and not how
+ * it looks: red is clothes, green is skin and blue is hair, trousers and shoes. crowd.ts gives everybody colours of their own.
+ */
 export function crowdTexture() {
   const texture = canvasTexture(2048, 1024, (ctx) => {
     const next = random(17)
-    const pick = (list: string[]) => list[Math.floor(next() * list.length)]
-    const seat = 2048 / 24
+    const seat = 2048 / (CROWD.metres * 2)
+    const M = 256 / CROWD.tall
+    const part = (channel: 0 | 1 | 2, light: number) => `rgb(${[0, 1, 2].map((c) => (c === channel ? Math.round(255 * light) : 0)).join()})`
+    const [cloth, skin, dark] = ([0, 1, 2] as const).map((c) => (light: number) => part(c, light))
+    const round = (x: number, y: number, rx: number, ry: number, from = 0, to = 7) => {
+      ctx.beginPath()
+      ctx.ellipse(x, y, rx, ry, 0, from, to)
+      ctx.fill()
+    }
+    const limb = (color: string, wide: number, ...pts: number[]) => {
+      ctx.strokeStyle = color
+      ctx.lineWidth = wide
+      ctx.beginPath()
+      for (let i = 0; i < pts.length; i += 2) ctx[i ? 'lineTo' : 'moveTo'](pts[i], pts[i + 1])
+      ctx.stroke()
+    }
+    ctx.lineCap = ctx.lineJoin = 'round'
     for (let r = 0; r < CROWD.rows; r++) {
       const floor = (r + 1) * 256
-      for (let i = 0; i < 22; i++) {
-        if (next() < 0.07) continue
-        const x = i * seat + seat / 2 + (next() - 0.5) * 14
-        const up = next() < 0.12 ? 60 : 0
-        const head = floor - 158 - next() * 16 - up
-        const shirt = pick(SHIRTS)
-        const skin = pick(SKIN)
-        // Legs, then the body, arms, neck and head.
-        ctx.fillStyle = pick(['#20252d', '#3c4653', '#5a5147', '#8b8474'])
-        ctx.beginPath()
-        ctx.roundRect(x - 24, floor - 62 - up * 0.5, 21, 62 + up * 0.5, 7)
-        ctx.roundRect(x + 3, floor - 62 - up * 0.5, 21, 62 + up * 0.5, 7)
-        ctx.fill()
-        ctx.fillStyle = shirt
-        ctx.beginPath()
-        ctx.roundRect(x - 27, head + 26, 54, 86 + up * 0.4, 15)
-        ctx.fill()
-        const waving = next() < 0.12
-        ctx.strokeStyle = shirt
-        ctx.lineWidth = 15
-        ctx.lineCap = 'round'
+      for (let i = 0; i < CROWD.metres * 2; i++) {
+        const x = (i + 0.5) * seat + (next() - 0.5) * 9
+        const stands = next() < 0.16
+        const size = 0.93 + next() * 0.1
+        // From the feet up, in metres. Whoever stands is taller, and the row in front hides the difference.
+        const head = floor - (stands ? 1.36 : 1.12) * size * M
+        const hip = floor - (stands ? 0.7 : 0.42) * M
+        const half = (0.2 + next() * 0.035) * M
+        const shoulder = head + 0.2 * M
+        const pale = 0.75 + next() * 0.25
+        // Seats and the legs of the people behind show between them as something dark.
+        ctx.fillStyle = dark(0.5)
+        ctx.fillRect(i * seat - 1, floor - 0.62 * M, seat + 2, 0.62 * M)
+        ctx.fillStyle = dark(0.9)
         for (const s of [-1, 1]) {
           ctx.beginPath()
-          ctx.moveTo(x + s * 24, head + 40)
-          if (waving) ctx.lineTo(x + s * 34, head - 12)
-          else ctx.lineTo(x + s * 29, head + 78)
-          ctx.stroke()
+          ctx.roundRect(x + s * half * 0.5 - half * 0.42, hip - 4, half * 0.84, floor - hip + 4, 8)
+          ctx.fill()
         }
-        ctx.fillStyle = 'rgba(0,0,0,.22)'
-        ctx.fillRect(x - 27, head + 84 + up * 0.4, 54, 26)
-        ctx.fillStyle = skin
-        ctx.beginPath()
-        ctx.ellipse(x, head + 8, 14, 18, 0, 0, 7)
-        ctx.fill()
-        ctx.fillStyle = next() < 0.45 ? pick(SHIRTS) : pick(HAIR)
-        ctx.beginPath()
-        ctx.ellipse(x, head - 1, 15.5, 13, 0, Math.PI, 0)
-        ctx.fill()
+        if (!stands && next() < 0.5) for (const s of [-1, 1]) {
+          ctx.fillStyle = skin(0.8)
+          ctx.fillRect(x + s * half * 0.5 - half * 0.3, hip + 0.1 * M, half * 0.6, 0.2 * M)
+        }
+        // The body, a little darker to its sides and at the waist.
+        for (const [k, light] of [[1, 0.72], [0.8, 0.9], [0.52, 1]] as const) {
+          ctx.fillStyle = cloth(light * pale)
+          ctx.beginPath()
+          ctx.roundRect(x - half * k, shoulder, half * 2 * k, hip - shoulder, 14 * k)
+          ctx.fill()
+        }
+        ctx.fillStyle = cloth(0.6 * pale)
+        ctx.fillRect(x - half * 0.9, hip - 0.08 * M, half * 1.8, 0.06 * M)
+        const pose = next()
+        const bare = next() < 0.6
+        for (const s of [-1, 1]) {
+          const [sx, sy] = [x + s * half * 0.86, shoulder + 0.07 * M]
+          const [ex, ey, hx, hy] = pose < 0.12 ? [x + s * half * 1.1, shoulder - 0.04 * M, x + s * half * 0.95, head - 0.16 * M]
+            : pose < 0.26 ? [x + s * half * 1.02, shoulder + 0.26 * M, x + s * half * 0.22, head + 0.03 * M]
+            : pose < 0.4 ? [x + s * half * 1.05, shoulder + 0.28 * M, x + s * half * 0.1, shoulder + 0.22 * M]
+            : [x + s * half * 1.05, shoulder + 0.3 * M, x + s * half * 0.6, hip + 2]
+          limb(cloth(0.8 * pale), 0.1 * M, sx, sy, (sx + ex) / 2, (sy + ey) / 2)
+          limb(bare ? skin(0.9) : cloth(0.75 * pale), 0.075 * M, (sx + ex) / 2, (sy + ey) / 2, ex, ey, hx, hy)
+          ctx.fillStyle = skin(1)
+          round(hx, hy, 0.042 * M, 0.045 * M)
+        }
+        if (pose >= 0.26 && pose < 0.34) {
+          // A telephone or a paper cup.
+          ctx.fillStyle = dark(0.8)
+          ctx.fillRect(x - 0.05 * M, shoulder + 0.13 * M, 0.1 * M, 0.12 * M)
+        }
+        ctx.fillStyle = skin(0.8)
+        ctx.fillRect(x - 0.045 * M, head + 0.06 * M, 0.09 * M, 0.15 * M)
+        ctx.fillStyle = skin(1)
+        round(x, head, 0.085 * M, 0.115 * M)
+        if (next() < 0.4) {
+          ctx.fillStyle = dark(0.5)
+          ctx.fillRect(x - 0.075 * M, head - 0.03 * M, 0.15 * M, 0.035 * M)
+        }
+        const hat = next()
+        ctx.fillStyle = hat < 0.42 ? cloth(1) : dark(1)
+        round(x, head - 0.03 * M, 0.098 * M, 0.1 * M, Math.PI, 0)
+        if (hat < 0.42) ctx.fillRect(x - 0.1 * M, head - 0.045 * M, 0.2 * M, 0.035 * M)
+        else if (hat > 0.78) for (const s of [-1, 1]) ctx.fillRect(x + s * 0.085 * M - 4, head - 0.03 * M, 8, 0.17 * M)
       }
     }
   })
   texture.wrapS = THREE.RepeatWrapping
+  // Shares of a colour and not colours, so they are taken as they are.
+  texture.colorSpace = THREE.NoColorSpace
   return texture
 }
 
@@ -585,6 +682,24 @@ export function fenceTexture() {
     }
     ctx.fillStyle = '#7d868b'
     ctx.fillRect(0, 0, 12, 512)
+  })
+  texture.wrapS = THREE.RepeatWrapping
+  return texture
+}
+
+/** One length of a tall fence between two posts: wires one above the other, a rail along the top, and a few thin uprights. White, to be tinted. */
+export function curvedFenceTexture() {
+  const texture = canvasTexture(512, 512, (ctx) => {
+    ctx.fillStyle = 'rgba(255,255,255,.4)'
+    for (let x = 64; x < 512; x += 64) ctx.fillRect(x, 0, 1.6, 512)
+    ctx.fillStyle = 'rgba(255,255,255,.78)'
+    for (let y = 14; y < 512; y += 16) ctx.fillRect(0, y, 512, 2.6)
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, 512, 7)
+    // The post, lit on one side.
+    ctx.fillRect(0, 0, 17, 512)
+    ctx.fillStyle = 'rgba(0,0,0,.35)'
+    ctx.fillRect(11, 0, 6, 512)
   })
   texture.wrapS = THREE.RepeatWrapping
   return texture

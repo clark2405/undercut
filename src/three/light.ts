@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Sky } from 'three/addons/objects/Sky.js'
-import { SKY, type Theme } from './theme'
+import { SKY, skyOf, type Theme } from './theme'
 
 /** Pixels across the shadow map. */
 const SHADOW = 2048
@@ -23,7 +23,7 @@ export class Light {
   private up = new THREE.Vector3()
 
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private theme: Theme, rains: boolean) {
-    const look = SKY[theme.sky]
+    const look = skyOf(theme)
     this.exposure = look.exposure
     const [turn, high] = [THREE.MathUtils.degToRad(look.turn), THREE.MathUtils.degToRad(look.high)]
     this.direction = new THREE.Vector3(Math.cos(high) * Math.sin(turn), Math.sin(high), Math.cos(high) * Math.cos(turn))
@@ -67,7 +67,7 @@ export class Light {
 
   private cloud(amount: number) {
     if (!(this.dome instanceof Sky)) return
-    const look = SKY[this.theme.sky]
+    const look = skyOf(this.theme)
     const { cloudCoverage, cloudDensity } = this.dome.material.uniforms
     cloudCoverage.value = look.clouds + (1 - look.clouds) * amount
     cloudDensity.value = 0.4 + amount * 0.35
@@ -77,7 +77,7 @@ export class Light {
   setWet(amount: number) {
     if (Math.abs(amount - this.wet) < 0.01) return
     this.wet = amount
-    const look = SKY[this.theme.sky]
+    const look = skyOf(this.theme)
     this.key.intensity = look.strength * (1 - amount * look.dimmed)
     this.shade()
     this.fog.density = look.haze + amount * 0.0011
@@ -112,7 +112,7 @@ export class Light {
   private bake(amount: number) {
     this.cloud(amount)
     const { renderer, dome, theme } = this
-    const look = SKY[theme.sky]
+    const look = skyOf(theme)
     const scene = new THREE.Scene()
     const parent = dome.parent
     const at = dome.position.clone()
@@ -224,7 +224,7 @@ function daySky(sun: THREE.Vector3, look: (typeof SKY)[keyof typeof SKY]) {
   Object.assign(sky.material.uniforms, { veil: { value: new THREE.Color(0, 0, 0) }, veiled: { value: 0 } })
   sky.material.fragmentShader = sky.material.fragmentShader
     .replace('void main() {', 'uniform vec3 veil;\nuniform float veiled;\nvoid main() {')
-    .replace('gl_FragColor = vec4( texColor, 1.0 );', 'texColor = mix(texColor, veil, veiled * exp(-max(direction.y, 0.0) * 20.0));\ngl_FragColor = vec4( texColor, 1.0 );')
+    .replace('gl_FragColor = vec4( texColor, 1.0 );', `texColor = mix(texColor, veil, veiled * exp(-max(direction.y, 0.0) * ${look.veil.toFixed(1)}));\ngl_FragColor = vec4( texColor, 1.0 );`)
   const u = sky.material.uniforms
   u.sunPosition.value.copy(sun)
   u.rayleigh.value = look.rayleigh

@@ -5,8 +5,9 @@ import type { Place } from './env-places'
 import { groundTextures } from './env-textures'
 import { hillAt } from './env-places'
 import { Builder, inside, outline } from './mesh'
+import type { Painted } from './circuits/own'
 import { random } from './textures'
-import { SKY, type Theme } from './theme'
+import { skyOf, type Theme } from './theme'
 
 export interface Area {
   x0: number
@@ -48,7 +49,7 @@ export interface GroundLook {
 
 /** The way the sun or main floodlights shine, as light.ts sets it. */
 export function sunAt(theme: Theme) {
-  const { turn, high } = SKY[theme.sky]
+  const { turn, high } = skyOf(theme)
   const [a, h] = [THREE.MathUtils.degToRad(turn), THREE.MathUtils.degToRad(high)]
   return new THREE.Vector3(Math.cos(h) * Math.sin(a), Math.sin(h), Math.cos(h) * Math.cos(a))
 }
@@ -106,8 +107,8 @@ float pools(float dry) {
 }
 `
 
-/** Adds the shared ground shading to a material. `paint` sets diffuseColor, gloss, still and slopes. */
-export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?: string; vertex?: string; head?: string; paint: string }, uniforms: Record<string, { value: unknown }> = {}, options: THREE.MeshStandardMaterialParameters = {}) {
+/** Adds the shared ground shading to a material. `paint` sets diffuseColor, gloss, still and slopes. `sheen` is how much a dry surface shines, from 0 to 1. */
+export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?: string; vertex?: string; head?: string; paint: string; sheen?: number }, uniforms: Record<string, { value: unknown }> = {}, options: THREE.MeshStandardMaterialParameters = {}) {
   const material = new THREE.MeshStandardMaterial({ roughness: 1, ...options })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, look, uniforms)
@@ -128,19 +129,23 @@ export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?
         #endif
         reflectedLight.directDiffuse *= sunlit;
         reflectedLight.directSpecular *= sunlit;
-        reflectedLight.indirectDiffuse *= 1.0 - zone.b * 0.3;`)
+        reflectedLight.indirectDiffuse *= 1.0 - zone.b * 0.3;${own.sheen === undefined ? '' : `
+        float shine = mix(${own.sheen.toFixed(2)}, 1.0, max(still, wet * 0.6));
+        reflectedLight.directSpecular *= shine;
+        reflectedLight.indirectSpecular *= shine;`}`)
   }
   material.customProgramCacheKey = () => `ground ${key}`
   return material
 }
 
-export function landMaterial(look: GroundLook, place: Place) {
+/** `over` has the colours one circuit lays over its land. */
+export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
   const c = (hex: string) => ({ value: new THREE.Color(hex) })
-  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue}`, {
+  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue} ${!!over} ${!!place.wild} ${!!place.woods} ${place.slabs ?? ''}`, {
     vertexHead: 'attribute float away;\nattribute float brink;\nvarying float vAway;\nvarying float vBrink;',
     // Only the strip beside the road has a brink: 1 at the edge of the tarmac or kerb, and 0 five metres out.
     vertex: 'vAway = away;\nvBrink = brink;',
-    head: 'varying float vAway;\nvarying float vBrink;\nuniform vec3 open;\nuniform vec3 strip;\nuniform vec3 stony;\nuniform float painted;\nuniform vec3 paintA;\nuniform vec3 paintB;',
+    head: 'varying float vAway;\nvarying float vBrink;\nuniform vec3 open;\nuniform vec3 strip;\nuniform vec3 stony;\nuniform vec3 seenAs;\nuniform float painted;\nuniform vec3 paintA;\nuniform vec3 paintB;\nuniform vec3 wild;\nuniform vec3 woods;' + (over ? '\nuniform sampler2D over;\nuniform vec4 overArea;' : ''),
     paint: `
       ${place.quay ? '// The land ends at the quay.\n      if (zone.r > 0.5 && zone.g > 0.5) discard;' : ''}
       vec2 at = vWorld.xz;
@@ -216,7 +221,16 @@ export function landMaterial(look: GroundLook, place: Place) {
         vec3 real = texture2D(photo, vec2(seen.x, 1.0 - seen.y)).rgb;
         // Satellite pictures are bluish in the shadows and burnt out on sand, so pull both in a little.
         real = min(real * vec3(1.0, 0.98, 0.86), vec3(0.62, 0.56, 0.47));
+        real *= seenAs;
         real *= 0.72 + 0.4 * near2.a * smoothstep(600.0, 60.0, length(cameraPosition.xz - at)) + 0.24 * broad;
+        ${place.woods ? `// Scrub and gardens on the hills, thinner where streets show through.
+        real = mix(real, woods * (0.45 + 1.5 * dot(real, vec3(0.3, 0.5, 0.2))), (0.7 + 0.25 * broad) * smoothstep(12.0, 34.0, vWorld.y) * smoothstep(150.0, 400.0, vAway));` : ''}
+        ${place.wild ? `real = mix(real, wild * (0.4 + 1.8 * dot(real, vec3(0.3, 0.5, 0.2))), 0.8 * smoothstep(200.0, 480.0, vAway));
+        // Bare rock where the land is steep, streaked by the rain, and a little of it among the scrub high up.
+        vec3 lie = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+        float sheer = smoothstep(0.17, 0.34, 1.0 - abs(lie.y) + 0.16 * (texture2D(tone, at / 170.0).r - 0.5)) * smoothstep(20.0, 60.0, vWorld.y);
+        float streak = texture2D(tone, vec2((at.x + at.y) / 210.0, vWorld.y / 900.0)).r;
+        real = mix(real, vec3(0.37, 0.355, 0.33) * (0.35 + 1.05 * streak), max(0.92 * sheer, 0.45 * smoothstep(0.52, 0.64, texture2D(tone, at / 610.0).a * 0.6 + texture2D(tone, at / 170.0).r * 0.4) * smoothstep(180.0, 380.0, vWorld.y)));` : ''}
         land = mix(land, real, smoothstep(${place.avenue ? '90.0, 260.0' : place.land === 'city' ? '22.0, 80.0' : '45.0, 170.0'}, vAway) * rim2.x * rim2.y * 0.92);
         slopes *= 1.0 - 0.7 * smoothstep(60.0, 200.0, vAway);
       }
@@ -235,10 +249,31 @@ export function landMaterial(look: GroundLook, place: Place) {
       slopes = mix(slopes, (texture2D(bump, at / 1.9).rg * 2.0 - 1.0) * 0.45, tar);
       gloss = mix(gloss, mix(0.9, 0.34, wet), tar);
       still = max(still, pools(1.0) * tar);
+      ${over ? `// Paint and paving, with the grain of what lies under them. The edges are drawn sharper than the picture is.
+        vec2 laid = (at - overArea.xy) / overArea.zw;
+        vec4 coat = texture2D(over, vec2(laid.x, 1.0 - laid.y));
+        float hold = step(0.0, laid.x) * step(laid.x, 1.0) * step(0.0, laid.y) * step(laid.y, 1.0) * smoothstep(0.3, 0.7, coat.a);
+        // What only tints the grass, as stripes of the mower do, does not show on tarmac.
+        hold *= 1.0 - tar * smoothstep(1.0, 1.12, coat.g / max(coat.b, 0.001)) * smoothstep(0.99, 0.88, coat.a);
+        vec3 hue = pow(coat.rgb / max(coat.a, 0.01), vec3(2.2)) * (0.66 + 0.5 * texture2D(tone, at / 1.9).r) * (0.86 + 0.28 * broad);
+        ${place.slabs === undefined ? '' : `// Pavements are laid in slabs, in line with the streets. Only what is grey is paved, and now and then a slab is newer.
+        float dull = smoothstep(0.42, 0.24, (max(coat.r, max(coat.g, coat.b)) - min(coat.r, min(coat.g, coat.b))) / max(max(coat.r, coat.g), 0.01)) * (1.0 - smoothstep(150.0, 260.0, vAway));
+        vec2 laid2 = mat2(${Math.cos(place.slabs).toFixed(3)}, ${(-Math.sin(place.slabs)).toFixed(3)}, ${Math.sin(place.slabs).toFixed(3)}, ${Math.cos(place.slabs).toFixed(3)}) * at / vec2(1.8, 0.9);
+        laid2.x += 0.5 * mod(floor(laid2.y), 2.0);
+        vec2 joint = (0.5 - abs(fract(laid2) - 0.5)) * vec2(1.8, 0.9);
+        float blurred = fwidth(at.x) + fwidth(at.y);
+        float each = fract(sin(dot(floor(laid2), vec2(12.9898, 78.233))) * 43758.5453);
+        float crisp = smoothstep(0.7, 0.08, blurred);
+        hue *= 1.0 + dull * crisp * (0.34 * (each - 0.5) - 0.42 * smoothstep(0.05 + blurred, 0.015, min(joint.x, joint.y)));
+        // Broad bands of paler stone run through it, which show from further off.
+        vec2 band = abs(fract(laid2 * vec2(1.8, 0.9) / 7.2) - 0.5);
+        hue *= 1.0 + dull * 0.3 * smoothstep(0.445, 0.46, max(band.x, band.y));`}
+        land = mix(land, hue, hold * 0.93);
+        slopes *= 1.0 - 0.6 * hold;` : ''}
       // Leaf litter under the trees shows through where it is always shaded.
       land *= 1.0 - 0.34 * wet;
       diffuseColor.rgb = land * vColor.rgb * mix(1.0, mix(0.045, 1.0, smoothstep(105.0, 22.0, vAway)), night);`,
-  }, { open: c(place.ground), strip: c(place.verge), stony: c(place.land === 'grass' ? '#a89878' : '#a08a66'), painted: { value: place.runoff ? 1 : 0 }, paintA: c(place.runoff?.[0] ?? '#000'), paintB: c(place.runoff?.[1] ?? '#000') }, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+  }, { open: c(place.ground), strip: c(place.verge), stony: c(place.land === 'grass' ? '#a89878' : '#a08a66'), seenAs: c(place.seen ?? '#ffffff'), ...(place.wild && { wild: c(place.wild) }), ...(place.woods && { woods: c(place.woods) }), painted: { value: place.runoff ? 1 : 0 }, paintA: c(place.runoff?.[0] ?? '#000'), paintB: c(place.runoff?.[1] ?? '#000'), ...(over && { over: { value: over.texture }, overArea: { value: over.area } }) }, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
 }
 
 /** The plan of the land seen from above: gravel in red, tarmac in green and shade in blue. */
@@ -318,13 +353,35 @@ export function planTexture(area: Area, scenery: Scenery, theme: Theme, place: P
   return texture
 }
 
+/** For each corner of the grid less than a cell from a shore: how far it is, and how high the water stands there. */
+function shores(area: Area, water: Lake[]): Map<number, [far: number, flood: number]> {
+  const out = new Map<number, [number, number]>()
+  const [w, d] = [area.w / CELLS, area.d / CELLS]
+  // As far as one corner can be from the next across the shore.
+  const reach = Math.hypot(w, d)
+  for (const { pts, level } of water) pts.forEach((a, n) => {
+    const b = pts[(n + 1) % pts.length]
+    const [dx, dz] = [b.x - a.x, b.y - a.y]
+    const cells = (p: number, q: number, from: number, size: number) => [Math.max(0, Math.ceil((Math.min(p, q) - reach - from) / size)), Math.min(CELLS, Math.floor((Math.max(p, q) + reach - from) / size))]
+    const [[i0, i1], [j0, j1]] = [cells(a.x, b.x, area.x0, w), cells(a.y, b.y, area.z0, d)]
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const [x, z] = [area.x0 + i * w - a.x, area.z0 + j * d - a.y]
+      const f = THREE.MathUtils.clamp((x * dx + z * dz) / (dx * dx + dz * dz || 1), 0, 1)
+      const [far, k] = [Math.hypot(x - dx * f, z - dz * f), j * (CELLS + 1) + i]
+      if (far < reach && far < (out.get(k)?.[0] ?? Infinity)) out.set(k, [far, level])
+    }
+  })
+  return out
+}
+
 /** The land near the track, with `away` holding the distance to the road at each corner. */
-export function terrain(course: Course, area: Area, water: Lake[], level: (x: number, z: number, y: number) => number) {
+export function terrain(course: Course, area: Area, water: Lake[], level: (x: number, z: number, y: number) => number, slope = false) {
   const g = new THREE.PlaneGeometry(area.w, area.d, CELLS, CELLS)
   g.rotateX(-Math.PI / 2)
   g.translate(area.x0 + area.w / 2, 0, area.z0 + area.d / 2)
   const p = g.getAttribute('position')
   const away = new Float32Array(p.count)
+  const edge = slope ? shores(area, water) : null
   for (let i = 0; i < p.count; i++) {
     const [x, z] = [p.getX(i), p.getZ(i)]
     const s = course.survey(x, z)
@@ -336,6 +393,9 @@ export function terrain(course: Course, area: Area, water: Lake[], level: (x: nu
     }
     const lake = s.away > 18 && water.find((w) => inside(w.pts, x, z))
     if (lake) y = Math.min(y, lake.level - 1.5)
+    // Heights that go by the distance to the shore make the grid cross the water right on its outline.
+    const shore = s.away > 18 && edge?.get(i)
+    if (shore) y = lake ? shore[1] - 0.05 - 0.12 * shore[0] : Math.min(y, shore[1] + 0.12 * shore[0])
     p.setY(i, y)
     away[i] = s.away
   }
@@ -385,7 +445,7 @@ export function horizon(course: Course, area: Area, water: Lake[], place: Place)
       const rise = THREE.MathUtils.smoothstep(r, high > 200 ? 400 : 60, high > 200 ? 4200 : 2600)
       let y = land - (k ? 0 : 1.2) + high * rise * ridge(k * 0.7)
       if (open && sea !== null) y = sea - 6
-      else if (sea !== null) y = Math.max(y, sea + 1.5)
+      else if (sea !== null && wet.some(Boolean)) y = Math.max(y, sea + 1.5)
       position.push(cx + dx * (rim + r), y, cz + dz * (rim + r))
       const c = near.clone().lerp(tint, THREE.MathUtils.smoothstep(r, 60, 700) * Math.min(1, 0.35 + high / 60))
       const mottle = 0.88 + 0.24 * next()
@@ -420,9 +480,9 @@ export function horizon(course: Course, area: Area, water: Lake[], place: Place)
 }
 
 /** Lakes, rivers and the sea. Ripples bend the reflected sky. */
-export function waterMesh(water: Lake[], sea: number | null, area: Area, look: GroundLook, theme: Theme, clock: { value: number }) {
+export function waterMesh(water: Lake[], sea: number | null, area: Area, look: GroundLook, theme: Theme, clock: { value: number }, own?: string) {
   const b = new Builder()
-  const color = new THREE.Color({ day: '#1d4a56', dusk: '#24404f', night: '#0d1a20' }[theme.sky])
+  const color = new THREE.Color(own ?? { day: '#1d4a56', dusk: '#24404f', night: '#0d1a20' }[theme.sky])
   for (const { pts, level } of water) {
     const v = (i: number): [number, number, number] => [pts[i].x, level, pts[i].y]
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(pts, [])) b.triangle(v(k), v(j), v(i), color)
@@ -457,3 +517,28 @@ export function waterMesh(water: Lake[], sea: number | null, area: Area, look: G
 
 export const nightFade = (theme: Theme, away: number) =>
   theme.sky === 'night' ? THREE.MathUtils.lerp(LIT.night, 1, 1 - THREE.MathUtils.smoothstep(away, 25, 130)) : 1
+
+/** All the land as one geometry: it has one material and some of every part is always in view. */
+export function oneLand(parts: readonly THREE.BufferGeometry[]) {
+  const count = parts.reduce((sum, g) => sum + g.getAttribute('position').count, 0)
+  const out = new THREE.BufferGeometry()
+  for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['away', 1], ['brink', 1]] as const) {
+    const all = new Float32Array(count * size)
+    let at = 0
+    for (const g of parts) {
+      // What a part does not have stays 0, as it would be if it were drawn alone.
+      const own = g.getAttribute(name)
+      if (own) all.set(own.array, at)
+      at += g.getAttribute('position').count * size
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(all, size))
+  }
+  const index = new Uint32Array(parts.reduce((sum, g) => sum + g.getIndex()!.count, 0))
+  let [at, first] = [0, 0]
+  for (const g of parts) {
+    for (const k of g.getIndex()!.array) index[at++] = k + first
+    first += g.getAttribute('position').count
+  }
+  out.setIndex(new THREE.BufferAttribute(index, 1))
+  return out
+}

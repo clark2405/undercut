@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { loadFromDisk } from '../engine/testing'
 import type { RaceMeta } from '../engine/types'
 import { buildCar, buildWheel, type CarState, CarFleet, carDimensions, createWheel, GENERATIONS, generationOf, type Level, paintsFor } from './cars'
+import { CAB, RIM } from './cockpit-shape'
 import { MARKS } from './car-decals'
 import { TEAMS } from './liveries'
 
@@ -34,7 +35,7 @@ describe('car models', () => {
   })
 
   it.each(generations)('%i cars keep the paint out of the cockpit opening', (generation) => {
-    const seat = GENERATIONS[generation].wheelbase / 2 - 1.62
+    const seat = GENERATIONS[generation].wheelbase / 2 + CAB + RIM.middle
     for (const level of [0, 1] as const) {
       const car = buildCar(generation, level)
       const [at, bake, index] = [car.getAttribute('position'), car.getAttribute('bake'), car.index!.array]
@@ -54,7 +55,7 @@ describe('car models', () => {
   it.each(generations)('%i cars stay within the triangle budget, wheels included', (generation) => {
     const total = (level: Level) => triangles(buildCar(generation, level)) + 4 * triangles(buildWheel(generation, level))
     // At most three cars get the finest model, with the cockpit that the onboard camera looks into.
-    expect(total(0)).toBeLessThan(34500)
+    expect(total(0)).toBeLessThan(36500)
     expect(total(1)).toBeLessThan(14000)
     expect(total(2)).toBeLessThan(4000)
   })

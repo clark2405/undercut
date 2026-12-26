@@ -8,6 +8,8 @@ export interface Theme {
   sky: 'day' | 'dusk' | 'night'
   trees: string
   palms?: boolean
+  /** Weather of the season, and where the sun stands during the race, where they differ from a usual day. */
+  air?: Partial<Record<'haze' | 'mie' | 'clouds' | 'veil' | 'turn' | 'high', number>>
 }
 
 const GRASS: Theme = { ground: '#536b32', verge: '#5b7538', walls: false, sky: 'day', trees: '#33502a' }
@@ -20,18 +22,23 @@ const THEMES: Record<string, Theme> = {
   jeddah: { ...DESERT, verge: '#77797b', walls: true, sky: 'night' },
   lusail: { ...DESERT, sky: 'night' },
   'yas-marina-circuit': { ...DESERT, verge: '#7f8486', sky: 'dusk' },
-  'monte-carlo': CITY,
-  baku: CITY,
+  // Half past three at the end of May: high in the south west.
+  'monte-carlo': { ...CITY, air: { turn: 322, high: 54 } },
+  // Three in the afternoon in late September: the sun stands in the south west.
+  baku: { ...CITY, air: { turn: 303, high: 34 } },
   singapore: { ...CITY, sky: 'night' },
   'las-vegas': { ...CITY, sky: 'night' },
-  miami: { ...CITY, ground: '#66784a', palms: true },
+  miami: { ...CITY, ground: '#66784a', palms: true, air: { haze: 0.00016, clouds: 0.5 } },
   madring: { ...CITY, ground: '#a39f7f' },
   montreal: { ...GRASS, walls: true },
   'spa-francorchamps': WOODLAND,
   suzuka: WOODLAND,
-  spielberg: WOODLAND,
+  spielberg: { ...WOODLAND, air: { haze: 0.00015 } },
   monza: WOODLAND,
   sepang: { ...GRASS, palms: true },
+  melbourne: { ...GRASS, ground: '#7d7343', verge: '#4e6d2b' },
+  // Three in the afternoon at the end of March, in the haze of the Yangtze delta. The sun stands so far round that the main stand leaves the road in the light.
+  shanghai: { ...GRASS, ground: '#857d61', verge: '#7e785c', air: { turn: 296, high: 38, haze: 0.0003, mie: 0.01, clouds: 0.3, veil: 3.2 } },
 }
 
 export const themeOf = (slug: string): Theme => THEMES[slug] ?? GRASS
@@ -40,10 +47,13 @@ export const themeOf = (slug: string): Theme => THEMES[slug] ?? GRASS
  * How each time of day is lit. `turn` and `high` place the sun, or the main bank of floodlights,
  * in degrees. `key` and `strength` are its light, `dimmed` is how much of it rain takes away,
  * `ambient` scales the light from the sky and `bounce` the light off the ground. `rayleigh`,
- * `mie` and `clouds` shape the daytime sky.
+ * `mie` and `clouds` shape the daytime sky, and `veil` is how quickly the haze at the horizon thins
+ * out higher up.
  */
 export const SKY = {
-  day: { turn: 55, high: 38, key: '#ffe6c6', strength: 9.6, dimmed: 0.9, ambient: 0.4, bounce: 1.4, haze: 0.00022, exposure: 0.55, rayleigh: 0.8, mie: 0.006, clouds: 0.33 },
-  dusk: { turn: 250, high: 9, key: '#ffc48f', strength: 6.5, dimmed: 0.8, ambient: 0.9, bounce: 0.5, haze: 0.0003, exposure: 0.95, rayleigh: 2, mie: 0.006, clouds: 0.3 },
-  night: { turn: 35, high: 62, key: '#f4f6ff', strength: 3.9, dimmed: 0.3, ambient: 0.8, bounce: 0.12, haze: 0.0005, exposure: 0.9, rayleigh: 0, mie: 0, clouds: 0 },
+  day: { turn: 55, high: 38, key: '#ffe6c6', strength: 9.6, dimmed: 0.9, ambient: 0.4, bounce: 1.4, haze: 0.00022, exposure: 0.55, rayleigh: 0.8, mie: 0.006, clouds: 0.33, veil: 20 },
+  dusk: { turn: 247, high: 6, key: '#ffb173', strength: 6.8, dimmed: 0.8, ambient: 0.9, bounce: 0.5, haze: 0.0003, exposure: 0.95, rayleigh: 2.6, mie: 0.014, clouds: 0.3, veil: 20 },
+  night: { turn: 35, high: 62, key: '#f4f6ff', strength: 3.9, dimmed: 0.3, ambient: 0.8, bounce: 0.12, haze: 0.0005, exposure: 0.9, rayleigh: 0, mie: 0, clouds: 0, veil: 20 },
 }
+
+export const skyOf = (theme: Theme) => ({ ...SKY[theme.sky], ...theme.air })

@@ -233,23 +233,47 @@ const pipes: Shape = (k) => {
   }
 }
 
-/** Three towers shaped like flames. */
-const flames: Shape = (k, [glass = '#5f8fb4']) => {
-  const { w, d, h } = k.s
-  const spots = [[-0.32, -0.1, 1, 0], [0.3, -0.24, 0.93, 2.1], [0.08, 0.34, 0.86, 4.2]]
-  for (const [x, z, f, turn] of spots) {
-    const t = k.part(x * w, 0, z * d, turn)
+/**
+ * Three towers shaped like flames, in a ring: each stands almost upright on the side away from the
+ * others, and its other side swells out, then bends right over to meet it at a blunt tip.
+ */
+const flames: Shape = (k, [glass = '#4f7cab', pale = '#a9c4dd', edge = '#e8eef2']) => {
+  const { h, fx, fz } = k.s
+  // Metres east and south of the middle of the three, by their outlines on the map, and the share of the full height.
+  const spots = [[16, -82, 0.89], [35, 85, 1], [-50, -4, 0.91]]
+  const [floors, sides] = [28, 14]
+  const [low, high, rim] = [glass, pale, edge].map((c) => new THREE.Color(c))
+  for (const [x, z, f] of spots) {
+    const far = Math.hypot(x, z)
+    const turn = Math.atan2(-x / far, z / far) - Math.atan2(fz, fx)
+    const t = k.part(x * fz - z * fx, 0, x * fx + z * fz, turn)
     const ring = (g: number): [number, number][] => {
-      // Widest a third of the way up, then drawn out to a tip that leans over.
-      const r = w * 0.16 * (1 + 0.16 * Math.sin(Math.min(g * 1.6, 1) * Math.PI)) * (1 - g ** 1.7) ** 0.85 + 0.2
-      return oval(0, g ** 2.4 * w * 0.13, r * 2, r * 1.2, 18)
+      const bent = 29 + 8 * Math.sin(Math.min(1, g * 1.25) * Math.PI) - 47 * g ** 3.1
+      const upright = -27 - 4.5 * Math.sin(g * Math.PI * 0.9) - 1.5 * g
+      const deep = 21 * (1 + 0.1 * Math.sin(g * Math.PI)) * (1 - g ** 3.4) ** 0.75 + 1
+      // Round where it stands upright, and sharp along the edge that bends.
+      return Array.from({ length: sides }, (_, i) => {
+        const a = (i / sides) * Math.PI * 2
+        const c = Math.cos(a)
+        return [(bent + upright) / 2 + (c * (bent - upright)) / 2, Math.sin(a) * deep * (c > 0 ? 1 - c * 0.3 : 1)]
+      })
     }
-    for (let i = 0; i < 14; i++) {
-      const [a, b] = [i / 14, (i + 1) / 14]
-      t.prism(ring(a), a * h * f + 0.01, (h * f) / 14, glass, 'glass', 'none', ring(b))
-      if (k.night) for (let q = 0; q < 18; q += 3) {
-        const [p0, p1] = [ring(a)[q], ring(b)[q]]
-        t.beam([p0[0] * 1.02, a * h * f, p0[1] * 1.02], [p1[0] * 1.02, b * h * f, p1[1] * 1.02], 0.9, ['#ff7a1e', '#ffb03a', '#ff4a1a'][q % 3], 'light')
+    for (let i = 0; i < floors; i++) {
+      const [a, b] = [i / floors, (i + 1) / floors]
+      const [p, q] = [ring(a), ring(b)]
+      for (let j = 0; j < sides; j++) {
+        const m = (j + 1) % sides
+        const side = (j + 0.5) / sides
+        // The sky shows in the glass by day, more of it higher up, so it is as bright on the side away from the sun. The edge that bends is clad in white metal.
+        const color = low.clone().lerp(high, THREE.MathUtils.smoothstep(a, 0.3, 0.95) * 0.75 + 0.2 * Math.sin(side * Math.PI * 4) ** 2)
+        if (j === 0 || j === sides - 1) color.lerp(rim, 0.85)
+        else color.multiplyScalar(i % 2 ? 1 : 0.9)
+        t.quad([p[j][0], a * h * f, p[j][1]], [p[m][0], a * h * f, p[m][1]], [q[m][0], b * h * f, q[m][1]], [q[j][0], b * h * f, q[j][1]], `#${color.getHexString()}`, k.night ? 'plain' : 'light')
+      }
+      if (k.night && i % 3 === 0) for (let j = 0; j < sides; j += 2) {
+        const top = Math.min(1, b + 2 / floors)
+        const [p0, p1] = [p[j], ring(top)[j]]
+        t.beam([p0[0] * 1.02, a * h * f, p0[1] * 1.02], [p1[0] * 1.02, top * h * f, p1[1] * 1.02], 0.9, ['#ff7a1e', '#ffb03a', '#ff4a1a'][(j >> 1) % 3], 'light')
       }
     }
   }
@@ -588,31 +612,6 @@ const bull: Shape = (k, [rust = '#8a4a2c', gold = '#c89a3a']) => {
   b.path([[0, h * 0.02, -h * 0.38], [0, h * 0.16, -h * 0.48], [0, h * 0.24, -h * 0.4]], h * 0.03, rust)
   k.box(0, 0, 0, h * 1.1, 1, h * 0.45, '#9b9b96')
 }
-
-/** A glass drum ringed with white bands. It carries a wing that reaches over the road and the grandstand across it, onto two columns. */
-const drumTower: Shape = (k, [glass = '#34424c', band = '#eceeed', belly = '#c3c9cd', reach = '118']) => {
-  const { w, h } = k.s
-  k.cylinder(0, 0, 0, w / 2 - 0.6, h, glass, 26, 'glass')
-  for (let y = 4; y <= h; y += 4) k.round(0, y - 0.6, 0, [[w / 2, 0], [w / 2, 0.8]], band, 26)
-  const [back, front] = [-w * 0.8, Number(reach)]
-  const n = 16
-  // The shape of a leaf from above, and thickest along its middle.
-  const p = (i: number, across: number, up: number): P3 => {
-    const t = (i / n) * 2 - 1
-    const wide = w * 0.44 * Math.sqrt(Math.max(0, 1 - t * t)) + 0.6
-    return [across * wide, h + up * (1 - 0.5 * t * t), (back + front) / 2 + (t * (front - back)) / 2]
-  }
-  for (let i = 0; i < n; i++) {
-    for (const s of [-1, 1]) {
-      const [a, b] = s > 0 ? [i, i + 1] : [i + 1, i]
-      k.quad(p(a, 0, 4.4), p(b, 0, 4.4), p(b, s, 2.6), p(a, s, 2.6), band)
-      k.quad(p(a, s, 1.2), p(b, s, 1.2), p(b, 0, 0), p(a, 0, 0), belly)
-      k.quad(p(a, s, 2.6), p(b, s, 2.6), p(b, s, 1.2), p(a, s, 1.2), glass, 'glass')
-    }
-  }
-  for (const s of [-1, 1]) k.beam([s * w * 0.3, 0, front - 6], [s * w * 0.12, h + 0.8, front - 6], 1.1, band)
-}
-
 /** A pointed or stepped glass tower with something on top: '#gold' caps, or a needle. */
 const spire: Shape = (k, [wall = '#9fb0b8', cap = '#d7dcdc', needle = '0.12']) => {
   const { w, d, h } = k.s
@@ -881,7 +880,7 @@ export function yacht(k: Kit, long: number, decks = Math.max(1, Math.min(4, Math
 export const SHAPES = {
   palace, casino, chapel, decks, bands, tower, curved, wheel, discs, mushroom, banded, mast, pipes, flames, maiden, arcades, gate, columns,
   campanile, eiffel, skypark, durian, lotus, merlion, bowl: bowl(false), horseshoe: bowl(true), facets, geodesic, habitat, cantilever, drum, redroof,
-  bull, drumTower, spire, shrine, needle, balloon, cloud, forum, feathers, fountains, shards, halls, slides, pool, banking, tennis, coaster,
+  bull, spire, shrine, needle, balloon, cloud, forum, feathers, fountains, shards, halls, slides, pool, banking, tennis, coaster,
   gondola, seaside, bar, chalet, mural, statue,
 } satisfies Record<string, Shape>
 export type ShapeName = keyof typeof SHAPES

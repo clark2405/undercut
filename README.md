@@ -86,7 +86,7 @@ Known limits:
 - Corner names were checked against published guides, not the official circuit maps. Corners without an established name show only a number
 - Which side of the road a car takes in 3D is a guess, and cars in a tight pack can still touch now and then
 - Cars line up in evenly spaced grid places. Where the feed does not show who started where (2026 China, Monaco, Hungary and Bahrain), the order comes from the first sector of lap 1
-- The circuits are not exact copies. Landmarks are simplified, and some that the map data does not name were placed by eye
+- The circuits are not exact copies. Ten are rebuilt from photos so far: Shanghai, Melbourne, Baku, Monaco, the Red Bull Ring, Silverstone, the Hungaroring, Zandvoort, Miami and Yas Marina. At the others, landmarks are simplified, and some that the map data does not name were placed by eye
 - Road widths are typical values at circuits without a survey, and some grandstands are missing
 - Liveries follow published descriptions and are not exact copies. The sponsors on the cars are made up
 - Cars can jump a few metres in the pit lane at some tracks, most at the 2026 Chinese and the Mexico City races
@@ -112,6 +112,6 @@ If a race has broken GPS, add the id of another race at the same circuit as a fo
 
 Made with the help of [Claude](https://claude.com/claude-code).
 
-Telemetry from [TracingInsights](https://github.com/TracingInsights), MIT licensed (see `public/data/LICENSE`). Circuit surroundings © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License, through [Overture Maps](https://overturemaps.org). Land heights © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under Copernicus by the European Union and ESA. Ground colours contain modified Copernicus Sentinel data 2024-2025. Track surveys from [TUMFTM](https://github.com/TUMFTM/racetrack-database) and outlines from [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits). Details are in `public/data/circuits/LICENSE.md`.
+Telemetry from [TracingInsights](https://github.com/TracingInsights), MIT licensed (see `public/data/LICENSE`). Circuit surroundings © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License, through [Overture Maps](https://overturemaps.org). Land heights © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under Copernicus by the European Union and ESA. Ground colours contain modified Copernicus Sentinel data 2024-2025. The ground and trees right beside the track at Silverstone are traced from a [Planet Labs SkySat picture](https://commons.wikimedia.org/wiki/File:Silverstone_Circuit,_July_2,_2018_SkySat.jpg), CC BY-SA 4.0. Track surveys from [TUMFTM](https://github.com/TUMFTM/racetrack-database) and outlines from [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits). Details are in `public/data/circuits/LICENSE.md`.
 
 Unofficial fan project, not connected with Formula 1 or any team. The sponsor names on the cars are invented, and any likeness to a real brand is unintended.

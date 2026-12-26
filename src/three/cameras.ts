@@ -9,8 +9,16 @@ export interface Sight {
   blocked(x: number, z: number): boolean
   /** True when a tree or building stands between two points. */
   hides(from: THREE.Vector3, to: THREE.Vector3): boolean
+  /** True when a building stands between two points. */
+  walled(from: THREE.Vector3, to: THREE.Vector3): boolean
+  /** True when a rail or a wall beside the road covers a point. */
+  covers(from: THREE.Vector3, to: THREE.Vector3): boolean
   /** True when a catch fence stands between two points. It can be seen through, but not well. */
   veils(from: THREE.Vector3, to: THREE.Vector3): boolean
+  /** True when a gantry or a bridge hangs across the picture just above what is filmed, or right beside the camera. */
+  lids(from: THREE.Vector3, to: THREE.Vector3): boolean
+  /** True close to people who sit on the grass: they are drawings, made to be seen from further off. */
+  picnic(spot: THREE.Vector3): boolean
   /** 1 where the road is in a tunnel, easing to 0 over `reach` metres on both sides. */
   roof(progress: number, reach?: number): number
   /** Where the lamp posts stand. */
@@ -38,6 +46,12 @@ const SWAY = 44
 /** Each trackside camera covers a stretch of road, checked at this many places. */
 const SLOTS = 11
 
+/** Where the helicopter flies: its tilt down in radians, and metres from the car. */
+const HELI = { tilt: 0.72, far: 62 }
+const STEEPEST = 1.45
+/** Between tall houses it hangs nearly straight above the road. */
+const UPRIGHT = 1.54
+
 interface Option {
   spot: THREE.Vector3
   /** How well it sees each piece of the stretch. */
@@ -45,6 +59,13 @@ interface Option {
 }
 
 const total = ({ seen }: Option) => seen.reduce((a, b) => a + b, 0)
+
+/** How far the helicopter moves over in metres, and how much of that way it has gone, from 0 to 1. */
+export interface Aside {
+  x: number
+  z: number
+  share: number
+}
 
 /** Places the camera from the race time alone, so jumping about in time never leaves it behind. */
 export class Cameras {
@@ -54,6 +75,9 @@ export class Cameras {
   private beside?: THREE.Vector3
   /** The trackside camera for each short piece of the lap. */
   private spots: THREE.Vector3[] = []
+
+  /** How much steeper the helicopter looks down, for each short piece of the lap. */
+  private steeper?: number[]
 
   /** `pod` is where the camera on the car sits, in the car's own frame. */
   constructor(private course: Course, private world: Sight, private pod: [left: number, up: number, forward: number]) {
@@ -72,22 +96,32 @@ export class Cameras {
     })
     const targets = Array.from({ length: SLOTS }, (_, i) => points[i * 2 + 1][0])
     const sees = (spot: THREE.Vector3) => {
-      const clear = points.map((across, i) => !across.some((p) => this.world.hides(spot, p)) && (i % 2 === 0 || !this.buried(spot, across[0])))
+      // What is quickest to find out comes first. A rail may cover the wheels, but no more of the car.
+      const clear = points.map((across, i) => !this.world.covers(spot, across[0]) && !across.some((p) => this.world.hides(spot, p)) && (i % 2 === 0 || !this.buried(spot, across[0])))
       return targets.map((_, i) => clear[i * 2] && clear[i * 2 + 1] && clear[i * 2 + 2])
     }
-    /** How well a place would see each piece if nothing solid were in the way: 2 through a fence and 3 without one. */
-    const hope = (spot: THREE.Vector3) => targets.map((t) => 3 - Number(this.world.veils(spot, t)))
+    /** How well a place would see each piece if nothing solid were in the way: 2 through a fence, 3 without one, and less under a gantry, among people or low behind a wall. */
+    const hope = (spot: THREE.Vector3) => {
+      const among = Number(this.world.picnic(spot)) * 0.5
+      // A car close to the wall on the near side may disappear behind it.
+      const low = (i: number) => Number(points[i * 2 + 1].slice(1).some((p) => this.world.covers(spot, p))) * 0.4
+      return targets.map((t, i) => 3 - among - low(i) - Number(this.world.veils(spot, t)) - Number(this.world.lids(spot, t)) * 0.8)
+    }
     /** How well it really does, with 0 for not at all. */
     const rate = (spot: THREE.Vector3, most = hope(spot)) => sees(spot).map((seen, i) => (seen ? most[i] : 0))
     const options: Option[] = []
     let whole: Option | null = null
-    for (const spot of this.places(from + long / 2)) {
-      const most = hope(spot)
-      if (whole && total({ spot, seen: most }) <= total(whole)) continue
-      const option = { spot, seen: rate(spot, most) }
-      if (option.seen.every((s) => s === 3)) return targets.map(() => spot)
-      options.push(option)
-      if (option.seen.every(Boolean) && (!whole || total(option) > total(whole))) whole = option
+    for (const part of [0.5, 0.25, 0.75]) {
+      // Away from the middle only to get out from behind a gantry or from among people.
+      if (part !== 0.5 && !whole?.seen.some((s) => s % 1)) break
+      for (const spot of this.places(from + long * part)) {
+        const most = hope(spot)
+        if (whole && total({ spot, seen: most }) <= total(whole)) continue
+        const option = { spot, seen: rate(spot, most) }
+        if (option.seen.every((s) => s === 3)) return targets.map(() => spot)
+        options.push(option)
+        if (option.seen.every(Boolean) && (!whole || total(option) > total(whole))) whole = option
+      }
     }
     // One camera for the whole stretch is worth more than a few pieces without a fence.
     if (whole) return targets.map(() => whole.spot)
@@ -115,14 +149,63 @@ export class Cameras {
     return out
   }
 
-  /** True when a rise in the land stands between two points, or a barrier on it would. */
+  /** True when a rise in the land stands between two points. Close to the car it takes less of one, as the line of sight is low there. */
   private buried(from: THREE.Vector3, to: THREE.Vector3) {
     const long = Math.hypot(to.x - from.x, to.z - from.z)
-    for (let m = 10; m < long - 8; m += 12) {
+    for (let m = 10; m < long - 4; m += 9) {
       const f = m / long
-      if (this.course.survey(from.x + (to.x - from.x) * f, from.z + (to.z - from.z) * f).y > from.y + (to.y - from.y) * f - 0.9) return true
+      const room = Math.min(0.9, (long - m) * 0.06)
+      if (this.course.survey(from.x + (to.x - from.x) * f, from.z + (to.z - from.z) * f).y > from.y + (to.y - from.y) * f - room) return true
     }
     return false
+  }
+
+  /** How much steeper the helicopter has to look down so that no building comes between it and the road. */
+  private climb(progress: number): number {
+    const { course, world } = this
+    if (!this.steeper) {
+      const count = Math.ceil(course.length / 12)
+      const need = Array.from({ length: count }, (_, i) => {
+        const at = i / count
+        const car = course.at(at)
+        const eye = new THREE.Vector3()
+        const seen = [-1, 0, 1].map((side) => {
+          const p = course.at(at, side * 6)
+          return new THREE.Vector3(p.x, p.y + 1, p.z)
+        })
+        const [hx, hz] = this.heading(at, 130)
+        for (let more = 0; more < UPRIGHT - HELI.tilt; more += 0.08) {
+          const flat = Math.cos(HELI.tilt + more) * HELI.far
+          eye.set(car.x - hx * flat, car.y + 0.9 + Math.sin(HELI.tilt + more) * HELI.far, car.z - hz * flat)
+          this.aloft(eye, at, flat, more)
+          if (!seen.some((p) => world.walled(eye, p))) return more
+        }
+        return UPRIGHT - HELI.tilt
+      })
+      // It is up there in good time, and moves slowly.
+      const around = (list: number[], i: number, reach: number) => Array.from({ length: reach * 2 + 1 }, (_, k) => list[(i + k - reach + count * 2) % count])
+      const top = need.map((_, i) => Math.max(...around(need, i, 5)))
+      this.steeper = top.map((_, i) => around(top, i, 5).reduce((a, b) => a + b, 0) / 11)
+    }
+    const f = (progress - Math.floor(progress)) * this.steeper.length
+    const i = Math.floor(f) % this.steeper.length
+    return this.steeper[i] + (this.steeper[(i + 1) % this.steeper.length] - this.steeper[i]) * (f - Math.floor(f))
+  }
+
+  /** Moves the helicopter over the road behind the car as it climbs: between houses, that is where the view down is open. */
+  private aloft(eye: THREE.Vector3, progress: number, flat: number, climb: number, share = 1) {
+    const f = Math.min(1, climb / 0.3) * share
+    if (f <= 0) return
+    const road = this.course.at(progress - flat / this.course.length)
+    eye.x += (road.x - eye.x) * f
+    eye.z += (road.z - eye.z) * f
+  }
+
+  /** The general direction of the road, from `reach` metres before to as far after a place. */
+  private heading(progress: number, reach: number): [number, number] {
+    const [a, b] = [-reach, reach].map((m) => this.course.at(progress + m / this.course.length))
+    const len = Math.hypot(b.x - a.x, b.z - a.z) || 1
+    return [(b.x - a.x) / len, (b.z - a.z) / len]
   }
 
   /** Low places on the edge of the road ahead and behind, which see under a bridge. */
@@ -188,6 +271,26 @@ export class Cameras {
     }
   }
 
+  /** The place beside a corner that sees most of the way in and out, and the corner itself in any case. */
+  private corner(bend: number): THREE.Vector3 | null {
+    const { course, world } = this
+    // The cars come from far away, and are soon gone.
+    const way = [0, -20, -40, -65, -90, -115, 20, 40].map((m) => {
+      const p = course.at(bend + m / course.length)
+      return new THREE.Vector3(p.x, p.y + 0.8, p.z)
+    })
+    let best: THREE.Vector3 | null = null
+    let most = 0
+    for (const p of [...this.places(bend), ...this.low(bend)]) {
+      if (this.spots.some((s) => s.equals(p)) || world.hides(p, way[0])) continue
+      const seen = way.reduce((sum, w) => sum + (world.hides(p, w) ? 0 : world.lids(p, w) ? 0.2 : (world.covers(p, w) ? 0.7 : 1) - Number(world.veils(p, w)) * 0.2), 0)
+      if (seen <= most) continue
+      ;[best, most] = [p, seen]
+      if (most === way.length) break
+    }
+    return best
+  }
+
   /** Where the two pieces of the replay are filmed from: a helicopter over the grid, and beside turn one. */
   again(shot: number, bend: number, cars: { x: number; y: number; z: number }[]) {
     const { second, course, world } = this
@@ -203,7 +306,7 @@ export class Cameras {
     } else {
       const corner = vector(course.at(bend))
       // Somewhere the trackside cameras do not stand, so it is a new look at the corner.
-      this.beside ??= [...this.places(bend)].find((p) => !this.spots.some((s) => s.equals(p)) && !world.hides(p, corner)) ?? corner.add(new THREE.Vector3(5, 14, 5))
+      this.beside ??= this.corner(bend) ?? corner.add(new THREE.Vector3(5, 14, 5))
       second.position.copy(this.beside)
       second.fov = Math.min(46, Math.max(14, THREE.MathUtils.radToDeg(2 * Math.atan(11 / this.beside.distanceTo(at)))))
     }
@@ -213,7 +316,7 @@ export class Cameras {
   }
 
   /** `spot` films the car from somewhere else than the usual trackside cameras, as in the pits. */
-  place(view: View, car: Pick<Pose, 'x' | 'y' | 'z' | 'dx' | 'dz' | 'slope'> & { lift?: number }, progress: number, orbit: Orbit, spot: THREE.Vector3 | null = null) {
+  place(view: View, car: Pick<Pose, 'x' | 'y' | 'z' | 'dx' | 'dz' | 'slope'> & { lift?: number }, progress: number, orbit: Orbit, spot: THREE.Vector3 | null = null, aside: Aside | null = null) {
     const { camera, course } = this
     const eye = camera.position
     let fov = 60
@@ -231,25 +334,35 @@ export class Cameras {
     } else {
       const heli = view === 'heli'
       // It cannot see through a roof, so there it comes down behind the car.
-      const low = heli ? this.world.roof(progress, 110) ** 0.7 : 0
+      const low = heli ? this.world.roof(progress, 170) ** 0.7 : 0
       const mix = (a: number, b: number) => a + (b - a) * low
       // The helicopter follows the general direction of the road, not every kink in it.
-      const reach = (heli ? mix(130, 12) : 12) / course.length
-      const [a, b] = [course.at(progress - reach), course.at(progress + reach)]
-      const len = Math.hypot(b.x - a.x, b.z - a.z) || 1
-      let [hx, hz] = heli ? [(b.x - a.x) / len, (b.z - a.z) / len] : [car.dx, car.dz]
+      let [hx, hz] = heli ? this.heading(progress, mix(130, 12)) : [car.dx, car.dz]
       const [c, s] = [Math.cos(orbit.yaw), Math.sin(orbit.yaw)]
       ;[hx, hz] = [hx * c - hz * s, hx * s + hz * c]
-      const tilt = Math.min(1.45, Math.max(0.04, (heli ? mix(0.72, 0.215) : 0.215) + orbit.tilt * (1 - low)))
-      const far = heli ? mix(62, 7.6) : 7.6
+      const tilt = Math.min(heli ? UPRIGHT : STEEPEST, Math.max(0.04, (heli ? mix(HELI.tilt + this.climb(progress), 0.215) : 0.215) + orbit.tilt * (1 - low)))
+      const far = heli ? mix(HELI.far, 7.6) : 7.6
       const flat = Math.cos(tilt) * far
       eye.set(car.x - hx * flat, car.y + 0.9 + Math.sin(tilt) * far, car.z - hz * flat)
+      if (heli) {
+        const share = (1 - low) * Math.max(0, Math.cos(orbit.yaw))
+        // The road is no help to a car in the pits: at some circuits it runs behind the garages.
+        this.aloft(eye, progress, flat, this.climb(progress), share * (1 - (aside?.share ?? 0)))
+        if (aside) {
+          eye.x += aside.x * share
+          eye.z += aside.z * share
+        }
+        // Seen from nearly straight above, a small move to the side would swing the picture round. The general direction of the road stays up.
+        const f = Math.min(1, this.climb(progress) / 0.3) * share
+        camera.up.set(hx * f, 1 - f, hz * f).normalize()
+      }
       const behind = orbit.yaw === 0 && !heli ? car.y - car.slope * flat + 1.3 : -Infinity
       const land = heli ? -Infinity : course.survey(eye.x, eye.z).y + 0.8
       eye.y = Math.max(eye.y - (heli ? 0 : car.slope * flat * Math.cos(orbit.yaw)), behind, land)
       fov = heli ? mix(45, 60) : 60
       const ahead = heli ? mix(10, 5) : 5
       camera.lookAt(car.x + hx * ahead, car.y + 0.9 + (heli ? 0 : car.slope * ahead * Math.cos(orbit.yaw)), car.z + hz * ahead)
+      camera.up.set(0, 1, 0)
     }
     this.lens(fov, near)
   }
