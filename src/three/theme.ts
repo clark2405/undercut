@@ -6,6 +6,8 @@ export interface Theme {
   /** Walls right beside the road, as on city streets. */
   walls: boolean
   sky: 'day' | 'dusk' | 'night'
+  /** The sun goes down during the race: see `evening.ts`. */
+  evening?: boolean
   trees: string
   palms?: boolean
   /** Weather of the season, and where the sun stands during the race, where they differ from a usual day. */
@@ -21,7 +23,7 @@ const THEMES: Record<string, Theme> = {
   sakhir: { ...DESERT, sky: 'night' },
   jeddah: { ...DESERT, verge: '#77797b', walls: true, sky: 'night' },
   lusail: { ...DESERT, sky: 'night' },
-  'yas-marina-circuit': { ...DESERT, verge: '#7f8486', sky: 'dusk' },
+  'yas-marina-circuit': { ...DESERT, verge: '#7f8486', sky: 'dusk', evening: true },
   // Half past three at the end of May: high in the south west.
   'monte-carlo': { ...CITY, air: { turn: 322, high: 54 } },
   // Three in the afternoon in late September: the sun stands in the south west.

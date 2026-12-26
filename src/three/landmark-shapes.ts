@@ -822,14 +822,6 @@ const bar: Shape = (k, [wall = '#e8e2d6', awning = '#a32020']) => {
   k.beam([-w / 2, h, d / 2], [w / 2, h, d / 2], 0.1, '#dddddd')
 }
 
-/** A house with steep gables. */
-const chalet: Shape = (k, [wall = '#f0efe9', slate = '#3f464d']) => {
-  const { w, d, h } = k.s
-  k.box(0, 0, 0, w, h * 0.55, d, wall, 'house')
-  k.roof(0, h * 0.55, 0, w + 1, h * 0.45, d + 1.4, slate)
-  for (const x of [-0.28, 0.28]) k.part(x * w, 0, d * 0.18, Math.PI / 2).roof(0, h * 0.5, 0, d * 0.72, h * 0.38, w * 0.26, slate)
-}
-
 /** A driver's wall: a tall slab of colour blocks, like a mural seen from far away. */
 const mural: Shape = (k, [wall = '#d9d6cc']) => {
   const { w, d, h } = k.s
@@ -881,6 +873,6 @@ export const SHAPES = {
   palace, casino, chapel, decks, bands, tower, curved, wheel, discs, mushroom, banded, mast, pipes, flames, maiden, arcades, gate, columns,
   campanile, eiffel, skypark, durian, lotus, merlion, bowl: bowl(false), horseshoe: bowl(true), facets, geodesic, habitat, cantilever, drum, redroof,
   bull, spire, shrine, needle, balloon, cloud, forum, feathers, fountains, shards, halls, slides, pool, banking, tennis, coaster,
-  gondola, seaside, bar, chalet, mural, statue,
+  gondola, seaside, bar, mural, statue,
 } satisfies Record<string, Shape>
 export type ShapeName = keyof typeof SHAPES

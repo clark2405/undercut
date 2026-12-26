@@ -43,7 +43,7 @@ export function slopes(list: readonly Range[]) {
   // A ridge has two flat sides, one in the light and one in the shade, that meet along a line.
   const ridge = (x: number) => Math.abs(x - 0.5) * 2
   list.forEach(([, , , , , cleared], k) => {
-    const [bend, spurs, folds, fields, ragged] = [23, 46, 131, 140, 330].map((turns, i) => rolling(k * 17 + i + 3, turns))
+    const [bend, spurs, folds, fields, ragged] = [23, 46, 131, 58, 210].map((turns, i) => rolling(k * 17 + i + 3, turns))
     for (let j = 0, at = k * ROUND * UP * 4; j < UP; j++) {
       const f = j / (UP - 1)
       for (let i = 0; i < ROUND; i++, at += 4) {
@@ -53,7 +53,7 @@ export function slopes(list: readonly Range[]) {
         const side = ridge(spurs(lean + 0.0022, f * 1.3)) - ridge(spurs(lean - 0.0022, f * 1.3)) + 0.7 * (ridge(folds(lean + 0.0011, f * 2.6 + 5)) - ridge(folds(lean - 0.0011, f * 2.6 + 5)))
         data[at] = THREE.MathUtils.clamp(128 + side * [190, 115, 45][Math.min(k, 2)], 0, 255)
         // Farms lie on the lower half, and on the backs of the spurs more than between them.
-        const open = 0.56 * fields(lean, f * 8 + 3) + 0.34 * ragged(u, f * 15) + 0.24 * spurs(lean, f * 0.9)
+        const open = 0.62 * fields(lean, f * 13 + 3) + 0.28 * ragged(u, f * 17) + 0.24 * spurs(lean, f * 0.9)
         data[at + 1] = THREE.MathUtils.clamp((0.5 + (open - 0.93 + cleared * 0.4 - Math.max(0, f - 0.42) * 0.75) * 2.4) * 255, 0, 255)
         data[at + 3] = 255
       }
@@ -127,10 +127,12 @@ export function mountains(list: readonly Range[], share: (bearing: number) => nu
       vec2 slope = texture2D(slopes, vPlace.xy).rg;
       float tree = texture2D(treetops, vPlace.zw).r;
       float clump = texture2D(treetops, vPlace.zw * vec2(0.25, 0.31)).r;
+      // Single dark trees and light ones, which keep their contrast far away.
+      float speckle = smoothstep(0.28, 0.62, texture2D(treetops, vPlace.zw * vec2(0.6, 0.72), -1.0).r);
       float hay = texture2D(treetops, vPlace.zw * vec2(0.031, 0.06)).r;
       // Trees stand in ragged edges round the meadows, and here and there on them.
-      float open = smoothstep(0.47, 0.53, slope.g + (tree - 0.4) * 0.12 + (clump - 0.4) * 0.3);
-      diffuseColor.rgb *= mix(vColor.rgb * mix(1.0, 0.45 + 0.8 * tree + 0.6 * clump, vMeadow.a), vMeadow.rgb * mix(vec3(0.62, 0.8, 0.6), vec3(1.14, 1.05, 0.9), smoothstep(0.25, 0.65, hay)) * (0.9 + 0.25 * clump), open);
+      float open = smoothstep(0.42, 0.62, slope.g + (tree - 0.4) * 0.2 + (clump - 0.4) * 0.24);
+      diffuseColor.rgb *= mix(vColor.rgb * mix(1.0, 0.36 + 0.45 * tree + 0.3 * clump + 0.75 * speckle, vMeadow.a), vMeadow.rgb * mix(vec3(0.62, 0.8, 0.6), vec3(1.14, 1.05, 0.9), smoothstep(0.25, 0.65, hay)) * (0.9 + 0.25 * clump), open);
       diffuseColor.rgb *= 0.4 + 1.2 * slope.r;`)}`
   }
   material.customProgramCacheKey = () => 'mountains'

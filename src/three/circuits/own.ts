@@ -14,6 +14,7 @@ import { MIAMI } from './miami'
 import { MONTE_CARLO } from './monte-carlo'
 import { SHANGHAI } from './shanghai'
 import { HUNGARORING } from './hungaroring'
+import { SPA } from './spa-francorchamps'
 import { SILVERSTONE } from './silverstone'
 import { SPIELBERG } from './spielberg'
 import { YAS_MARINA } from './yas-marina'
@@ -53,6 +54,11 @@ export interface Site {
   seats: Builder
   /** Paint that `build` adds to the land, such as names. */
   marks?: Paint[]
+  /** Banks of lamps with a glow round them. */
+  glows?: (readonly [x: number, y: number, z: number])[]
+  /** Cladding that no floodlight reaches, which goes dark at nightfall, and small coloured lamps that come on then. */
+  shell?: Builder
+  beads?: (readonly [x: number, y: number, z: number, color: string])[]
   bright: number
   night: boolean
   /** Height of the land at a place, and whether anything stands there already. */
@@ -114,7 +120,7 @@ export interface Own {
   pits?(tools: PitTools): void
 }
 
-const OWN: Record<string, Own> = { baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, shanghai: SHANGHAI, silverstone: SILVERSTONE, spielberg: SPIELBERG, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, zandvoort: ZANDVOORT }
+const OWN: Record<string, Own> = { baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, shanghai: SHANGHAI, silverstone: SILVERSTONE, 'spa-francorchamps': SPA, spielberg: SPIELBERG, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, zandvoort: ZANDVOORT }
 
 export const ownOf = (slug: string): Own | undefined => OWN[slug]
 

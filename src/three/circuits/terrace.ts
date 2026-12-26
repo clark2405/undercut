@@ -27,6 +27,8 @@ export interface Terrace {
   seats: (along: number, row: number, tier: number) => string
   /** How many of the seats are taken, from 0 to 1. */
   full: number
+  /** Whether a stretch of seats stays empty: metres from the start, and how far up its deck, from 0 to 1. */
+  empty?: (along: number, row: number, tier: number) => boolean
   concrete?: string
   /** Colours that a share of the people on this stand wear, on top of what the whole circuit wears (`fans` in env-places.ts). */
   shirts?: readonly string[]
@@ -59,7 +61,7 @@ export function straight(from: readonly [number, number], to: readonly [number, 
 }
 
 /** Decks of coloured seats on concrete steps, with stairs between the blocks, walkways between the decks and people on it. */
-export function terrace(out: Builder, crowd: Builder, { run, base, tiers, pitch = 1.1, seats, full, concrete = '#b9b2a4', stairs = 3, bright, next, shirts, share = 0.35, scaffold, foot = 2, open = false }: Terrace) {
+export function terrace(out: Builder, crowd: Builder, { run, base, tiers, pitch = 1.1, seats, full, empty, concrete = '#b9b2a4', stairs = 3, bright, next, shirts, share = 0.35, scaffold, foot = 2, open = false }: Terrace) {
   const c = (hex: string, by = 1) => new THREE.Color(hex).multiplyScalar(bright * by)
   // Under the seats it is always dark.
   const [step, wall, dark, stair, hollow] = [c(concrete, 0.8), c(concrete), c('#3b3d40'), c('#d2ccbf'), c(concrete, 0.3)]
@@ -116,7 +118,7 @@ export function terrace(out: Builder, crowd: Builder, { run, base, tiers, pitch 
       rise: (r) => (r * t.rise) / rows,
       seat: (m, row) => seat(seats(m, row, k)),
       floor: hollow,
-      people: () => ({ full, ...(fans?.length && { fans: fans[Math.floor(next() * fans.length)], share }) }),
+      people: (r, m) => ({ full: empty?.(m, r / rows, k) ? 0.03 : full, ...(fans?.length && { fans: fans[Math.floor(next() * fans.length)], share }) }),
     })
     d0 = front + t.deep
     h0 = floor + t.rise

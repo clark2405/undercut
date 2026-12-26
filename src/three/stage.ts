@@ -326,6 +326,7 @@ export class Stage {
     this.listen(states)
     const wet = replay.wetness(t)
     this.world.setWet(wet)
+    if (this.light.setTime(t, !playing || !!waiting)) this.world.setDark(this.light.dark)
     this.light.setWet(wet)
     this.light.follow(camera.position, ...this.shaded(followed))
     this.pits.update(t, camera.position)
@@ -540,7 +541,7 @@ export class Stage {
     }
     this.scene.traverse((o) => {
       if (o instanceof THREE.InstancedMesh) o.dispose()
-      if (!(o instanceof THREE.Mesh || o instanceof THREE.Sprite)) return
+      if (!(o instanceof THREE.Mesh || o instanceof THREE.Sprite || o instanceof THREE.Points)) return
       o.geometry.dispose()
       const m = o.material as THREE.MeshLambertMaterial
       m.map?.dispose()
