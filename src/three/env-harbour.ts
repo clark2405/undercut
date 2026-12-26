@@ -57,6 +57,13 @@ export function addQuays(out: Builder, water: Lake[], course: Course) {
         if (long < 0.05) continue
         const [s, t] = [course.survey(a.x, a.y), course.survey(b.x, b.y)]
         if (Math.min(s.away, t.away) > NEAR) continue
+        // Where the road crosses the water, the wall ends on one side and goes on on the other.
+        const across = [0.25, 0.5, 0.75].some((f) => {
+          const { progress, away } = course.survey(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
+          const { left, right } = course.edges(progress)
+          return away < Math.min(left, right)
+        })
+        if (across) continue
         // Outlines all run the same way round, so the land is always on the same side.
         const [nx, nz] = [(b.y - a.y) / long, -(b.x - a.x) / long]
         const [y0, y1] = [s.y + 0.12, t.y + 0.12]
