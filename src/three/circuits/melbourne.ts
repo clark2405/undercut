@@ -272,7 +272,7 @@ const BRIDGES: [lap: number, bow: number, ad?: number][] = [[2.8, 1.6, AD.melbou
 function build(site: Site): Span[] {
   const { course } = site
   for (const { plot, deep, look } of marquees(course)) tent(kitOn(site, plot, deep, look.floors * (look.tall ?? 3.4) + 3), plot.long, deep, look)
-  for (const [x, z, look] of SCREENS) if (site.free(x, z)) screen(site, x, z, look)
+  const screens = SCREENS.filter(([x, z]) => site.free(x, z)).map(([x, z, look]) => screen(site, x, z, look))
   hung(site, -838, -774, 74, 42, 0.45)
   fountain(site, -248, -612)
   city(site)
@@ -299,7 +299,7 @@ function build(site: Site): Span[] {
   chequers(site)
   const beams = [gantry(site, 12, AD.melbourne, '#23204a', false), gantry(site, 78, AD.green, '#0f7a45'), gantry(site, -95, AD.melbourne, '#23204a')]
   pitBoards(site)
-  return beams.concat(BRIDGES.map(([lap, bow, ad]) => overpass(site, lap, { bow, ad, color: WHITE, steel: '#d4d8d9', sides: ad === undefined ? '#e4e6e4' : '#1f1a3d' })))
+  return beams.concat(screens, BRIDGES.map(([lap, bow, ad]) => overpass(site, lap, { bow, ad, color: WHITE, steel: '#d4d8d9', sides: ad === undefined ? '#e4e6e4' : '#1f1a3d' })))
 }
 
 /* ---------- Ground ---------- */

@@ -53,6 +53,21 @@ describe('paint on the land', () => {
     expect(parts.flat().some(([x, z]) => Math.abs(x - 11) < 1e-6 && Math.abs(z + 1) < 1e-6)).toBe(true)
   })
 
+  it('leaves no holes inside a bend tighter than the paint is wide', () => {
+    // A quarter of a circle with a radius of 10, painted 25 metres in.
+    const bend = { length: 1000, at: (p: number, off = 0) => {
+      const a = p * 100
+      return { x: Math.cos(a) * (10 - off), z: Math.sin(a) * (10 - off) }
+    } } as unknown as Course
+    for (const s of pieces(bend, { color: '#fff', band: { side: 1, rows: [[0, 2, 25], [1.5, 2, 25]] } }, 300)) {
+      const turns = s.map(([x, z], i) => {
+        const [[u, w], [q, r]] = [s[(i + 1) % s.length], s[(i + 2) % s.length]]
+        return Math.sign((u - x) * (r - w) - (w - z) * (q - u))
+      })
+      expect(new Set(turns).size).toBe(1)
+    }
+  })
+
   it('goes into the soft picture where it only tints a field or lies far off', () => {
     const area = [0, 0, 9, 0, 9, 9]
     expect(crisp(course, { color: '#fff', area })).toBe(true)

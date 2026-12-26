@@ -65,6 +65,36 @@ function eased(on: boolean[], reach: number) {
   })
 }
 
+/**
+ * Lines across the road at neighbouring places, inside a bend that is wide enough for them, must not cross within the strip
+ * beside it. Where the survey wavers they do, and the land there would be folded over: those are turned a little.
+ */
+export function fanned(poses: Pose[], edges: readonly { left: number; right: number }[], bends: readonly number[]): Pose[] {
+  const n = poses.length
+  const out = poses.map((p) => ({ ...p }))
+  // In a bend tighter than that, they may meet in its middle.
+  const wide = (i: number, side: number) => Math.min((side < 0 ? edges[i].left : edges[i].right) + VERGE, bends[i] * side > 0 ? 0.8 / Math.abs(bends[i]) : Infinity)
+  /** Metres from one line to the next at the edge of the strip, along the way of the road. */
+  const step = (i: number, side: number) => {
+    const [p, q] = [out[i], out[(i + 1) % n]]
+    const [a, b] = [wide(i, side) * side, wide((i + 1) % n, side) * side]
+    return (q.x - q.dz * b - p.x + p.dz * a) * p.dx + (q.z + q.dx * b - p.z - p.dx * a) * p.dz
+  }
+  for (let round = 0; round < 8; round++) {
+    const bad = out.map((_, i) => step(i, -1) < 0.2 || step(i, 1) < 0.2)
+    if (!bad.includes(true)) break
+    const next = out.map((p, i) => {
+      if (!bad[i] && !bad[(i + n - 1) % n]) return p
+      const [a, b] = [out[(i + n - 1) % n], out[(i + 1) % n]]
+      const [dx, dz] = [a.dx + p.dx * 2 + b.dx, a.dz + p.dz * 2 + b.dz]
+      const long = Math.hypot(dx, dz) || 1
+      return { ...p, dx: dx / long, dz: dz / long }
+    })
+    out.splice(0, n, ...next)
+  }
+  return out
+}
+
 export function sections(course: Course): Section[] {
   const n = Math.round(course.length / STEP)
   const brake = brakingZones(course, n)
@@ -82,8 +112,9 @@ export function sections(course: Course): Section[] {
   // The inside of any corner, and the outside of tight ones where cars run wide.
   const kerb = (side: -1 | 1) => eased(bends.map((k, i) => !bridges[i] && (k * side > 1 / 260 || k * side < -1 / 110)), 4)
   const [kl, kr] = [kerb(-1), kerb(1)]
+  const poses = fanned(bends.map((_, i) => course.at(i / n)), bends.map((_, i) => course.edges(i / n)), bends)
   return bends.map((bend, i) => {
-    const pose = course.at(i / n)
+    const pose = poses[i]
     const { left, right } = course.edges(i / n)
     const bridge = bridges[i]
     // Stop the strip half way to the next road.

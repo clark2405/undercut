@@ -3,6 +3,7 @@ import type { Course } from '../../engine/course'
 import type { Block } from '../env-buildings'
 import type { Span } from '../env-far'
 import { type Kit, type P3, rect } from '../landmark-kit'
+import { inside } from '../mesh'
 import { frameAt, type PitTools } from '../pit-building'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
 import { at, band, beside, front, gabled, grandstand, groundName, kitAt, L, lane, type Pair, patches, planting, plot, R, ring, shed, write } from './parts'
@@ -271,7 +272,7 @@ function build(site: Site): Span[] {
     else hall(k, w, d, 3.6 + (i % 3) * 0.5, 2.6)
   })
   // Small white tents fill the paths of the campus.
-  const paths: Pair[] = ([[-250, 220, -80, 250, 14], [-290, 290, -262, 372, 10], [-160, 300, -20, 400, 26], [-60, 130, 60, 60, 22], [230, 350, 400, 420, 26], [340, 150, 440, 300, 22], [500, 300, 590, 420, 20], [-90, 425, 180, 455, 26], [-430, 400, -270, 420, 12], [870, 70, 1040, 92, 14], [720, 130, 840, 330, 14]] as const).flatMap(([a, b, c, d, n], i) => sown(Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d), n, 211 + i, (x, z) => site.free(x, z) && course.survey(x, z).away > 16))
+  const paths: Pair[] = ([[-250, 220, -80, 250, 14], [-290, 290, -262, 372, 10], [-160, 300, -20, 400, 26], [-60, 130, 60, 60, 22], [230, 350, 400, 420, 26], [340, 150, 440, 300, 22], [500, 300, 590, 420, 20], [-90, 425, 180, 455, 26], [-430, 400, -270, 420, 12], [870, 70, 1040, 92, 14], [720, 130, 840, 330, 14]] as const).flatMap(([a, b, c, d, n], i) => sown(Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d), n, 211 + i, (x, z) => site.free(x, z) && past(course, x, z) > 7))
   for (const [i, [x, z]] of paths.entries()) {
     const p = kitAt(site, x, z, Math.sin(i), Math.cos(i))
     const s = 1.6 + (i % 4) * 0.5
@@ -279,7 +280,7 @@ function build(site: Site): Span[] {
     p.prism(rect(0, 0, s * 2 + 0.3, s * 2 + 0.3), 2.5, 1.4, i % 7 ? WHITE : TEAL, 'plain', WHITE, rect(0, 0, 0.3, 0.3))
   }
   // Covered bridges with one name each.
-  for (const [lap, text, color, ink, out] of [[14.9, 'BARNAQUAY', '#0f7f8c', '#ffffff', [6, 5]], [20.4, 'BARNAQUAY', '#0f7f8c', '#ffffff', 6], [26.5, 'KOLVEX', '#f0c417', '#17191c', 8], [32.4, 'GLISKANE', '#f0c417', '#17191c', 8], [38, 'TORMELUND', '#1d2c66', '#ffffff', 6], [84.6, 'BARNAQUAY', '#0f7f8c', '#ffffff', [6, 5]]] as const) spans.push(crossing(site, lap, { text, color, ink, out }))
+  for (const [lap, text, color, ink, out] of [[14.9, 'BARNAQUAY', '#0f7f8c', '#ffffff', [6, 5]], [20.4, 'BARNAQUAY', '#0f7f8c', '#ffffff', 6], [26.5, 'KOLVEX', '#f0c417', '#17191c', 8], [32.4, 'GLISKANE', '#f0c417', '#17191c', 8], [38, 'TORMELUND', '#1d2c66', '#ffffff', 6], [84.6, 'BARNAQUAY', '#0f7f8c', '#ffffff', [6, 5]]] as const) spans.push(...crossing(site, lap, { text, color, ink, out }))
 
   // Yachts lie round the basin with their bows to the road.
   const k = kitAt(site, 0, 0, 0, 1, site.bright * 1.1, 0)
@@ -296,7 +297,7 @@ function build(site: Site): Span[] {
   club.box(0, 3.8, 0, 26, 0.4, 14, '#e8e4da')
   club.box(0, 8, 0, 27, 0.5, 15, '#1f4fa8')
   for (const y of [0.6, 4.2]) people(site, club.at([-12, y, 6]), club.at([12, y, 6]), 5 + y)
-  screen(facing(site, -340, 268, -470, 300), 14, 8, 9)
+  spans.push(screen(facing(site, -340, 268, -470, 300), 14, 8, 9))
   hall(facing(site, -338, 356, -338, 300), 24, 15, 3.4, 3.6, '#24282c', '#2f353a')
   const parasols = sown(-342, 280, -272, 366, 46, 61, (x, z) => site.free(x, z) && Math.hypot(x + 352, z - 282) > 18 && Math.hypot(x + 338, z - 356) > 16)
   for (const [x, z] of parasols) {
@@ -306,7 +307,7 @@ function build(site: Site): Span[] {
     p.box(1, 0, 0.4, 0.6, 0.4, 1.7, '#f4f2ea')
   }
   // Behind the wall people stand all along the inside of the bend, on the sand and by the bridges.
-  crowds(site)
+  spans.push(...crowds(site))
 
   // The beach at the last loop: white decks round a pool, with two screens over them.
   const beach = facing(site, 952, 168, 890, 158)
@@ -314,14 +315,14 @@ function build(site: Site): Span[] {
   for (const x of [-21, -14, -7, 0, 7, 14, 21]) for (const z of [-4, 4]) beach.box(x, 0, z, 0.35, 7.6, 0.35, '#f3eef0')
   for (const y of [3.6, 7.4]) beach.box(0, y, 0, 45, 0.35, 9.6, y > 5 ? '#f3f1ee' : PINK)
   for (const y of [0.5, 4]) people(site, beach.at([-21, y, 4]), beach.at([21, y, 4]), 31 + y)
-  screen(facing(site, 966, 158, 880, 130), 20, 9, 9)
+  spans.push(screen(facing(site, 966, 158, 880, 130), 20, 9, 9))
   for (const [x, z] of sown(960, 140, 1050, 198, 30, 67, (x, z) => site.free(x, z) && z < 176 - (x - 960) * 0.1 && Math.hypot(x - 980, z - 166) > 13)) {
     const p = kitAt(site, x, z)
     p.box(0, 0, 0, 0.08, 2.3, 0.08, '#d9d2c2')
     p.round(0, 2.1, 0, [[1.6, 0], [0.05, 0.6]], (Math.round(z) & 1) ? '#e79ab8' : '#f2efe6', 8)
   }
   // Screens on scaffolds where stands look at them, and floodlights of the campus.
-  for (const [x, z, tx, tz, w] of [[-120, -66, -110, 20, 14], [300, -10 - 80, 300, 100, 12], [534, 268, 520, 150, 13], [-250, 238, -400, 330, 12]] as const) if (site.free(x, z)) screen(facing(site, x, z, tx, tz), w, w * 0.56, 6)
+  for (const [x, z, tx, tz, w] of [[-120, -66, -110, 20, 14], [300, -58, 300, 100, 12], [534, 268, 520, 150, 13], [-250, 238, -400, 330, 12]] as const) if (site.free(x, z)) spans.push(screen(facing(site, x, z, tx, tz), w, w * 0.56, 6))
   for (const [x, z] of [[-250, 120], [-170, 160], [-100, 215], [420, 20], [520, 60], [600, 120], [560, 330], [480, 440], [-240, 414], [-100, 480], [80, 470], [250, 500], [780, 230], [720, 140], [840, 160], [350, 440]]) if (site.free(x, z)) {
     const p = kitAt(site, x, z)
     p.box(0, 0, 0, 0.5, 22, 0.5, '#c5c9ca')
@@ -362,19 +363,37 @@ function build(site: Site): Span[] {
   return spans
 }
 
-/** People behind the wall, in loose rows that follow it. */
-function crowds(site: Site) {
+const WALL = behind([...AQUA_BANDS, ...APRONS])
+
+/** Metres from the wall beside the road, or from where the grass would begin, out to a place. */
+function past(course: Course, x: number, z: number): number {
+  const s = course.survey(x, z)
+  const [l, r] = [L, R].map((side) => course.at(s.progress, side * 5)).map((p) => Math.hypot(p.x - x, p.z - z))
+  return s.away - (WALL(s.progress * 100, l < r ? L : R) ?? 9)
+}
+
+/** People behind the wall, in loose rows that follow it: on sand and paving, not on painted water. Gives what they hide. */
+function crowds(site: Site): Span[] {
   const { course } = site
+  const basin = Array.from({ length: BASIN.length / 2 }, (_, i) => new THREE.Vector2(BASIN[i * 2], BASIN[i * 2 + 1]))
+  const spans: Span[] = []
   let seed = 101
   for (const [from, to, off, rows] of [[26.8, 31.8, -15, 3], [57.6, 59.4, -28, 2], [22.4, 25, -11, 2], [20.6, 23.4, 30, 2], [9.4, 12.6, -11.5, 2], [9.4, 12.4, 11.5, 2], [33, 40, -10.5, 1], [33, 40, 10.5, 1], [16, 20, -10.5, 1], [95.2, 97.4, -11, 1]] as const) {
     const n = Math.round(((to - from) / 100) * course.length / 9)
+    const side = off < 0 ? L : R
     for (let i = 0; i < n; i++) for (let r = 0; r < rows; r++) {
-      const o = off + Math.sign(off) * r * 1.5
-      const [a, b] = [at(course, from + ((to - from) * i) / n, o), at(course, from + ((to - from) * (i + 0.94)) / n, o)]
-      if (!site.free(a.x, a.z) || !site.free(b.x, b.z)) continue
-      people(site, [a.x, site.level(a.x, a.z) + 0.35 + r * 0.25, a.z], [b.x, site.level(b.x, b.z) + 0.35 + r * 0.25, b.z], seed++, 1.4)
+      // Nobody stands on the run-off: where it is wide, they are behind its wall.
+      const [a, b] = [0, 0.94].map((f) => {
+        const lap = from + ((to - from) * (i + f)) / n
+        return at(course, lap, side * (Math.max(Math.abs(off), (WALL(lap, side) ?? 0) + 2) + r * 1.5))
+      })
+      if ([a, b].some((p) => !site.free(p.x, p.z) || past(course, p.x, p.z) < 1 || inside(basin, p.x, p.z))) continue
+      const y = site.level(a.x, a.z)
+      people(site, [a.x, y + 0.35 + r * 0.25, a.z], [b.x, site.level(b.x, b.z) + 0.35 + r * 0.25, b.z], seed++, 1.4)
+      if (!r) spans.push({ a: new THREE.Vector2(a.x, a.z), b: new THREE.Vector2(b.x, b.z), wide: 6, low: y, high: y + 1.9 })
     }
   }
+  return spans
 }
 
 /** The tennis stadium: a blue court, teal seats on four sides and white walls behind them. */
@@ -466,7 +485,7 @@ function board(lap: number, side: -1 | 1): number | null {
 export const MIAMI: Own = {
   tarmac: [], paint: PAINT, bare: [...AQUA_BANDS, ...APRONS, ...EDGES],
   stands, house, build, solids, trees, board, pits,
-  wall: behind([...AQUA_BANDS, ...APRONS]),
+  wall: WALL,
   concrete: '#5fb9c2',
   bridged: [26.4, 31.9],
 }

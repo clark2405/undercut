@@ -9,7 +9,7 @@ import { Kit, type P3, rect } from '../landmark-kit'
 import { random } from '../textures'
 import type { Row, Site } from './own'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
-import { at, block, frame, kitAt, type Pair, write } from './parts'
+import { at, block, frame, kitAt, type Pair, upright, write } from './parts'
 
 /** What race weekends put up: canopies over stands, hospitality, bridges, parked cars, boats. */
 
@@ -173,8 +173,8 @@ export function yacht(k: Kit, long: number, hull = '#f4f5f4', glass = '#232b31')
   k.box(0, h + long * 0.115, -long * 0.12, w * 0.5, 0.12, long * 0.2, '#fbfbf9')
 }
 
-/** A covered footbridge for the race: a long box with a name on it over the road, and stairs down at both ends. */
-export function crossing(site: Site, lap: number, { text = '', color, ink = '#ffffff', roof = '#f3f4f2', out = 6, low: clear = 5.8, tall = 3.1, wide = 4.4 }: { text?: string; color: string; ink?: string; roof?: string; out?: number | readonly [left: number, right: number]; low?: number; tall?: number; wide?: number }): Span {
+/** A covered footbridge for the race: a long box with a name on it over the road, and stairs down at both ends. Gives what it hides, the bridge first and then its two towers. */
+export function crossing(site: Site, lap: number, { text = '', color, ink = '#ffffff', roof = '#f3f4f2', out = 6, low: clear = 5.8, tall = 3.1, wide = 4.4 }: { text?: string; color: string; ink?: string; roof?: string; out?: number | readonly [left: number, right: number]; low?: number; tall?: number; wide?: number }): Span[] {
   const { left, right } = site.course.edges((((lap / 100) % 1) + 1) % 1)
   const [ol, or] = typeof out === 'number' ? [out, out] : out
   const k = frame(site, lap)
@@ -193,15 +193,19 @@ export function crossing(site: Site, lap: number, { text = '', color, ink = '#ff
     const size = Math.min(tall * 0.48, 1.6)
     for (const s of [-1, 1]) write(site, text, size, ink, (u, v) => k.at([(-left + right) / 2 + u * s, clear + 0.4 + (tall - 0.8 - size) / 2 + v, s * (wide / 2 - 0.06)]))
   }
-  const [p, q] = [k.at([a - 3, 0, 0]), k.at([b + 3, 0, 0])]
-  return { a: new THREE.Vector2(p[0], p[2]), b: new THREE.Vector2(q[0], q[2]), wide: wide + 1, low: p[1] + clear - 0.1, high: p[1] + clear + tall + 0.2 }
+  // From tower to tower, so that a camera knows where they stand.
+  const [p, q] = [k.at([a - 1.4, 0, 0]), k.at([b + 1.4, 0, 0])]
+  const [here, there] = [new THREE.Vector2(p[0], p[2]), new THREE.Vector2(q[0], q[2])]
+  const tower = (from: THREE.Vector2, to: THREE.Vector2): Span => ({ a: from, b: from.clone().lerp(to, -0.05), wide: wide - 1, low: p[1], high: p[1] + clear })
+  return [{ a: here, b: there, wide: wide + 1, low: p[1] + clear - 0.1, high: p[1] + clear + tall + 0.2 }, tower(here, there), tower(there, here)]
 }
 
-/** A big screen on a scaffold, looking along the kit's front. */
-export function screen(k: Kit, wide = 9, tall = 5.2, foot = 4.5, frameColor = '#1a1c1f') {
+/** A big screen on a scaffold, looking along the kit's front. Gives what it hides. */
+export function screen(k: Kit, wide = 9, tall = 5.2, foot = 4.5, frameColor = '#1a1c1f'): Span {
   for (const x of [-wide * 0.36, wide * 0.36]) k.box(x, 0, -0.6, 0.8, foot + tall * 0.8, 0.8, '#8f959a', 'truss')
   k.box(0, foot, 0, wide + 0.6, tall + 0.6, 0.7, frameColor)
   k.quad([-wide / 2, foot + 0.3, 0.4], [wide / 2, foot + 0.3, 0.4], [wide / 2, foot + 0.3 + tall, 0.4], [-wide / 2, foot + 0.3 + tall, 0.4], '#ffffff', 'screen', [0, 0, 1, 0, 1, 1, 0, 1])
+  return upright(k, wide + 0.6, foot + tall + 0.6)
 }
 
 /** A kit at a place that looks towards another. */

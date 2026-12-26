@@ -10,6 +10,7 @@ import { people as row } from '../people'
 import { random } from '../textures'
 import { type Flat, lettering } from './lettering'
 import type { Band, Paint, Row, Site } from './own'
+import { upright } from './parts'
 
 /** Small things that several circuits build with. */
 
@@ -177,11 +178,12 @@ export function bigWheel(k: Kit, r: number, y: number, { cars = 24, rim = '#e9eb
   k.box(0, 0, 0, r * 1.1, 1, 9, '#b9bbb8')
 }
 
-/** A big screen on a scaffold, with a dark back. */
-export function screen(k: Kit, w: number, h: number, up: number, frame = '#23262a') {
+/** A big screen on a scaffold, with a dark back. Gives what it hides. */
+export function screen(k: Kit, w: number, h: number, up: number, frame = '#23262a'): Span {
   for (const x of [-w * 0.4, 0, w * 0.4]) for (const z of [-1.6, -0.4]) k.box(x, 0, z, 0.22, up + h, 0.22, '#5a5f64')
   k.box(0, up, -0.4, w + 0.5, h + 0.5, 0.7, frame)
   k.quad([-w / 2, up + 0.25, -0.02], [w / 2, up + 0.25, -0.02], [w / 2, up + h + 0.25, -0.02], [-w / 2, up + h + 0.25, -0.02], '#ffffff', 'screen', [0, 0, 1, 0, 1, 1, 0, 1])
+  return upright(k, w + 0.5, up + h + 0.5, -0.4)
 }
 
 /** A plain hall with a flat or low pitched roof in a colour of its own. */

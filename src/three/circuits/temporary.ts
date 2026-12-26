@@ -10,7 +10,7 @@ import { Kit, type P3 } from '../landmark-kit'
 import type { Builder } from '../mesh'
 import { random } from '../textures'
 import type { Grandstand, Site } from './own'
-import { mark } from './parts'
+import { mark, upright } from './parts'
 
 /**
  * What goes up for a race week and comes down again: raked stands on scaffolding, long white tents
@@ -317,8 +317,8 @@ export function strip(k: Kit, from: number, to: number, y: number, h: number, z:
 }
 const LAYER_NAMES: Record<number, Layer> = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [layerOf(`ads${i}` as Layer), `ads${i}` as Layer]))
 
-/** A big screen hung in a square frame of steelwork, facing a place by the road. */
-export function screen(site: Site, x: number, z: number, look: number, wide = 8, high = 4.6) {
+/** A big screen hung in a square frame of steelwork, facing a place by the road. Gives what it hides. */
+export function screen(site: Site, x: number, z: number, look: number, wide = 8, high = 4.6): Span {
   const p = site.course.at((((look / 100) % 1) + 1) % 1)
   const long = Math.hypot(p.x - x, p.z - z) || 1
   const k = new Kit(site.out, site.lamps, { x, y: site.level(x, z), z, fx: (p.x - x) / long, fz: (p.z - z) / long, w: wide, d: 2, h: 11 }, site.bright, site.night)
@@ -326,6 +326,7 @@ export function screen(site: Site, x: number, z: number, look: number, wide = 8,
   k.beam([-wide / 2 - 0.8, high + 5.1, 0], [wide / 2 + 0.8, high + 5.1, 0], 0.6, '#dfe2e3')
   k.box(0, 3.4, 0, wide + 0.5, high + 0.5, 0.5, '#16181b')
   k.quad([-wide / 2, 3.65, 0.3], [wide / 2, 3.65, 0.3], [wide / 2, 3.65 + high, 0.3], [-wide / 2, 3.65 + high, 0.3], '#ffffff', 'screen', [0, 0, 1, 0, 1, 1, 0, 1])
+  return upright(k, wide + 2.6, high + 5.5)
 }
 
 /** People who stand and sit on the grass behind the fence, `off` metres from the middle of the road. */

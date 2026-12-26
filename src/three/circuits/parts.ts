@@ -196,6 +196,12 @@ export function marquee(k: Kit, w: number, d: number, color = '#f4f3ef') {
   k.prism(rect(0, 0, w + 0.5, d + 0.5), 2.7, Math.min(w, d) * 0.3, color, 'plain', color, rect(0, 0, 0.3, 0.3))
 }
 
+/** What a screen hides, legs and all: from one end to the other, and from the ground to its top. */
+export function upright(k: Pick<Kit, 'at'>, wide: number, top: number, z = 0): Span {
+  const [p, q] = [k.at([-wide / 2, 0, z]), k.at([wide / 2, 0, z])]
+  return { a: new THREE.Vector2(p[0], p[2]), b: new THREE.Vector2(q[0], q[2]), wide: 1.5, low: p[1], high: p[1] + top }
+}
+
 /** A big screen on the back of a lorry. The kit's front is the side people look at. */
 export function screenTruck(k: Kit, wide = 8.5, tall = 5) {
   k.box(0, 0.9, 0, 12, 1.6, 2.5, '#eceef0')

@@ -6,7 +6,7 @@ import type { Slice } from '../env-stands'
 import type { P3 } from '../landmark-kit'
 import { frameAt, type PitTools } from '../pit-building'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
-import { at, band, frame, front, grandstand, groundName, kitAt, L, type Pair, patches, planting, plot, R, ring, shed, write } from './parts'
+import { at, band, frame, front, grandstand, groundName, kitAt, L, type Pair, patches, planting, plot, R, ring, write } from './parts'
 import { behind, facing, low, peaks, pitHouse, screen, sheet, solid, sown, suite, yacht } from './pieces'
 import type { Tier } from './terrace'
 
@@ -15,24 +15,25 @@ import type { Tier } from './terrace'
 const [TEAL, DEEP, RED, TAR] = ['#1f9d9a', '#187f80', '#c23a48', '#4a4b4e']
 const [LAWN, SAND, STONE, FABRIC] = ['#55803a', '#c9b28a', '#d8cdb8', '#f1ebde']
 
-/** Wide run-off of tarmac, with broad stripes of teal along the way of the road. */
+/** Wide run-off of tarmac as far as the wall, with broad stripes of teal along the way of the road. */
 const ZONES = [
   // Outside the first corner and up the hill to the second.
   { side: R, rows: [[5.8, 9], [6.6, 26], [7.4, 42], [8.6, 34], [10, 22], [11.2, 16], [11.8, 9]] },
-  { side: R, rows: [[12.2, 9], [12.9, 34], [13.8, 40], [14.6, 26], [15.4, 9]] },
-  { side: L, rows: [[17.6, 9], [18.4, 34], [19.5, 62], [20.6, 58], [21.6, 24], [22.2, 9]] },
+  { side: R, rows: [[12.2, 9], [12.9, 23], [13.8, 39], [14.6, 26], [15.4, 9]] },
+  { side: L, rows: [[17.6, 9], [18.4, 25], [19.2, 39], [19.9, 51], [20.6, 39], [21.6, 21], [22.2, 9]] },
   // The hairpin, outside and in.
   { side: R, rows: [[24.2, 9], [25.2, 20], [26.2, 46], [27, 62], [27.8, 54], [28.6, 34], [29.6, 18], [30.4, 9]] },
-  { side: L, rows: [[23.2, 9], [24, 12], [25, 24], [25.8, 22]] },
-  { side: R, rows: [[48.2, 9], [49, 22], [49.8, 62], [50.4, 74], [51, 58], [51.7, 24], [52.4, 9]] },
+  { side: L, rows: [[23.2, 9], [24, 12], [25, 24], [25.8, 17]] },
+  { side: R, rows: [[48.2, 9], [49, 22], [49.8, 51], [50.4, 46], [51, 36], [51.7, 23], [52.4, 9]] },
   { side: L, rows: [[54, 9], [54.8, 18], [56, 20], [57, 9]] },
   // Round the outside of the banked corner.
   { side: R, rows: [[67, 9], [68, 26], [69.2, 46], [70.4, 44], [72, 36], [73.4, 24], [74.8, 18], [76, 9]] },
-  { side: L, rows: [[79.2, 9], [80, 34], [81, 42], [82, 38], [82.6, 18], [83.4, 14], [84.2, 9]] },
-  { side: L, rows: [[90.8, 9], [91.6, 34], [92.4, 42], [93.2, 24], [94, 9]] },
+  { side: L, rows: [[79.2, 9], [80, 27], [81, 41], [82, 38], [82.6, 18], [83.4, 14], [84.2, 9]] },
+  { side: L, rows: [[90.8, 9], [91.6, 26], [92.4, 41], [93.2, 24], [94, 9]] },
   { side: L, rows: [[94.8, 9], [95.6, 22], [96.4, 34], [97.2, 24], [98, 9]] },
 ] as const
 const BEDS = ZONES.map(({ side, rows }) => band(side, ...rows.map(([lap, far]) => [lap, 6.4, far] as [number, number, number])))
+const WALL = behind(BEDS)
 const STRIPES = [[6.6, 12], [18, 27], [35, 44], [53, 62]]
 
 const swirl = (x: number, z: number, r: number, color: string): Paint[] => {
@@ -66,11 +67,11 @@ const PAINT: Paint[] = [
   ...BEDS.map((b): Paint => ({ color: TAR, soft: true, band: b })),
   ...ZONES.flatMap(({ side, rows }) => STRIPES.flatMap(([a, b], i): Paint[] => {
     const wide = rows.filter(([, far]) => far > a + 1.5)
-    return wide.length < 2 ? [] : [{ color: i % 2 ? DEEP : TEAL, band: band(side, ...wide.map(([lap, far]) => [lap, a, Math.min(b, far)] as [number, number, number])) }]
+    return wide.length < 2 ? [] : [{ color: i % 2 ? DEEP : TEAL, soft: false, band: band(side, ...wide.map(([lap, far]) => [lap, a, Math.min(b, far)] as [number, number, number])) }]
   })),
   // Red bands at the hairpin and past the chicane, in front of the wall.
   { color: RED, band: band(R, [25.8, 28, 34], [26.4, 45, 51], [27, 47, 53], [27.8, 45, 51], [28.4, 29, 35]) },
-  { color: RED, band: band(R, [49.4, 28, 33], [50, 46, 52], [50.6, 46, 52], [51.2, 28, 33]) },
+  { color: RED, band: band(R, [49.4, 28, 33], [49.9, 43, 48], [50.4, 40, 45], [51, 29, 34]) },
   { color: RED, band: band(R, [68.8, 29, 33], [70, 36, 40], [71.6, 29, 33]) },
   // A teal line follows the road nearly everywhere.
   ...([[0, 47.6], [52.6, 86], [88, 100]] as const).flatMap(([a, b]) => [L, R].map((side): Paint => ({ color: TEAL, band: band(side, [a, 5.6, 7], [b, 5.6, 7]) }))),
@@ -309,12 +310,19 @@ function hotel(site: Site): Span[] {
     const [z0, z1, a, b] = [(way * i) / 8, (way * (i + 1)) / 8, (j / 12) * Math.PI * 2, ((j + 1) / 12) * Math.PI * 2]
     k.quad(tube(z0, b), tube(z1, b), tube(z1, a), tube(z0, a), '#f1f3f1')
   }
-  for (const s of [-1, 1]) {
-    const oval = Array.from({ length: 16 }, (_, i): P3 => [s * 5.35, 12.3 + Math.sin((i / 16) * Math.PI * 2) * 1.9, way / 2 + Math.cos((i / 16) * Math.PI * 2) * way * 0.4])
-    for (let i = 1; i < 15; i++) {
-      k.triangle(oval[0], oval[i], oval[i + 1], '#1f3a35')
-      k.triangle(oval[0], oval[i + 1], oval[i], '#1f3a35')
+  // A long window of blue glass lies in the curve of either side, pointed at its ends, with the evening sky in its lower half.
+  const skin = (z: number, t: number): P3 => {
+    const [x, h, w] = tube(z, t)
+    return [x + Math.cos(t) * 0.06, h + Math.sin(t) * 0.06, w]
+  }
+  const panes = 14
+  for (const side of [0, Math.PI]) for (let i = 0; i < panes; i++) for (let j = 0; j < 4; j++) {
+    const glass = (a: number, b: number) => {
+      const u = (a / panes) * 2 - 1
+      return skin(way * (0.5 + u * 0.4), side + ((b / 4) * 2 - 1) * 0.5 * Math.sqrt(Math.max(0, 1 - u * u)))
     }
+    k.quad(glass(i, j + 1), glass(i + 1, j + 1), glass(i + 1, j), glass(i, j), ['#a9b9cf', '#5f7cb4', '#34509a', '#2a4186'][side ? 3 - j : j])
+    if (i && i % 2 === 0 && j === 0) for (let m = 0; m < 4; m++) k.beam(glass(i, m), glass(i, m + 1), 0.12, '#e3e8ea')
   }
   const v = (p: P3) => new THREE.Vector2(p[0], p[2])
   return [{ a: v(from), b: v(to), wide: 34, low: y + 8.4, high: y + 34 }]
@@ -374,7 +382,7 @@ function build(site: Site): Span[] {
   }
   // White tents and decks of guests between the stands, and screens where the stands look.
   for (const [i, [x, z, tx, tz, w, d]] of ([[290, 470, 330, 440, 44, 12], [70, -500, 70, -420, 40, 12], [430, -560, 380, -560, 60, 14], [280, -930, 240, -930, 70, 14], [-96, -600, -40, -590, 60, 14]] as const).entries()) if (site.free(x, z)) suite(site, facing(site, x, z, tx, tz), w, d, { floors: 2, roof: FABRIC, trim: '#f0efea' }, 40 + i)
-  for (const [x, z, tx, tz] of [[196, -1110, 190, -1270], [420, 430, 440, 560], [-150, -120, -260, -60], [60, 180, 20, 300], [110, -196, 110, -260]] as const) if (site.free(x, z)) screen(facing(site, x, z, tx, tz), 13, 7.4, 7)
+  for (const [x, z, tx, tz] of [[196, -1110, 190, -1270], [420, 430, 440, 560], [-150, -120, -260, -60], [60, 180, 20, 300], [110, -196, 110, -260]] as const) if (site.free(x, z)) spans.push(screen(facing(site, x, z, tx, tz), 13, 7.4, 7))
   masts(site)
   groundName(site, 'YAS ISLAND', 192, -1218, 9, 180, '#eef3f1')
   groundName(site, 'YAS MARINA', 578, 520, 9, 128, '#eef3f1')
@@ -417,6 +425,30 @@ function pits(tools: PitTools) {
   for (let i = 0; i <= bays; i++) for (const f of [0.34, 0.98]) shell.in(frameAt(l, l.from + ((l.to - l.from) * i) / bays, l.front - 6 + f * 17, top)).box([0, 2.1, 0], [0.35, 4.3, 0.35], '#e4e4df')
 }
 
+/** The low buildings between the last corners and the pits, in the pale stone of the pit building: windows and doors under a deep shade, and what cools them on the roof. */
+function lodge(site: Site, b: Block): boolean {
+  const { k, w, d } = plot(site, b)
+  const h = 5.4
+  k.box(0, 0, 0, w, h, d, STONE)
+  k.box(0, 0, 0, w + 0.16, 0.7, d + 0.16, '#a89c86')
+  k.box(0, h, 0, w + 0.5, 0.6, d + 0.5, '#ece4d4')
+  const bays = Math.max(2, Math.round(w / 4))
+  for (const s of [-1, 1]) {
+    // A roof of slats on posts keeps the sun off the glass.
+    k.box(0, 3.7, s * (d / 2 + 1.2), w - 0.6, 0.22, 2.4, '#efe9dc')
+    for (let i = 0; i <= bays; i++) k.box(-w / 2 + 0.6 + ((w - 1.2) * i) / bays, 0, s * (d / 2 + 2.2), 0.2, 3.7, 0.2, '#efe9dc')
+    for (let i = 0; i < bays; i++) {
+      const [x, z] = [-w / 2 + (w * (i + 0.5)) / bays, s * (d / 2 + 0.03)]
+      const open = (i + (s > 0 ? 1 : 0)) % 3 === 0
+      k.box(x, open ? 0 : 0.95, z, w / bays - 1.3, open ? 2.7 : 1.9, 0.12, open ? '#5b4636' : '#33464c')
+      k.box(x, 4.25, z, w / bays - 1.3, 0.6, 0.12, '#33464c')
+    }
+  }
+  for (const s of [-1, 1]) for (const v of [-0.22, 0.22]) k.box(s * (w / 2 + 0.03), 1.1, v * d, 0.12, 2.2, d * 0.24, '#33464c')
+  for (let u = -w / 2 + 2.5; u < w / 2 - 2; u += 5) k.box(u, h + 0.6, -d * 0.12, 2.2, 1.1, 1.6, '#b9bab6')
+  return true
+}
+
 function house(site: Site, b: Block): boolean {
   const { x, y: z } = b.box.getCenter(new THREE.Vector2())
   // The base of the tower: a long white hall with a curved roof. Ours stands on it.
@@ -431,7 +463,13 @@ function house(site: Site, b: Block): boolean {
     k.box(0, 7.4, 0, w + 1.6, 0.6, d + 1.6, '#f1eee6')
     return true
   }
-  if (z > -330 && z < 60 && x > -200 && x < 130) return shed(site, b, '#ddd5c6', '#cfc6b4', 6)
+  if (z > -330 && z < 60 && x > -200 && x < 130) {
+    // The map has a hut where the run-off is.
+    const s = site.course.survey(x, z)
+    const [l, r] = [L, R].map((side) => site.course.at(s.progress, side * 5)).map((p) => Math.hypot(p.x - x, p.z - z))
+    if (s.away < (WALL(s.progress * 100, l < r ? L : R) ?? 0)) return true
+    return lodge(site, b)
+  }
   return false
 }
 
@@ -477,5 +515,5 @@ function board(lap: number, side: -1 | 1): number | null {
 export const YAS_MARINA: Own = {
   tarmac: [], paint: PAINT, bare: BEDS,
   stands, house, build, solids, trees, board, pits,
-  wall: behind(BEDS),
+  wall: WALL,
 }

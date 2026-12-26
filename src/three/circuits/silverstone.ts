@@ -386,8 +386,8 @@ function build(site: Site): Span[] {
   dashes(site, L, 97.5, 101.8, 0.1, 1.2, ['#f0f0ec', '#4a4d50'])
   for (const [from, to, off] of WALLS) blocks(site, from, to, off, ['#c43a30', '#eeeeea'])
   const s = at(site.course, 89.4, 34)
-  screen(kitAt(site, s.x, s.z, s.dz, -s.dx), 13, 7.4, 4.6)
   return [
+    screen(kitAt(site, s.x, s.z, s.dz, -s.dx), 13, 7.4, 4.6),
     link(site),
     // Ways across on foot.
     crossing(site, 48.7, { left: 15, right: 24, color: '#eceeed', ink: '#b3262e', name: 'HALVERIC', stairs: true }),

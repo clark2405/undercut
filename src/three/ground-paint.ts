@@ -95,17 +95,29 @@ const straight = (line: readonly Flat[], from: number, to: number) => {
   return true
 }
 
+/** Where the lines from a to b and from c to d cross, if they do. */
+function meet([ax, az]: Flat, [bx, bz]: Flat, [cx, cz]: Flat, [dx, dz]: Flat): Flat | null {
+  const [ux, uz, vx, vz] = [bx - ax, bz - az, dx - cx, dz - cz]
+  const cross = ux * vz - uz * vx
+  if (!cross) return null
+  const f = ((cx - ax) * vz - (cz - az) * vx) / cross
+  const g = ((cx - ax) * uz - (cz - az) * ux) / cross
+  return f > 0 && f < 1 && g > 0 && g < 1 ? [ax + ux * f, az + uz * f] : null
+}
+
 /** Paint as simple shapes. `sections` is how many the ground beside the road has: cuts at the same places leave fewer pieces. */
 export function pieces(course: Course, p: Paint, sections: number): Flat[][] {
   if ('band' in p) {
     const ring = bandRing(course, p.band, sections)
     const n = ring.length / 2
     const [near, far] = [ring.slice(0, n), ring.slice(n).reverse()].map((line) => line.map((v): Flat => [v.x, v.y]))
-    // One piece goes on for as long as both its edges run straight.
+    // One piece goes on for as long as both its edges run straight. Further in than the middle of a tight bend its two ends
+    // cross, and what lies beyond belongs to the pieces next to it.
     const out: Flat[][] = []
     for (let i = 0, j = 1; i < n - 1; i = j) {
       for (j = i + 1; j < n - 1 && j - i < LONGEST && straight(near, i, j + 1) && straight(far, i, j + 1);) j++
-      out.push([near[i], near[j], far[j], far[i]])
+      const x = meet(near[i], far[i], near[j], far[j])
+      out.push(x ? [near[i], near[j], x] : [near[i], near[j], far[j], far[i]])
     }
     return out
   }

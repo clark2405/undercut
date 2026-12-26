@@ -6,7 +6,8 @@ import { loadFromDisk } from '../../engine/testing'
 import { Builder } from '../mesh'
 import { layPits } from '../pit-layout'
 import { bandRing, ownOf, type Site } from './own'
-import { behind, reach } from './pieces'
+import { kitAt } from './parts'
+import { behind, reach, screen } from './pieces'
 
 /** Circuits built by hand from photographs: slug, a race there, and the fewest stands and trees they have. */
 const BUILT = [['miami', '2026-miami', 8, 2000], ['yas-marina-circuit', '2026-abu-dhabi', 5, 300]] as const
@@ -83,5 +84,15 @@ describe('walls behind beds', () => {
     const wall = behind([{ side: 1, rows: [[1, 5, 10], [3, 5, 10]] }, { side: 1, rows: [[1, 5, 14], [3, 5, 14]] }], 1)
     expect(wall(2, 1)).toBe(15)
     expect(wall(2, -1)).toBeUndefined()
+  })
+})
+
+describe('a big screen', () => {
+  it('tells what it hides, from the ground to its top', () => {
+    const site = { out: new Builder(), lamps: new Builder(), bright: 1, night: false, level: () => 2 } as unknown as Site
+    const { a, b, low, high } = screen(kitAt(site, 10, 20, 0, 1), 12, 6, 5)
+    expect(a.distanceTo(b)).toBeCloseTo(12.6)
+    expect(a.clone().lerp(b, 0.5).toArray()).toEqual([10, 20])
+    expect([low, high]).toEqual([2, 13.6])
   })
 })
