@@ -31,6 +31,8 @@ export interface Place {
   tops?: number
   /** Small houses have pitched tile roofs. */
   tiles: string | null
+  /** The small houses of the town around have pitched roofs too. */
+  gables?: boolean
   /** Hills on the horizon: compass bearing they peak at, how wide in degrees, metres high. */
   hills: [bearing: number, wide: number, high: number][]
   /** Colour of the road, where it is darker or lighter than most. */
@@ -123,7 +125,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   spielberg: {
     fans: { colors: ORANGE, share: 0.5 },
     like: PARK, wooded: 0.6, slopes: '#6d8f7c', ground: '#4c7a2c', verge: '#528032', trees: [['conifer', 0.8], ['broadleaf', 0.2]],
-    walls: { low: ['shed'], middle: ['house'], tall: ['house'] }, whole: true,
+    walls: { low: ['house'], middle: ['house'], tall: ['house'] }, whole: true, gables: true,
     // The mountains themselves are drawn with the circuit, range by range.
     hills: [[0, 360, 90], [345, 130, 200]], far: '#33552f', tiles: '#7d4633',
   },

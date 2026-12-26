@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Surroundings } from '../engine/circuit'
 import type { Course } from '../engine/course'
 import { layerOf, STOREY, BAY } from './env-textures'
+import { fit, roof } from './env-buildings'
 import type { Area } from './env-ground'
 import type { Place } from './env-places'
 import { Builder, inside, nearLine, outline } from './mesh'
@@ -82,6 +83,10 @@ export function addTown(out: Builder, far: Surroundings, course: Course, place: 
       out.quad([r.x, low, r.y], [q.x, low, q.y], [q.x, top, q.y], [r.x, top, r.y], shade, [u + wide, v0, u, v0, u, v1, u + wide, v1])
       u += wide
     })
+    if (place.gables && h < 11 && parts.length === 1) {
+      const box = fit(whole)
+      if (box.fills > 0.86 && box.long * box.wide < 900) return roof(out, box, top, new THREE.Color(place.tiles!).multiplyScalar(dark * (0.85 + next() * 0.25)), shade)
+    }
     out.kind = layerOf('plain')
     const lid = new THREE.Color(place.tiles && h < 16 ? place.tiles : '#8a8b89').multiplyScalar(dark * 0.95)
     const flat = (pts: THREE.Vector2[], y: number, color: THREE.Color) => {

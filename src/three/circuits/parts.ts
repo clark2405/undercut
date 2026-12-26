@@ -273,63 +273,6 @@ export function lattice(k: Kit, x: number, z: number, r0: number, r1: number, lo
   }
 }
 
-/** A ring of mountains: metres from the middle of the circuit, height of its lowest and highest crests, and its colours. */
-export type Range = readonly [out: number, low: number, high: number, wood: string, meadow: string]
-
-/** Even noise between 0 and 1 that repeats round the horizon after `turns` steps. */
-function rolling(seed: number, turns: number) {
-  const roll = random(seed)
-  const table = Array.from({ length: turns * 64 }, roll)
-  const pick = (i: number, j: number) => table[(((i % turns) + turns) % turns) + (((j % 64) + 64) % 64) * turns]
-  return (u: number, v: number) => {
-    const [i, j] = [Math.floor(u), Math.floor(v)]
-    const [f, g] = [u - i, v - j].map((t) => t * t * (3 - 2 * t))
-    return (pick(i, j) * (1 - f) + pick(i + 1, j) * f) * (1 - g) + (pick(i, j + 1) * (1 - f) + pick(i + 1, j + 1) * f) * g
-  }
-}
-
-/**
- * Wooded mountains one behind the other, with clearings on their lower slopes. `share` tells how high they are
- * at a compass bearing, from 0 to 1. Those with the `sun` behind them are lifted a little, as light air does.
- */
-export function ranges(site: Site, list: readonly Range[], share: (bearing: number) => number, sun: THREE.Vector3) {
-  site.out.kind = 0
-  const foot = site.level(0, 0) - 60
-  list.forEach(([out, low, high, wood, meadow], k) => {
-    // The nearest range is fine enough to show single clearings.
-    const [n, m] = k ? [320, 7] : [560, 12]
-    const [dark, pale] = [wood, meadow].map((c) => new THREE.Color(c).multiplyScalar(site.bright))
-    const [broad, spurs, fine, fields] = [[11, 1], [34, 2], [100, 3], [90, 4]].map(([turns, seed]) => ({ turns, f: rolling(seed * 31 + k * 7, turns) }))
-    const grain = random(k + 5)
-    const angle = (i: number) => (i / n) * Math.PI * 2
-    const value = ({ turns, f }: typeof broad, i: number, v: number) => f((i / n) * turns, v)
-    const crest = Array.from({ length: n + 1 }, (_, i) => {
-      // Summits stand apart, with saddles between them.
-      const peak = THREE.MathUtils.smoothstep(value(broad, i, 0.5), 0.12, 0.9)
-      const rough = 0.68 * peak + 0.24 * value(spurs, i, 0.5) + 0.08 * value(fine, i, 0.5)
-      return low + (high - low) * rough * share((i / n) * 360)
-    })
-    const rows = crest.map((h, i) => Array.from({ length: m + 1 }, (_, j): P3 => {
-      const [a, f] = [angle(i), j / m]
-      // Spurs reach out from the crest with valleys between them.
-      const reach = Math.min(1, h / 600) * Math.sin(Math.PI * f)
-      // A flatter slope would shine pale against the sun.
-      const r = out + f * (h + 60) * 0.5 + ((0.5 - value(spurs, i, 2 + f * 1.2)) * 260 + (0.5 - value(fine, i, 3 + f * 2)) * 60) * reach
-      return [Math.sin(a) * r, foot + (h + 60) * f, -Math.cos(a) * r]
-    }))
-    site.out.sheet(rows, (i, j) => {
-      const a = angle(i)
-      // Farms have cleared the lower slopes, in patches with ragged edges that lie along the slope.
-      const [bendU, bendV] = [value(fine, i, 40 + j * 0.45), value(fine, i, 55 + j * 0.5)]
-      const open = 0.62 * value(fields, i + bendU * 16 + j * 1.5, 9 + j * 0.42 + bendV * 1.5) + 0.38 * value(fine, i - j * 2, 24 + j * 0.7)
-      const field = THREE.MathUtils.smoothstep(open, 0.5, 0.66) * THREE.MathUtils.smoothstep(j / m, 0.85, 0.5) * 0.9
-      const facing = Math.max(0, 0.66 * (-Math.sin(a) * sun.x + Math.cos(a) * sun.z) + 0.74 * sun.y)
-      const lift = Math.min(1.9, 0.85 / (0.25 + facing))
-      return dark.clone().lerp(pale, field).multiplyScalar(lift * (1 - 0.16 * (1 - field) * grain()))
-    })
-  })
-}
-
 /** Where a group of people sits, and which way the road is from there. */
 export interface Spot { x: number; z: number; fx: number; fz: number }
 
@@ -369,4 +312,114 @@ export function picnic(site: Site, spots: readonly Spot[], seed: number, clothes
       if (chair) out.quad(q(1, 0.5, 0.1), q(-1, 0.5, 0.1), q(-1, 0.62, 0.85), q(1, 0.62, 0.85), pick(chairs))
     }
   }
+}
+
+/** A stretch of open ground where people watch: laps, side, metres from the middle of the road, and how full it is from 0 to 1. */
+export type Hill = readonly [from: number, to: number, side: -1 | 1, near: number, far: number, full: number]
+
+/**
+ * A slope covered with people, in short rows that follow it: most of them sit on the ground, those further up are on
+ * their feet more often, and `stand` is how many of the lowest are. They gather in some places and leave others free. A
+ * third wear one of `clothes`, group by group.
+ */
+export function hillside(site: Site, hills: readonly Hill[], seed: number, clothes: readonly string[], clear: (x: number, z: number) => boolean = () => true, stand = 0.16) {
+  const { course } = site
+  const next = random(seed)
+  const worn = clothes.map((c) => new THREE.Color(c))
+  for (const [from, to, side, near, far, full] of hills) {
+    const long = ((to - from) / 100) * course.length
+    // Where they gather, in squares of a few metres that fade into each other.
+    const [wide, deep] = [Math.ceil(long / 13) + 2, Math.ceil((far - near) / 6) + 2]
+    const table = Array.from({ length: wide * deep }, next)
+    const gathered = (m: number, off: number) => {
+      const [u, v] = [m / 13, (off - near) / 6]
+      const [i, j] = [Math.floor(u), Math.floor(v)]
+      const [f, g] = [u - i, v - j]
+      const t = (a: number, b: number) => table[a + b * wide]
+      return (t(i, j) * (1 - f) + t(i + 1, j) * f) * (1 - g) + (t(i, j + 1) * (1 - f) + t(i + 1, j + 1) * f) * g
+    }
+    for (let off = near; off < far; off += 1.5 + next() * 0.5) {
+      const up = (off - near) / (far - near)
+      for (let m = next() * 6; m < long;) {
+        const group = 1 + Math.floor(next() * 5)
+        const at0 = m
+        m += group + 0.4 + next() * 1.4
+        // Fewer reach the top, and nobody wants to sit right behind the fence.
+        if (gathered(Math.min(at0, long - 1), off) > 0.28 + full * 0.5 - up * 0.14) continue
+        // Some sit at a slant to the others, or they would all show their edge to a camera beside them.
+        const slant = next() < 0.4 ? (next() < 0.5 ? -1 : 1) * (0.5 + next() * 0.4) * group * 0.5 : (next() - 0.5) * 0.8
+        const half = (group - Math.abs(slant) * 0.6) / 2
+        const [a, b] = [[at0 + group / 2 - half, off - slant], [at0 + group / 2 + half, off + slant]].map(([d, o]) => at(course, from + (d / course.length) * 100, side * o))
+        if (![a, b].every((p) => site.free(p.x, p.z) && course.survey(p.x, p.z).away > near - 3 && clear(p.x, p.z))) continue
+        const cut = next() < stand + up * 0.2 ? 0 : 0.42
+        const [ex, ez] = [((b.x - a.x) / Math.hypot(b.x - a.x, b.z - a.z)) * side * 0.65, ((b.z - a.z) / Math.hypot(b.x - a.x, b.z - a.z)) * side * 0.65]
+        const [bx, bz] = [-ez, ex]
+        const point = (p: typeof a, back: number): P3 => [p.x + bx * back, site.level(p.x, p.z) + (back ? CROWD.tall - cut : 0), p.z + bz * back]
+        const [l, r] = side < 0 ? [b, a] : [a, b]
+        addRow(site.seats, point(l, 0), point(r, 0), point(r, 1), point(l, 1), 0, Math.hypot(b.x - a.x, b.z - a.z), Math.floor(next() * 4096), { full: 0.86, fans: worn[Math.floor(next() * worn.length)], share: 0.33, cut })
+      }
+    }
+  }
+}
+
+/** Sunshades and flags that people bring to a slope, each at a place of its own. */
+export function shades(site: Site, spots: readonly Spot[], seed: number, colors: readonly string[]) {
+  const next = random(seed)
+  const paint = colors.map((c) => new THREE.Color(c).multiplyScalar(site.bright))
+  const pole = new THREE.Color('#b9bcbf').multiplyScalar(site.bright)
+  const { out } = site
+  for (const { x, z, fx, fz } of spots) {
+    const [y, color] = [site.level(x, z), paint[Math.floor(next() * paint.length)]]
+    out.kind = 0
+    if (next() < 0.4) {
+      const rim = Array.from({ length: 6 }, (_, i): P3 => [x + Math.cos(i * 1.047) * 1.15, y + 1.95, z + Math.sin(i * 1.047) * 1.15])
+      rim.forEach((p, i) => out.triangle(rim[(i + 1) % 6], p, [x, y + 2.45, z], i % 2 ? color : paint[0]))
+      out.box(x, y, z, 0.05, 2.3, 0.05, 1, 0, pole)
+    } else {
+      const [tall, long] = [3.4 + next() * 2.4, 1.4 + next() * 1]
+      const turn = Math.atan2(fz, fx) + 1.2 + next() * 0.9
+      const [dx, dz] = [Math.cos(turn), Math.sin(turn)]
+      const p = (u: number, v: number): P3 => [x + dx * long * u + dz * 0.12 * Math.sin(u * 5), y + tall - v - u * 0.25, z + dz * long * u - dx * 0.12 * Math.sin(u * 5)]
+      out.box(x, y, z, 0.05, tall, 0.05, 1, 0, pole)
+      for (const u of [0, 0.5]) out.quad(p(u, 0.95), p(u + 0.5, 0.95), p(u + 0.5, 0), p(u, 0), color)
+    }
+  }
+}
+
+/**
+ * Villages: a few streets that bend, with houses under pitched roofs close together along both sides. Each has its
+ * middle, its reach and how many streets it has. Gives back what tells whether a place further on is still free.
+ */
+export function villages(site: Site, list: readonly (readonly [x: number, z: number, reach: number, streets: number])[], next: () => number, walls: readonly string[], roofs: readonly string[]) {
+  const taken = new Set<string>()
+  const empty = (x: number, z: number, away: number) => {
+    const key = `${Math.round(x / 17)},${Math.round(z / 17)}`
+    if (taken.has(key) || !site.free(x, z) || site.course.survey(x, z).away < away) return false
+    taken.add(key)
+    return true
+  }
+  for (const [cx, cz, r, streets] of list) for (let s = 0; s < streets; s++) {
+    let turn = (s % 2) * 1.57 + (next() - 0.5) * 0.7
+    let [x, z] = [cx + (next() - 0.5) * r * 1.5 - Math.cos(turn) * r * 0.6, cz + (next() - 0.5) * r * 1.5 - Math.sin(turn) * r * 0.6]
+    for (let m = 0; m < r * 1.15; m += 22) {
+      turn += (next() - 0.5) * 0.16
+      x += Math.cos(turn) * 22
+      z += Math.sin(turn) * 22
+      for (const side of [-1, 1]) {
+        const [px, pz] = [x - Math.sin(turn) * 13 * side, z + Math.cos(turn) * 13 * side]
+        if (next() < 0.2 || !empty(px, pz, 120)) continue
+        const k = kitAt(site, px, pz, Math.sin(turn) * side, -Math.cos(turn) * side)
+        const [w, h, e] = [5 + next() * 3.5, 4.5 + next() * 3, 4 + next() * 1.2]
+        const wall = walls[Math.floor(next() * walls.length)]
+        const corners: P3[] = [[-w, -1.5, e], [w, -1.5, e], [w, -1.5, -e], [-w, -1.5, -e]]
+        corners.forEach((a, i) => {
+          const b = corners[(i + 1) % 4]
+          const long = (i % 2 ? e : w) / 2
+          k.quad(a, b, [b[0], h, b[2]], [a[0], h, a[2]], wall, 'house', [0, 0, long, 0, long, h / 3, 0, h / 3])
+        })
+        k.roof(0, h - 0.1, 0, w * 2 + 1.4, 3.6, e * 2 + 1.4, roofs[Math.floor(next() * roofs.length)])
+      }
+    }
+  }
+  return empty
 }

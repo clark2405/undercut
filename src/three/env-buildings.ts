@@ -303,7 +303,7 @@ function crown(out: Builder, lamps: Builder, b: Block, top: number, near: number
 }
 
 /** A gabled roof over a rectangle, with eaves. */
-function roof(out: Builder, box: ReturnType<typeof fit>, y: number, tiles: THREE.Color, wall: THREE.Color) {
+export function roof(out: Builder, box: ReturnType<typeof fit>, y: number, tiles: THREE.Color, wall: THREE.Color) {
   const { ux, uz } = box
   const [l, w] = [box.long / 2 + 0.4, box.wide / 2 + 0.4]
   const rise = Math.min(4.5, box.wide * 0.32)

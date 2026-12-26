@@ -20,6 +20,7 @@ import { addQuays, addYachts } from './env-harbour'
 import { Tunnels } from './env-tunnel'
 import { addFootbridges, addLandmarks, type Deck, mooringsOf, type Placed, placeLandmarks, unwanted } from './landmarks'
 import { Builder, inside, nearLine, outline } from './mesh'
+import { mountains } from './mountains'
 import { raceStands } from './race-stands'
 import { addRoadside, lower } from './roadside'
 import { random } from './textures'
@@ -276,6 +277,10 @@ export class World {
     }), this.place.quay ? this.water : [])
     this.look = groundLook(plan, area, theme, circuit?.photo, square)
 
+    if (own?.mountains) {
+      const { geometry, material } = mountains(own.mountains.list, own.mountains.share, this.level(0, 0, course.survey(0, 0).y), bright)
+      this.add(geometry, material, false)
+    }
     const sharp = [...(own?.paint ?? []).filter((p) => crisp(course, p)), ...names]
     const soft = (own?.paint ?? []).filter((p) => !sharp.includes(p))
     const coat = soft.length ? paintTexture(course, soft) : undefined
