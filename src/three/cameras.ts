@@ -91,10 +91,12 @@ export class Cameras {
       const clear = points.map((across, i) => !this.world.covers(spot, across[0]) && !across.some((p) => this.world.hides(spot, p)) && (i % 2 === 0 || !this.buried(spot, across[0])))
       return targets.map((_, i) => clear[i * 2] && clear[i * 2 + 1] && clear[i * 2 + 2])
     }
-    /** How well a place would see each piece if nothing solid were in the way: 2 through a fence, 3 without one, and less under a gantry or among people. */
+    /** How well a place would see each piece if nothing solid were in the way: 2 through a fence, 3 without one, and less under a gantry, among people or low behind a wall. */
     const hope = (spot: THREE.Vector3) => {
       const among = Number(this.world.picnic(spot)) * 0.5
-      return targets.map((t) => 3 - among - Number(this.world.veils(spot, t)) - Number(this.world.lids(spot, t)) * 0.8)
+      // A car close to the wall on the near side may disappear behind it.
+      const low = (i: number) => Number(points[i * 2 + 1].slice(1).some((p) => this.world.covers(spot, p))) * 0.4
+      return targets.map((t, i) => 3 - among - low(i) - Number(this.world.veils(spot, t)) - Number(this.world.lids(spot, t)) * 0.8)
     }
     /** How well it really does, with 0 for not at all. */
     const rate = (spot: THREE.Vector3, most = hope(spot)) => sees(spot).map((seen, i) => (seen ? most[i] : 0))
