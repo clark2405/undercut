@@ -3,6 +3,7 @@ import type { Own } from './circuits/own'
 import type { Scenery } from '../engine/circuit'
 import type { Course } from '../engine/course'
 import type { Block } from './env-buildings'
+import type { Span } from './env-far'
 import type { StandPlan } from './env-stands'
 import { beside, type Point, STEP, type Strip } from './env-road'
 import { AD_COUNT, adCell, BOARD, boardCell, DISTANCES, curvedFenceTexture, fenceTexture, layerOf } from './env-textures'
@@ -567,8 +568,8 @@ function tent(out: Builder, x: number, y: number, z: number, wide: number, dx: n
   })
 }
 
-/** The start lights, on a truss across the road just past the start line. Returns where the lamps are, two for each light. */
-export function addGantry(course: Course, out: Builder, lamps: Builder): THREE.Matrix4[] {
+/** The start lights, on a truss across the road just past the start line: where its lamps are, two for each light, and what it spans. */
+export function addGantry(course: Course, out: Builder, lamps: Builder): { signals: THREE.Matrix4[]; span: Span } {
   const places: THREE.Matrix4[] = []
   const line = (course.startLine() + 12) / course.length
   const p = course.at(line)
@@ -606,5 +607,6 @@ export function addGantry(course: Course, out: Builder, lamps: Builder): THREE.M
       places.push(new THREE.Matrix4().makeRotationY(Math.atan2(-p.dx, -p.dz)).setPosition(x - p.dx * 0.29, p.y + h + 0.22, z - p.dz * 0.29))
     }
   }
-  return places
+  const [a, b] = [at(from), at(to)].map(([x, z]) => new THREE.Vector2(x, z))
+  return { signals: places, span: { a, b, wide: 0.8, low: p.y + 5.2, high: p.y + 7.9 } }
 }

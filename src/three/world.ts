@@ -215,7 +215,8 @@ export class World {
     addBoards(site, signs, near)
     const bank = this.addBanks(grass, seats)
     this.posts = addFurniture(site, near, lamps, stands, this.free, this.paddock(lane))
-    const signals = addGantry(course, near, lamps)
+    const { signals, span: gantry } = addGantry(course, near, lamps)
+    this.spans.push(gantry)
     this.signals = new THREE.InstancedMesh(new THREE.CircleGeometry(0.29, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.12, 0.1) }), signals.length)
     signals.forEach((m, i) => this.signals.setMatrixAt(i, m))
     this.signals.count = 0
@@ -481,6 +482,8 @@ export class World {
       const f = ((a.x - from.x) * lz - (a.y - from.z) * lx) / cross
       const g = ((a.x - from.x) * sz - (a.y - from.z) * sx) / cross
       const reach = wide / 2 / (Math.hypot(sx, sz) || 1)
+      // One of its legs close to the camera would pass right in front of the car.
+      if (wide < 6 && f > 0 && f < 0.7 && Math.min(Math.abs(g), Math.abs(1 - g)) * Math.hypot(lx, lz) < 1.5) return true
       if (f < -reach || f > 1 || g < 0 || g > 1) continue
       const up = from.y + (over - from.y) * f
       if (up > low - 1 && up < high + 1) return true
