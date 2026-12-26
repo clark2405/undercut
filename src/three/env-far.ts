@@ -131,10 +131,11 @@ function walked(line: THREE.Vector2[], step: number): THREE.Vector2[] {
 /**
  * The bridges that really cross the track: a deck with railings, held up at both ends. A road bridge comes down
  * to the land along the road the map has there, where `free` says that there is room, and stays a deck over water.
+ * `behind` tells what lies behind the barriers, where piers stand if they can.
  */
-export function addBridges(out: Builder, far: Surroundings, course: Course, skip: (progress: number) => boolean, free: (x: number, z: number, gap: number) => boolean, wet: (x: number, z: number) => boolean): Span[] {
+export function addBridges(out: Builder, far: Surroundings, course: Course, skip: (progress: number) => boolean, free: (x: number, z: number, gap: number) => boolean, wet: (x: number, z: number) => boolean, behind: (x: number, z: number) => boolean = () => true): Span[] {
   const spans: Span[] = []
-  const [concrete, pale, steel, dark, tar] = ['#8f908c', '#d2d0c8', '#a9adb0', '#3a3d40', '#55565a'].map((c) => new THREE.Color(c).multiplyScalar(0.6))
+  const [concrete, pale, steel, tar] = ['#8f908c', '#d2d0c8', '#a9adb0', '#55565a'].map((c) => new THREE.Color(c).multiplyScalar(0.6))
   const points = ([, ...line]: number[]) => Array.from({ length: line.length / 2 }, (_, i) => new THREE.Vector2(line[i * 2] / 10, -line[i * 2 + 1] / 10))
   const spots: number[] = []
   const kept: { wide: number; pts: THREE.Vector2[]; floor: number }[] = []
@@ -147,41 +148,62 @@ export function addBridges(out: Builder, far: Surroundings, course: Course, skip
     spots.push(meets.progress)
     kept.push({ wide: line[0], pts, floor: course.at(meets.progress).y + 5.6 })
   }
-  /** Piers, wherever the deck is clear of the road and well above the land. */
-  const piers = (a: THREE.Vector2, b: THREE.Vector2, wide: number, floor: number) => {
+  /** Whether there is room for a pier beside the road here. */
+  const roomy = (x: number, z: number) => {
+    const s = course.survey(x, z)
+    const e = course.edges(s.progress)
+    return s.away >= Math.max(e.left, e.right) + 3.5
+  }
+  /** Piers, wherever the deck is clear of the road and well above the land. `ends` are the metres along it where one stands in any case. */
+  const piers = (a: THREE.Vector2, b: THREE.Vector2, wide: number, floor: number, ends: number[] = []) => {
     const long = a.distanceTo(b)
     const [dx, dz] = [(b.x - a.x) / long, (b.y - a.y) / long]
     out.kind = layerOf('plain')
-    for (let m = 4; m < long; m += 24) {
+    const spots = [...ends]
+    for (let m = 4; m < long; m += 24) if (!ends.some((e) => Math.abs(e - m) < 9) && (!ends.length || behind(a.x + dx * m, a.y + dz * m))) spots.push(m)
+    for (const m of spots) {
       const [px, pz] = [a.x + dx * m, a.y + dz * m]
-      const s = course.survey(px, pz)
-      const e = course.edges(s.progress)
-      if (s.away < Math.max(e.left, e.right) + 3.5 || floor - s.y < 1) continue
+      const { y } = course.survey(px, pz)
+      if (!roomy(px, pz) || floor - y < 1) continue
       const [broad, thick] = wide > 8 ? [wide * 0.7, 1.4] : [0.7, 0.7]
-      out.box(px, s.y - 3, pz, broad, floor - s.y + 3.1, thick, dx, dz, concrete)
+      out.box(px, y - 3, pz, broad, floor - y + 3.1, thick, dx, dz, concrete)
       const end = (side: number) => new THREE.Vector2(px - dz * side * (broad / 2), pz + dx * side * (broad / 2))
-      spans.push({ a: end(-1), b: end(1), wide: thick, low: s.y, high: floor })
+      spans.push({ a: end(-1), b: end(1), wide: thick, low: y, high: floor })
     }
   }
-  const footbridge = (a: THREE.Vector2, b: THREE.Vector2, wide: number, floor: number) => {
+  /** Metres from the end of a bridge for people to its last pier. */
+  const END = 0.8
+  /** One stretch of a bridge for people. `first` and `last` tell whether it ends here, where it reaches out until a pier has room. */
+  const footbridge = (from: THREE.Vector2, to: THREE.Vector2, wide: number, floor: number, first: boolean, last: boolean) => {
+    if (from.distanceTo(to) < 0.3) return
+    const way = to.clone().sub(from).normalize()
+    const stretch = (p: THREE.Vector2, by: number) => {
+      for (const fits of [(x: number, z: number) => roomy(x, z) && behind(x, z), roomy]) {
+        for (let m = 0; m <= 14; m++) if (fits(p.x + way.x * by * (m - END), p.y + way.y * by * (m - END))) return p.clone().addScaledVector(way, by * m)
+      }
+      return p
+    }
+    const [a, b] = [first ? stretch(from, -1) : from, last ? stretch(to, 1) : to]
     const long = a.distanceTo(b)
-    if (long < 0.3) return
-    const [dx, dz] = [(b.x - a.x) / long, (b.y - a.y) / long]
+    const [dx, dz] = [way.x, way.y]
     const [x, z] = [(a.x + b.x) / 2, (a.y + b.y) / 2]
     const thick = 0.7
     spans.push({ a, b, wide, low: floor, high: floor + thick + 2.3 })
     out.kind = layerOf('plain')
     out.box(x, floor, z, wide, thick, long + 0.3, dx, dz, concrete)
+    const n = Math.max(2, Math.round(long / 3.4))
     for (const s of [-1, 1]) {
       const [ox, oz] = [-dz * s * (wide / 2 - 0.1), dx * s * (wide / 2 - 0.1)]
-      // A mesh side and a handrail.
-      out.kind = layerOf('truss')
       const v = (f: number, up: number): [number, number, number] => [x + ox + dx * f * long / 2, floor + thick + up, z + oz + dz * f * long / 2]
-      out.quad(v(-1, 0), v(1, 0), v(1, 2.2), v(-1, 2.2), steel, [0, 0, long / 2.4, 0, long / 2.4, 1, 0, 1])
-      out.kind = layerOf('plain')
-      out.box(x + ox, floor + thick + 2.2, z + oz, 0.12, 0.12, long, dx, dz, dark)
+      // A pale parapet, and open railings above it so that the sky shows through.
+      out.quad(v(-1, 0), v(1, 0), v(1, 0.95), v(-1, 0.95), pale)
+      for (const [up, thin] of [[1.5, 0.06], [2.2, 0.12]]) out.box(x + ox, floor + thick + up, z + oz, thin, thin, long, dx, dz, steel)
+      for (let i = 0; i <= n; i++) {
+        const f = ((2 * i) / n - 1) * 0.995
+        out.box(x + ox + dx * f * long / 2, floor + thick, z + oz + dz * f * long / 2, 0.1, 2.25, 0.1, dx, dz, steel)
+      }
     }
-    piers(a, b, wide, floor)
+    piers(a, b, wide, floor, [...(first ? [END] : []), ...(last ? [long - END] : [])])
   }
   /** A road on a deck, or on solid ground where `solid` says so. `tops` is its height at each point. */
   const flyover = (pts: THREE.Vector2[], tops: number[], solid: boolean[], wide: number, walls: number[]) => {
@@ -277,7 +299,7 @@ export function addBridges(out: Builder, far: Surroundings, course: Course, skip
   }
   for (const { wide, pts, floor } of kept) {
     if (wide <= 8) {
-      pts.slice(1).forEach((q, i) => footbridge(pts[i], q, wide, floor))
+      pts.slice(1).forEach((q, i) => footbridge(pts[i], q, wide, floor, i === 0, i === pts.length - 2))
       continue
     }
     const top = floor + 1.5

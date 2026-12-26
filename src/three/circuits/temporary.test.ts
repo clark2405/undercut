@@ -50,7 +50,8 @@ describe('circuits built from race-week parts', () => {
       }
       return found.reduce((sum, k) => sum + k, 0) / found.length
     }
-    expect(empty(0.87, 0.905)).toBeGreaterThan(50)
+    expect(empty(0.87, 0.905)).toBeGreaterThan(12)
+    expect(empty(0.87, 0.905)).toBeLessThan(40)
     expect(empty(0.93, 0.965)).toBeLessThan(10)
     expect(new Set(out.build().getAttribute('kind').array)).not.toContain(layerOf('truss'))
   })

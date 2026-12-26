@@ -72,14 +72,18 @@ export interface Crossing {
   legs?: string
   /** Stairs down at its ends. */
   stairs?: boolean
+  /** Sides of open steelwork, with a board in `color` over the road that carries this name. */
+  name?: string
+  ink?: string
 }
 
 /** A bridge over the track, on legs outside the barriers. */
-export function crossing(site: Site, lap: number, { left, right, floor = 6, side = 1.6, wide = 3, color, deck = '#8b8c8a', layer = 'plain', legs = '#8f9599', stairs = false }: Crossing): Span {
+export function crossing(site: Site, lap: number, { left, right, floor = 6, side = 1.6, wide = 3, color, deck = '#8b8c8a', layer = 'plain', legs = '#8f9599', stairs = false, name, ink = '#f2f3f3' }: Crossing): Span {
   const k = frame(site, lap)
   const [mid, long] = [(right - left) / 2, right + left]
   k.box(mid, floor, 0, long, 0.5, wide, deck)
-  for (const z of [-wide / 2, wide / 2]) k.box(mid, floor - 0.15, z, long, side + 0.5, 0.18, color, layer)
+  if (name) lattice(k, -left, right, floor, side, wide, color, name, ink)
+  else for (const z of [-wide / 2, wide / 2]) k.box(mid, floor - 0.15, z, long, side + 0.5, 0.18, color, layer)
   for (const [x, s] of [[-left, -1], [right, 1]] as const) {
     k.box(x, 0, 0, 1, floor, wide * 0.8, legs)
     if (stairs) {
@@ -88,6 +92,31 @@ export function crossing(site: Site, lap: number, { left, right, floor = 6, side
     }
   }
   return spanOf(k, -left, right, wide, floor - 0.3, floor + side + 0.5)
+}
+
+/** The sides of a bridge as open steelwork from x to x, and a board on them over the road. */
+function lattice(k: Kit, from: number, to: number, floor: number, side: number, wide: number, color: string, name: string, ink: string) {
+  const steel = '#c9ced1'
+  const top = floor + side + 0.35
+  const n = Math.max(2, Math.round((to - from) / 3))
+  const x = (i: number) => from + ((to - from) * i) / n
+  const across = (to - from) * 0.52
+  for (const s of [-1, 1] as const) {
+    const z = (s * wide) / 2
+    for (const y of [floor + 0.1, top]) k.beam([from, y, z], [to, y, z], 0.24, steel)
+    // Posts and braces are flat, as nobody looks along the side.
+    const strut = (x0: number, y0: number, x1: number, y1: number, thick: number) => {
+      const long = Math.hypot(x1 - x0, y1 - y0)
+      const [u, v] = [((y0 - y1) / long) * (thick / 2), ((x1 - x0) / long) * (thick / 2)]
+      k.quad([x0 - u, y0 - v, z], [x1 - u, y1 - v, z], [x1 + u, y1 + v, z], [x0 + u, y0 + v, z], steel)
+    }
+    for (let i = 0; i <= n; i++) {
+      strut(x(i), floor + 0.1, x(i), top, 0.16)
+      if (i < n) strut(x(i), i % 2 ? top : floor + 0.1, x(i + 1), i % 2 ? floor + 0.1 : top, 0.13)
+    }
+    k.box(0, floor - 0.1, z + s * 0.2, across, side + 0.6, 0.12, color)
+    sign(k, name, 0, floor + side * 0.24, z + s * 0.28, side * 0.56, ink, s)
+  }
 }
 
 /** What of a frame at the road hangs in the air, from x to x. */
@@ -117,7 +146,12 @@ export function marquee(k: Kit, w: number, d: number, h: number, color = '#f1f1e
 
 /** Small tents with a pointed top, as on every show ground. */
 export function pagoda(k: Kit, x: number, z: number, size: number, color = '#f6f5f1') {
-  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.box(x + (a * size) / 2, 0, z + (b * size) / 2, 0.12, 2.6, 0.12, '#d8d8d4')
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    // Two crossed strips are enough for a pole this thin.
+    const [u, v] = [x + (a * size) / 2, z + (b * size) / 2]
+    k.quad([u - 0.07, -1, v], [u + 0.07, -1, v], [u + 0.07, 2.6, v], [u - 0.07, 2.6, v], '#d8d8d4')
+    k.quad([u, -1, v - 0.07], [u, -1, v + 0.07], [u, 2.6, v + 0.07], [u, 2.6, v - 0.07], '#d8d8d4')
+  }
   k.prism(rect(x, z, size, size), 2.6, size * 0.16, color, 'plain', 'none', rect(x, z, size * 0.6, size * 0.6))
   k.prism(rect(x, z, size * 0.6, size * 0.6), 2.6 + size * 0.16, size * 0.42, color, 'plain', color, rect(x, z, 0.1, 0.1))
 }

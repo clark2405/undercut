@@ -53,6 +53,8 @@ export interface Place {
   over?: string
   /** What grows on the slopes beyond the town, where the picture from above is burnt by the sun. */
   wild?: string
+  /** Colour of the scrub and gardens on hills that the picture from above shows too bare. */
+  woods?: string
   /** How big the trees on the map grow, where they stay low. */
   crowns?: number
   /** What the ground on high land further off is multiplied by, where woods cover it. */
@@ -159,7 +161,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
     paint: ['#e6cfa4', '#ecdcc0', '#e2bd95', '#f0e8d8', '#dcae8a', '#e9d8b5'], tiles: '#b0623f', hills: [[0, 360, 20], [315, 170, 480]], far: '#43523a', wild: '#263d1a',
   },
   // Pale limestone fronts in the centre.
-  baku: { quay: true, slabs: 0.38, slopes: '#66754c',
+  baku: { quay: true, slabs: 0.38, woods: '#3a4929',
     like: CITY, trees: [['broadleaf', 1]], ground: '#6a665c', walls: { low: ['stone', 'stone', 'house'], middle: ['stone'], tall: ['glass', 'balcony'] },
     lanes: [[0, 0.05], [0.11, 0.25], [0.75, 1]], tar: '#414246',
     paint: ['#dccba6', '#e8e4d8', '#cfba92', '#e3d6b9', '#efece4', '#c9c3b6', '#d8c8a8'], hills: [[0, 360, 25], [250, 110, 110]], far: '#4c5838',

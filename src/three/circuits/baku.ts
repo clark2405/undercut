@@ -245,7 +245,7 @@ function screen(site: Site) {
 /** Whether something small fits here, close by a house as well, and off the other half of streets that the lap uses twice. */
 const open = (site: Site) => (x: number, z: number) => (site.clear ?? site.free)(x, z) && site.course.survey(x, z).away > 7.6
 
-/** White blocks a metre high in two rows. The second stands on a ledge behind the first, with a red floor before it. */
+/** White blocks a metre high in two tiers, with blue and red on every one of them. The second stands on a grey step behind the first, with a red floor before it. */
 function ledge(site: Site) {
   const { from, to, near, far } = LEDGE
   const n = Math.round((((to - from) / 100) * site.course.length) / 4.5)
@@ -260,8 +260,14 @@ function ledge(site: Site) {
     const k = new Kit(site.out, site.lamps, { x: (p.x + q.x) / 2, y, z: (p.z + q.z) / 2, fx: (q.z - p.z) / wide, fz: (p.x - q.x) / wide, w: 1, d: 1, h: 1 }, site.bright, site.night)
     const deep = far - near
     k.box(0, -2.4, deep / 2, wide + 0.1, 2.4, deep, i % 2 ? '#c5342c' : '#b92e28')
-    k.box(0, 0, -0.3, wide - 0.04, 1.1, 0.6, '#eceeed')
-    k.board(0, 0.08, 0.02, wide - 0.08, 0.94, AD.white)
+    k.box(0, 0, -0.35, wide + 0.02, 0.96, 0.9, '#8f8f8b')
+    // Blocks stand a hand apart, so that each one shows its side.
+    for (const [z, y] of [[deep - 0.42, 0], [-0.3, 0.96]]) for (const half of [-1, 1]) {
+      const [x, broad] = [(half * wide) / 4, wide / 2 - 0.16]
+      k.box(x, y, z, broad, 0.98, 0.8, half * (i % 2 ? 1 : -1) > 0 ? '#eceeed' : '#e2e4e3')
+      k.board(x, y + 0.5, z + 0.42, broad - 0.44, 0.4, AD.navy)
+      k.board(x, y + 0.09, z + 0.42, broad - 0.44, 0.4, AD.red)
+    }
   }
 }
 
@@ -359,6 +365,8 @@ function pier(site: Site) {
 const HILL: readonly (readonly [x0: number, z0: number, x1: number, z1: number, count: number, low: number, high: number])[] = [
   [-2040, 1060, -1840, 1290, 16, 5, 9], [-1990, 1500, -1800, 1900, 18, 5, 12], [-2420, 1150, -2170, 1330, 12, 6, 12], [-2400, 1480, -2140, 1800, 14, 7, 12],
   [-2300, 760, -1900, 1040, 20, 6, 13], [-2360, 1850, -1840, 2450, 26, 5, 11], [-2560, 240, -1980, 720, 22, 11, 20], [-1900, -380, -1300, 40, 14, 12, 19], [-700, -1050, 300, -620, 14, 12, 20],
+  // Along the crest left of the towers, and down the slope to the harbour.
+  [-2150, 1950, -1950, 2500, 22, 6, 12], [-1930, 1900, -1740, 2560, 26, 5, 10], [-1760, 1560, -1640, 2300, 16, 4, 7], [-2300, 2450, -1800, 2900, 20, 5, 11],
 ]
 function hill(site: Site) {
   const next = random(91)
@@ -530,6 +538,9 @@ const LINES: readonly (readonly [from: number, to: number, side: -1 | 1, off: nu
 /** The pines of Baku are dark and bushy from low down, unlike any that the forests here have: a round tree in another green comes nearest. */
 const planted = (x: number, z: number, size: number, kind?: Planted[3]): Planted => (kind === 'pine' ? [x, z, size, 'broadleaf', '#46583f'] : [x, z, size, kind])
 
+/** How many trees stand on the slope over the harbour. */
+const WOODS = 700
+
 function trees(course: Course): Planted[] {
   const next = random(71)
   const out: Planted[] = []
@@ -561,6 +572,11 @@ function trees(course: Course): Planted[] {
   for (let i = 0; i < 84; i++) {
     const [x, z] = [-1880 - next() * 700, 1000 + next() * 1500]
     for (let k = 0; k < 5; k++) out.push(planted(x + (next() - 0.5) * 34, z + (next() - 0.5) * 34, 0.7 + next() * 0.55, next() < 0.6 ? 'pine' : 'broadleaf'))
+  }
+  // Its slope over the harbour is dark with trees from the park up to the crest.
+  for (let i = 0; i < WOODS; i++) {
+    const down = next()
+    out.push(planted(-1950 + down * 330 + next() * 40, 1500 + next() * 1150, 0.95 + next() * 0.6, next() < 0.7 ? 'pine' : 'broadleaf'))
   }
   return out.filter(([x, z]) => course.survey(x, z).away > 9.5)
 }

@@ -80,6 +80,42 @@ describe('a flat roof', () => {
   })
 })
 
+describe('a house by the road', () => {
+  const look: Look = { bay: 5, rows: [{ w: 'shop', h: 5 }, { w: 'twin', h: 4 }], wall: '#ffffff', trim: '#ffffff', frame: '#ffffff', finish: 'ashlar', cornice: 0, back: 'bare', roof: { form: 'flat' } }
+  const built = (more: Partial<Look>, front = true) => {
+    const solid = new Sheet()
+    const mason = new Mason(solid, new Sheet())
+    mason.volume({ ...look, ...more }, tidy(square), 0, () => 0, () => ({ front, hidden: false }), true, 0)
+    return { triangles: solid.triangles, has: (w: Window) => [...mason.pictures].some((s) => s % 64 === Object.keys(WINDOWS).indexOf(w)) }
+  }
+
+  it('has leaves at the heads of its broad and slim pillars only', () => {
+    for (const posts of ['broad', 'slim'] as const) expect(built({ rows: [look.rows[0], { w: 'twin', h: 4, posts }] }).has('capital')).toBe(true)
+    expect(built({ rows: [look.rows[0], { w: 'twin', h: 4, posts: 'flat' }] }).has('capital')).toBe(false)
+  })
+
+  it('shows the windows of its front on its side walls where it is told to, but no shops', () => {
+    expect(built({}, false).has('twin')).toBe(false)
+    const flanked = built({ flanks: true }, false)
+    expect(flanked.has('twin')).toBe(true)
+    expect(flanked.has('shop')).toBe(false)
+  })
+
+  it('has a deck between metal slopes, with something standing on it', () => {
+    const roof = { form: 'mansard', h: 3, lean: 2, color: '#6fae9f' } as const
+    const solid = (deck?: boolean) => {
+      const sheet = new Sheet()
+      new Mason(sheet, new Sheet()).volume({ ...look, roof: { ...roof, deck } }, [[0, 0], [70, 0], [70, 40], [0, 40]].map(([x, z]) => new THREE.Vector2(x, z)), 0, () => 0, () => ({ front: true, hidden: false }), true, 0)
+      const g = sheet.build()
+      const [kind, at] = [g.getAttribute('kind'), g.getAttribute('position')]
+      return { lid: Array.from({ length: kind.count }, (_, i) => kind.getX(i)).some((k) => k >= ROOFED), top: Math.max(...Array.from({ length: at.count }, (_, i) => at.getY(i))) }
+    }
+    expect(solid()).toEqual({ lid: false, top: 12 })
+    expect(solid(true).lid).toBe(true)
+    expect(solid(true).top).toBeGreaterThan(12.5)
+  })
+})
+
 describe('Baku', async () => {
   const replay = await loadFromDisk('2026-azerbaijan')
   const map = JSON.parse(readFileSync('public/data/circuits/baku.json', 'utf8'))

@@ -100,6 +100,16 @@ class Brush {
     }
   }
 
+  /** A small shape between some points. */
+  leaf(points: [number, number][], light: number) {
+    for (const [ctx, ink] of this.on(this.ink(light))) {
+      ctx.beginPath()
+      points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+      ctx.fillStyle = ink
+      ctx.fill()
+    }
+  }
+
   ring(x: number, y: number, r: number, thick: number, light: number, trim = 0, frame = 0, from = 0, to = 7) {
     for (const [ctx, ink] of this.on(this.ink(light, trim, frame))) {
       ctx.beginPath()
@@ -276,6 +286,49 @@ export const WINDOWS = {
     wall(b)
     b.window('oval', 80, 72, 96, 112, { edge: 14, sill: false, cross: 0.5 })
   },
+  /** Two arches with keystones over a sunk panel each, as wide as the wall between two broad pillars. */
+  twin: (b: Brush) => {
+    wall(b)
+    for (const x of [36, 138]) {
+      b.window('round', x, 36, 82, 146, { edge: 11, cross: 0.34 })
+      b.shape('flat', 120, x + 33, 12, 18, 34, 1)
+      b.shape('flat', 253, x + 31, 9, 18, 34, 1)
+      b.tone(-0.34, x - 8, 204, 98, 40)
+      b.box(232, x - 4, 209, 92, 35)
+    }
+    b.course(188, 8)
+  },
+  /** A curved hood on brackets with carving under it, and slim pillars at both sides of the window. */
+  wreath: (b: Brush) => {
+    wall(b)
+    b.window('flat', 86, 84, 84, 134, { edge: 8, cross: 0.28 })
+    for (const x of [54, 184]) {
+      b.box(246, x, 78, 18, 142, 1)
+      b.tone(-0.3, x + 13, 78, 5, 142)
+      b.box(252, x - 4, 74, 26, 9, 1)
+    }
+    for (const [by, light, trim] of [[7, 120, 0.2], [0, 250, 1]] as const) b.ring(128, 128 + by, 104, 12, light, trim, 0, 3.99, 5.43)
+    b.course(54, 10, 250, 44, 168)
+    for (let i = 0; i < 7; i++) b.shape('oval', i % 2 ? 250 : 176, 88 + i * 11.4, 34 + Math.abs(i - 3) * 3, 13, 15, 1)
+    b.box(228, 70, 230, 116, 20, 1)
+  },
+  /** The head of a pillar: two rows of leaves under scrolls and a slab. */
+  capital: (b: Brush) => {
+    b.box(172, 0, 0, SIZE, SIZE, 1)
+    for (const [y, n, wide, high] of [[92, 4, 74, 120], [150, 5, 62, 106]]) for (let i = 0; i < n; i++) {
+      const x = ((i + 0.5) / n) * SIZE - wide / 2
+      b.shape('point', 104, x - 3, y - 4, wide + 6, high + 4, 1)
+      b.shape('point', 246, x + 4, y + 6, wide - 8, high, 1)
+      b.line([[x + wide / 2, y + 20], [x + wide / 2, y + high]], 5, 150, 1)
+      for (const side of [-1, 1]) for (let k = 1; k < 4; k++) b.line([[x + wide / 2, y + 24 + k * 22], [x + wide / 2 + side * wide * 0.34, y + 8 + k * 22]], 4, 168, 1)
+    }
+    for (const x of [44, 212]) {
+      b.ring(x, 66, 27, 13, 250, 1)
+      b.ring(x, 66, 10, 9, 236, 1)
+    }
+    b.box(252, 0, 0, SIZE, 26, 1)
+    b.tone(-0.4, 0, 26, SIZE, 9)
+  },
   /** A shop in a square opening: glass to the ground and a fascia over it. */
   shop: (b: Brush) => {
     wall(b)
@@ -359,6 +412,45 @@ export const WINDOWS = {
     for (let i = 0; i < 8; i++) b.box(i % 2 ? 236 : 205, 40 + i * 22, 104, 22, 34, i % 2, 1 - (i % 2))
     b.box(50, 44, 138, 168, 9)
     b.box(252, 116, 8, 24, 34, 1)
+  },
+  /** A square shop under a heavy beam, with a fan of glass in the arch above. */
+  fan: (b: Brush) => {
+    wall(b)
+    b.window('round', 38, 14, 180, 112, { edge: 13, sill: false, cross: 0, bars: 0 })
+    for (const turn of [0.55, 1.1, 1.57, 2.04, 2.59]) b.line([[128 - Math.cos(turn) * 34, 118 - Math.sin(turn) * 34], [128 - Math.cos(turn) * 88, 118 - Math.sin(turn) * 88]], 5, 205, 0, 1)
+    b.ring(128, 118, 34, 6, 205, 0, 1, Math.PI, 7)
+    b.box(110, 38, 134, 180, 122)
+    b.hole('flat', 48, 148, 160, 108)
+    for (const x of [98, 152]) b.box(196, x, 146, 6, 110, 0, 1)
+    b.course(118, 15, 250, 20, 216)
+    b.shape('flat', 253, 112, 2, 32, 34, 1)
+  },
+  /** Three narrow doors side by side, each with a round head. */
+  stalls: (b: Brush) => {
+    wall(b)
+    for (const x of [16, 96, 176]) b.window('round', x, 52, 64, 204, { edge: 9, sill: false, cross: 0.24, bars: 1 })
+    for (const x of [82, 162]) b.box(250, x, 82, 12, 8, 1)
+    b.course(20, 14)
+  },
+  /** A shop behind half columns that carry a plain beam. */
+  pillars: (b: Brush) => {
+    wall(b)
+    b.box(90, 14, 74, 228, 182)
+    for (const [x, w] of [[24, 62], [170, 62]]) {
+      b.hole('flat', x, 84, w, 128)
+      b.box(176, x, 216, w, 40, 0, 1)
+      b.box(196, x, 116, w, 5, 0, 1)
+    }
+    b.hole('flat', 104, 84, 48, 34)
+    b.box(158, 102, 122, 52, 134, 0, 1)
+    b.box(60, 127, 122, 3, 134, 0, 1)
+    for (const x of [-10, 84, 154, 246]) {
+      b.box(248, x, 74, 18, 182, 1)
+      b.tone(-0.3, x + 12, 74, 6, 182)
+      b.box(253, x - 4, 70, 26, 10, 1)
+    }
+    b.box(240, 0, 44, SIZE, 26, 1)
+    b.course(30, 13)
   },
   /** A shop in a round arch. */
   shopArch: (b: Brush) => {
@@ -547,13 +639,19 @@ export const WINDOWS = {
     for (let x = 3; x < 256; x += 16) b.box(225, x, 205, 8, 41, 1)
     b.box(240, 0, 246, SIZE, 10, 1)
   },
-  /** Loose leaves with holes between them, for the edge of a creeper. */
+  /** A ragged tuft of leaves that thins out to nothing before it reaches the edge of the picture. */
   ivy: (b: Brush) => {
     b.hole('flat', 0, 0, SIZE, SIZE)
-    for (let i = 0; i < 400; i++) {
-      const [a, far] = [b.next() * 6.3, Math.sqrt(b.next()) * 150]
-      const size = 11 + b.next() * 14
-      b.shape('oval', 105 + b.next() * 140, 128 + Math.cos(a) * far - size / 2, 150 + Math.sin(a) * far * 0.95 - size / 2, size, size * 0.8)
+    for (let i = 0; i < 900; i++) {
+      const a = b.next() * 6.3
+      // Shoots hang out below and at the sides, further than leaves grow between them.
+      const reach = 76 + 26 * Math.sin(a * 3 + 1) + 16 * Math.sin(a * 7)
+      const far = Math.pow(b.next(), 0.6) * Math.min(114, reach)
+      const [x, y, size] = [128 + Math.cos(a) * far, 128 + Math.sin(a) * far, 9 + b.next() * 9]
+      const light = 80 + b.next() * 165 * (i < 400 ? 0.7 : 1)
+      const turn = b.next() * 6.3
+      const at = (t: number, r: number): [number, number] => [x + Math.cos(turn + t) * r, y + Math.sin(turn + t) * r]
+      b.leaf([at(0, size), at(1.2, size * 0.5), at(2.2, size * 0.75), at(4.1, size * 0.75), at(5.1, size * 0.5)], light)
     }
   },
   /** Columns under a beam. */

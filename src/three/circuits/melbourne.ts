@@ -27,10 +27,10 @@ const SEA = '#23746f'
 const flat = (from: number, posts: number[], between = 2): Roof => ({ from, to: 1.03, up: 3.1, lift: 0.9, thick: 0.3, top: WHITE, under: '#eab8bf', edge: '#ecebe9', posts: { at: posts, every: 1, between, color: '#e2d3d3', wide: 0.2, fork: true } })
 const common = { steps: '#aeb3b5', first: 1.1, skirt: '#2f9d6b', back: '#c3c8ca', full: 0.94 }
 const ORANGE = ['#e8701a', '#f0842a']
-/** Metres of the main stand round the last two corners, where many seats stay free and their colours show. */
+/** Metres of the main stand round the last two corners, where some seats stay free and their colours show. */
 const BEND = 262
 /** Blue seats below and red ones above, with a white roof on two rows of posts over the red. */
-const MAIN: Look = { ...common, rise: 10.4, full: (m, row) => (m > BEND ? common.full : row < 0.5 ? 0.1 : 0.42), shirts: ORANGE, seats: (_, row) => (row < 0.5 ? '#4a90f5' : RED), roof: flat(0.33, [0.47, 0.89]) }
+const MAIN: Look = { ...common, rise: 10.4, full: (m, row) => (m > BEND ? common.full : row < 0.5 ? 0.7 : 0.82), shirts: ORANGE, seats: (_, row) => (row < 0.5 ? '#4a90f5' : RED), roof: flat(0.33, [0.47, 0.89]) }
 const OPEN: Look = { ...common, rise: 6.2, seats: () => BLUE }
 const open = (color: string, rise: number, more: Partial<Look> = {}): Look => ({ ...OPEN, rise, seats: () => color, ...more })
 

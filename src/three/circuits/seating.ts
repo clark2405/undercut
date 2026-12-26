@@ -35,9 +35,10 @@ export interface Seating {
   /** How many of the seats are taken, from 0 to 1. */
   full: number
   steps?: string
-  /** The wall in front of the first row, and the two ends. */
+  /** The wall in front of the first row, and the two ends. Without a colour the ends are open steel frames, as on stands put up for a week. */
   front?: string
   ends?: string
+  frame?: string
   back?: [color: string, layer: Layer]
   stairs?: string
   pitch?: number
@@ -79,7 +80,7 @@ const build = (run: Slice[], base: number, s: Seating, seed: number) => (out: Bu
   const next = random(seed)
   const c = (hex: string, by = 1) => new THREE.Color(hex).multiplyScalar(bright * by)
   const { tiers, full, roof, pitch = 1.05, share = 0.35 } = s
-  const [step, front, ends, stairs] = [c(s.steps ?? '#8f8a80'), c(s.front ?? '#b9bbb8'), c(s.ends ?? '#8d9290'), c(s.stairs ?? '#a5a198')]
+  const [step, front, stairs] = [c(s.steps ?? '#8f8a80'), c(s.front ?? '#b9bbb8'), c(s.stairs ?? '#a5a198')]
   const [back, layer] = s.back ?? ['#8b9094', 'truss']
   const hollow = c(s.steps ?? '#8f8a80', 0.35)
   const fans = s.shirts?.map((hex) => new THREE.Color(hex))
@@ -136,14 +137,45 @@ const build = (run: Slice[], base: number, s: Seating, seed: number) => (out: Bu
     h0 = floor + t.rise
   })
   out.kind = layerOf('plain')
-  for (const i of [0, run.length - 1]) {
-    let [d, h] = [0, 0]
+  /** How high the rows stand above the ground `d` metres back. */
+  const slope = (d: number) => {
+    let [from, h] = [0, 0]
     for (const t of tiers) {
       h += t.lift
-      const e = d + t.walk + t.deep
-      out.quad(at(i, d, -1.5), at(i, e, -1.5), at(i, e, h + t.rise + 1.1), at(i, d + t.walk, h + 0.9), ends)
-      d = e
+      if (d <= from + t.walk + t.deep + 1e-6) return h + (Math.max(0, d - from - t.walk) / t.deep) * t.rise
+      from += t.walk + t.deep
       h += t.rise
+    }
+    return h
+  }
+  for (const i of [0, run.length - 1]) {
+    if (s.ends) {
+      let [d, h] = [0, 0]
+      for (const t of tiers) {
+        h += t.lift
+        const e = d + t.walk + t.deep
+        out.quad(at(i, d, -1.5), at(i, e, -1.5), at(i, e, h + t.rise + 1.1), at(i, d + t.walk, h + 0.9), c(s.ends))
+        d = e
+        h += t.rise
+      }
+      continue
+    }
+    // Posts under the rows, braces between them, and a railing beside the last seats. All flat, as an end is seen from the side.
+    const steel = c(s.frame ?? '#a2a8ab')
+    const strut = (d0: number, h0: number, d1: number, h1: number, wide: number) => {
+      const long = Math.hypot(d1 - d0, h1 - h0) || 1
+      const [u, v] = [((h0 - h1) / long) * (wide / 2), ((d1 - d0) / long) * (wide / 2)]
+      out.quad(at(i, d0 - u, h0 - v), at(i, d1 - u, h1 - v), at(i, d1 + u, h1 + v), at(i, d0 + u, h0 + v), steel)
+    }
+    const n = Math.max(2, Math.round(deep / 3.4))
+    for (let k = 0; k <= n; k++) {
+      const [d, e] = [(deep * k) / n, (deep * (k + 1)) / n]
+      const [low, high] = [slope(d), slope(e)]
+      strut(d, -1.5, d, low + 1.1, 0.13)
+      if (k === n) break
+      strut(d, low - 0.12, e, high - 0.12, 0.32)
+      strut(d, low + 1.05, e, high + 1.05, 0.1)
+      if (high > 1.8) strut(d, k % 2 ? low - 0.2 : 0.1, e, k % 2 ? 0.1 : high - 0.2, 0.09)
     }
   }
   const bar = (a: Point, b: Point, wide: number, color: THREE.Color) => {

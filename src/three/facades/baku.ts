@@ -20,9 +20,9 @@ const [SLATE, COPPER, WOOD, WHITE] = ['#767d84', '#6fae9f', '#6d4630', '#ebe6da'
 
 const stone: Look = {
   bay: 3.5, wall: SAND, trim: '#ddcba4', frame: '#5b4a3c', finish: 'ashlar', cornice: 0.7, top: 'blocks', topHigh: 1.1, roof: { form: 'flat' },
-  rows: [r('shopArch', 4.8, rustic), r('hood', 4.3, { ...iron(3), course: true }), r('round', 4.1, iron(3))], back: 'bare',
+  rows: [r('shopArch', 4.8, rustic), r('wreath', 4.3, { ...iron(3), course: true }), r('round', 4.1, { posts: 'slim', ...iron(3) })], back: 'bare', flanks: true,
 }
-const flats: Look = { ...stone, bay: 3.4, wall: PALE, trim: '#e4dcc6', frame: '#e3e0d8', cornice: 0.8, top: undefined, rows: [r('shop', 4.6, rustic), r('rect', 3.4), r('wide', 3.3, iron(3)), r('rect', 3.3, iron(4)), r('small', 3.2)] }
+const flats: Look = { ...stone, bay: 3.5, wall: PALE, trim: '#e4dcc6', frame: '#e3e0d8', cornice: 1, top: undefined, rows: [r('pillars', 4.6, rustic), r('hood', 3.5, { course: true, ...iron(4) }), r('rect', 3.4, { ...iron(4), course: true }), r('pair', 3.4, { posts: 'slim', ...iron(4) }), r('under', 3.2)] }
 const tower: Look = { bay: 3.6, rows: [r('shop', 4.6), r('wide', 3.15), r('porch', 3.15), r('wide', 3.15)], wall: '#d6c7a8', trim: '#e6dcc6', frame: '#4a4b4c', finish: 'render', cornice: 0.5, roof: { form: 'flat' }, back: 'bare' }
 const glass: Look = { bay: 4, rows: [r('shop', 5), r('curtain', 3.5)], wall: '#6f8ea8', trim: '#c9d3da', frame: '#45688c', finish: 'panels', cornice: 0, top: 'plain', roof: { form: 'flat' } }
 const old: Look = { bay: 3.6, rows: [r('shopLow', 3.6), r('bare', 3.3, { ...iron(3) }), r('round', 3.3)], wall: '#c9ad7b', trim: '#d8c396', frame: '#5b4431', finish: 'lime', cornice: 0.3, roof: { form: 'flat' }, back: 'bare' }
@@ -31,11 +31,19 @@ const wall: Look = { bay: 4.8, rows: [r('blank', 6.4), r('slits', 3)], wall: '#c
 const looks: Record<string, Look> = {
   stone, flats, tower, glass, old, wall,
   /** Two and three storey houses of the oil years. */
-  low: { ...stone, wall: '#c9b088', rows: [r('shop', 4.4, { course: true }), r('hood', 4.2, iron(4))], topHigh: 0.9 },
-  three: { ...stone, wall: '#d0b688', rows: [r('shop', 4.6, { ...rustic }), r('gable', 4.3, { ...iron(4), course: true }), r('rect', 4, iron(2))] },
-  mansard: { ...stone, wall: CREAM, top: undefined, cornice: 0.8, roof: { form: 'mansard', h: 3.6, color: SLATE, dormers: 1.5, lean: 1.8 } },
+  low: { ...stone, wall: '#c9b088', rows: [r('stalls', 4.4, { course: true }), r('wreath', 4.2, { posts: 'slim', ...iron(4) })], topHigh: 0.9 },
+  three: { ...stone, wall: '#d0b688', rows: [r('pillars', 4.6, rustic), r('gable', 4.3, { ...iron(4), course: true }), r('rect', 4, { posts: 'slim', ...iron(2) })] },
+  mansard: { ...stone, wall: CREAM, top: undefined, cornice: 0.8, roof: { form: 'mansard', h: 3.6, color: SLATE, dormers: 1.5, lean: 1.8, deck: true } },
+  /** Broad pillars with leaves at their heads, and between them two arches to a bay. */
+  palace: { ...stone, bay: 4.8, trim: '#e6d9b6', cornice: 1.1, top: 'posts', topHigh: 0.9, rows: [r('fan', 5, rustic), r('twin', 4.4, { posts: 'broad', course: true, balcony: { every: 4, sort: 'stone' } }), r('twin', 4.2, { posts: 'broad' })] },
+  /** Closed wooden balconies one above the other, as over many streets of the centre. */
+  bays: { ...stone, bay: 3.4, wall: '#d0b688', frame: WOOD, cornice: 0.9, top: undefined, rows: [r('stalls', 4.5, rustic), r('hood', 4, { course: true, balcony: { every: 4, sort: 'glazed' } }), r('rect', 3.9, { course: true, balcony: { every: 4, sort: 'glazed' } }), r('round', 3.6, iron(4))] },
+  /** Balconies on every floor in the same bays, and carving over the windows between them. */
+  rich: { ...stone, bay: 3.3, wall: GOLD, trim: '#e2cd9c', cornice: 1, top: 'blocks', rows: [r('fan', 4.8, rustic), r('wreath', 4.1, { course: true, ...iron(2) }), r('arch', 4, { posts: 'slim', course: true, ...iron(4) }), r('triple', 3.6)] },
+  /** Built after the war: a loggia in every third bay, belts between the floors, and a deep cornice. */
+  loggias: { ...stone, bay: 3.6, wall: PALE, trim: '#ece4d0', cornice: 1.3, top: undefined, rows: [r('pillars', 4.8, rustic), r('rect', 3.5, { course: true, every: [3, 'arch'], balcony: { every: 3, sort: 'stone' } }), r('pair', 3.4, { every: [3, 'arch'], balcony: { every: 3, sort: 'stone' } }), r('rect', 3.4, { course: true, every: [3, 'arch'], balcony: { every: 3, sort: 'stone' } }), r('triple', 3.3)] },
   /** Tall blocks of the last twenty years that were given old clothes. */
-  dressed: { ...tower, wall: CREAM, rows: [r('shopArch', 5, rustic), r('rect', 3.3), r('wide', 3.2, iron(3)), r('round', 3.3)], cornice: 0.8, finish: 'ashlar', roof: { form: 'mansard', h: 3.4, color: SLATE, dormers: 2, lean: 1.6 } },
+  dressed: { ...tower, wall: CREAM, rows: [r('fan', 5, rustic), r('rect', 3.3, { course: true }), r('wide', 3.2, iron(3)), r('pair', 3.2, { course: true, ...iron(3) }), r('round', 3.3)], cornice: 0.9, finish: 'ashlar', roof: { form: 'mansard', h: 3.4, color: SLATE, dormers: 2, lean: 1.6, deck: true } },
 }
 
 const buildings: Building[] = [
@@ -75,15 +83,15 @@ const buildings: Building[] = [
 
   // Khagani Street.
   // 10.6L, 11.0L
-  { at: [239, -334], like: 'flats', sure: 'part', wall: '#d2c19c', rows: [r('shop', 4.4, rustic), r('hood', 3.4), r('rect', 3.3, iron(3)), r('small', 3)] },
+  { at: [239, -334], like: 'loggias', sure: 'part', wall: '#d2c19c', rows: [r('pillars', 4.4, rustic), r('hood', 3.4, { course: true, ...iron(3) }), r('rect', 3.3, { posts: 'slim', ...iron(3) }), r('small', 3)] },
   { at: [176, -330], like: 'flats', sure: 'part', wall: CREAM },
   // 11.5R, 11.6R
-  { at: [201, -379], like: 'low', sure: 'street' },
-  { at: [75, -373], like: 'three', sure: 'part', wall: '#c4ae86', rows: [r('shop', 4.6, rustic), r('hood', 4, iron(4)), r('rect', 3.7)] },
+  { at: [201, -379], like: 'bays', sure: 'street', rows: [r('stalls', 4.4, rustic), r('hood', 4.2, { balcony: { every: 4, sort: 'glazed' } })] },
+  { at: [75, -373], like: 'three', sure: 'part', wall: '#c4ae86', rows: [r('stalls', 4.6, rustic), r('wreath', 4, { course: true, ...iron(3) }), r('round', 3.7, { posts: 'slim', ...iron(3) })] },
   // 12.8L Slabs of twelve storeys behind shops of three.
-  { at: [116, -307], like: 'three', sure: 'street', wall: PALE },
+  { at: [116, -307], like: 'palace', sure: 'street', wall: PALE },
   { at: [124, -278], like: 'tower', sure: 'part', rows: [r('shop', 4.6), ...Array.from({ length: 11 }, (_, i) => r(i % 2 ? 'porch' : 'strip', 3.1))] },
-  { at: [47, -280], like: 'three', sure: 'street', wall: '#cdbb98' },
+  { at: [47, -280], like: 'bays', sure: 'street', wall: '#cdbb98', rows: [r('fan', 4.6, rustic), r('hood', 4.3, { course: true, balcony: { every: 4, sort: 'glazed' } }), r('rect', 4, { balcony: { every: 4, sort: 'glazed' } })] },
   { at: [66, -258], like: 'tower', sure: 'part', wall: '#cfc6b4', rows: [r('shop', 4.6), ...Array.from({ length: 11 }, (_, i) => r(i % 2 ? 'porch' : 'strip', 3.1))] },
   // 14.2L
   { at: [-8, -256], like: 'tower', sure: 'part', wall: '#cbb792', rows: [r('shop', 4.8, rustic), ...Array.from({ length: 7 }, (_, i) => r(i % 3 ? 'wide' : 'porch', 3.15))] },
@@ -96,9 +104,9 @@ const buildings: Building[] = [
   // 14.4R The office tower behind it: a grid of white frames with dark glass.
   { at: [25, -360], like: 'glass', sure: 'photo', wall: '#dfe2e2', trim: '#e9ebea', frame: '#2f4257', bay: 3.4, rows: [r('shop', 5), ...Array.from({ length: 17 }, () => r('office', 3.5)), r('curtain', 4)] },
   // 14.4R, 15.6R The low houses in front of it.
-  { at: [13, -322], like: 'low', sure: 'part', rows: [r('shop', 4.2, rustic), r('hood', 3.6), r('round', 3.4)] },
+  { at: [13, -322], like: 'rich', sure: 'part', rows: [r('stalls', 4.2, rustic), r('wreath', 3.6, { course: true, ...iron(3) }), r('round', 3.4)] },
   { at: [-19, -298], like: 'low', sure: 'photo', wall: '#c7b591', rows: [r('shopArch', 4.5, rustic), r('arch', 4.6, iron(4))] },
-  { at: [-21, -337], like: 'low', sure: 'part' },
+  { at: [-21, -337], like: 'three', sure: 'part', rows: [r('fan', 4.6, rustic), r('arch', 4.2, { posts: 'slim' })] },
   { at: [-50, -320], like: 'low', sure: 'part' },
   // 16.6R A school of the thirties.
   { at: [-118, -282], like: 'flats', sure: 'photo', wall: '#d5c7a8', bay: 3.8, rows: [r('rect', 3.8, rustic), r('wide', 3.7), r('wide', 3.7), r('wide', 3.6)] },
@@ -108,10 +116,10 @@ const buildings: Building[] = [
   { at: [-219, -217], like: 'three', sure: 'photo', wall: '#c2ab84', frame: WOOD, rows: [r('shop', 4), r('rect', 3.7, { balcony: { every: 3, sort: 'glazed' } }), r('rect', 3.6, iron(3))] },
   { at: [-246, -203], like: 'low', sure: 'part', wall: '#c8b48c' },
   // 17.2L to 20L Houses across from the garden.
-  { at: [-88, -211], like: 'low', sure: 'part', wall: '#cdb88f', rows: [r('shop', 4.4, rustic), r('hood', 4.4, iron(3))] },
-  { at: [-168, -174], like: 'low', sure: 'street' },
+  { at: [-88, -211], like: 'low', sure: 'part', wall: '#cdb88f', rows: [r('fan', 4.4, rustic), r('wreath', 4.4, { posts: 'slim', ...iron(3) })] },
+  { at: [-168, -174], like: 'bays', sure: 'street', rows: [r('shopArch', 4.4, rustic), r('gable', 4.2, { balcony: { every: 3, sort: 'glazed' } })] },
   { at: [-200, -183], like: 'low', sure: 'part', wall: '#d4c19a' },
-  { at: [-259, -155], like: 'low', sure: 'street', wall: '#c9b58f' },
+  { at: [-259, -155], like: 'palace', sure: 'street', wall: '#c9b58f', rows: [r('fan', 4.6, rustic), r('twin', 4.2, { posts: 'broad' })] },
   { at: [-293, -113], like: 'low', sure: 'street' },
   // 19.5R Number 33: ochre, with arched loggias, little columns and a curved pediment.
   {
@@ -217,7 +225,7 @@ const buildings: Building[] = [
     parts: i ? [] : [{ on: [-716, 283], wide: 7.5, sides: 10, out: 1.8, rows: [r('shop', 4.6), r('round', 3.8), r('round', 3.8), r('round', 3.6), r('arch', 3.8)], roof: { form: 'dome', h: 3.8, color: '#3f4b63', spike: 2.4 } }],
   })),
   // 34.0R Number 17.
-  { at: [-813, 297], like: 'three', sure: 'part', wall: '#cdb98f' },
+  { at: [-813, 297], like: 'rich', sure: 'part', wall: '#cdb98f', rows: [r('fan', 4.6, rustic), r('wreath', 4.3, { course: true, ...iron(3) }), r('round', 4, { posts: 'slim', ...iron(3) })] },
   // 35.4R, 36.5R Neftchilar 121: cream, a curved attic over the corner, then a long lower wing.
   {
     at: [-791, 387], like: 'stone', sure: 'photo', wall: CREAM, trim: '#efe5cb', rows: [r('shopArch', 4.6, rustic), r('hood', 3.9, iron(3)), r('gable', 3.8, { course: true }), r('rect', 3.4)],
@@ -231,7 +239,7 @@ const buildings: Building[] = [
     parts: [{ on: [-868, 463], wide: 8, sides: 8, out: 1, rows: [r('door', 5.2), r('arch', 4.4), r('arch', 4.4), r('bull', 3), r('round', 2.6)], roof: { form: 'dome', h: 3.8, color: '#8a9298', spike: 2.6 } }],
   },
   // 38.9R, 40.2R Neftchilar 111 to 113: golden stone, round corner turrets, a big arched gable amid grey roofs.
-  { at: [-952, 510], like: 'stone', sure: 'part', wall: '#cdb384', rows: [r('shopArch', 4.6, rustic), r('hood', 4, iron(3))] },
+  { at: [-952, 510], like: 'stone', sure: 'part', wall: '#cdb384', rows: [r('shopArch', 4.6, rustic), r('wreath', 4, { posts: 'slim', ...iron(3) })] },
   {
     at: [-982, 534], like: 'mansard', sure: 'photo', wall: GOLD, trim: '#ddc592', bay: 3.4, rows: [r('shopArch', 5, rustic), r('arch', 4.1, { posts: 'flat', ...iron(3) }), r('hood', 3.9, { posts: 'flat' }), r('round', 3.6, { posts: 'flat' })], roof: { form: 'mansard', h: 3.8, color: SLATE, dormers: 1.2, lean: 2 },
     parts: [
@@ -256,11 +264,11 @@ const buildings: Building[] = [
   // 43.0L, 43.6L
   { at: [-1117, 570], like: 'three', sure: 'photo', wall: '#d8c190', rows: [r('shop', 4.6, rustic), r('hood', 3.9, iron(2)), r('round', 3.8)] },
   { at: [-1125, 556], like: 'three', sure: 'photo', wall: '#d9c8a2', frame: WOOD, rows: [r('shopArch', 4.6, rustic), r('gable', 3.9, { balcony: { every: 3, sort: 'glazed' } }), r('rect', 3.7, iron(2))] },
-  // 45.2L Numbers 9 to 19: a base of big stones with low wide arches and lamps on iron arms, then arched
-  // windows in pairs between flat pillars with leaves at their heads.
+  // 45.2L Numbers 9 to 19: a base of big stones with a fan of glass over each shop and lamps on iron arms,
+  // then arched windows in pairs over sunk panels, between broad pillars with leaves at their heads.
   {
-    at: [-1136, 505], like: 'stone', sure: 'photo', wall: '#cdb68b', trim: '#ddcba2', frame: '#4a3a2e', bay: 3.9, cornice: 1.1,
-    rows: [r('shopLow', 4.9, { finish: 'rustic', course: true, lamps: 2, middle: 'portal' }), r('arches', 4.5, { posts: 'broad', course: true, balcony: { every: 5, sort: 'stone', people: true } }), r('arches', 4.2, { posts: 'broad' })], top: 'posts', topHigh: 0.9,
+    at: [-1136, 505], like: 'stone', sure: 'photo', wall: '#cbb488', trim: '#ebdfbf', frame: '#4a3a2e', bay: 4.7, cornice: 1.2,
+    rows: [r('fan', 5.2, { ...rustic, posts: 'flat', lamps: 2, middle: 'portal' }), r('twin', 4.6, { posts: 'broad', course: true, balcony: { every: 5, sort: 'stone', people: true } }), r('twin', 4.4, { posts: 'broad' })], top: 'posts', topHigh: 0.9,
     parts: [{ on: [-1137, 527], wide: 5, out: 0.5, deep: 3, bay: 2.5, gable: ['arch', 2.6] }, { on: [-1129, 487], wide: 5, out: 0.5, deep: 3, bay: 2.5, gable: ['arch', 2.6] }],
   },
   // 43.4R The house at the tip: a round tower ringed by balconies, with a white bell turret.
@@ -271,7 +279,7 @@ const buildings: Building[] = [
   { at: [-1075, 525], like: 'stone', sure: 'part', wall: '#d6c08f', rows: [r('shop', 4.6, rustic), r('hood', 3.8, iron(3)), r('rect', 3.7, iron(3)), r('round', 3.5)] },
   // 44.9R Number 6: pale, with groups of balconies that are brown underneath.
   { at: [-1109, 496], like: 'stone', sure: 'photo', wall: '#ddd2ba', frame: '#5c4433', bay: 3.2, rows: [r('shop', 4.6, rustic), r('rect', 3.7, { balcony: { every: 4, wide: 3, people: true } }), r('rect', 3.6, { balcony: { every: 4, wide: 3, people: true } }), r('rect', 3.4)] },
-  { at: [-1084, 482], like: 'flats', sure: 'street', wall: '#d3c39d' },
+  { at: [-1084, 482], like: 'loggias', sure: 'street', wall: '#d3c39d' },
   // 45.2R The old cinema: blunt battlements, brown louvres in tall windows.
   ...([[-1133, 415], [-1137, 409]] as [number, number][]).map((at): Building => ({ at, like: 'stone', sure: 'photo', wall: '#cfb98c', trim: '#d8c69c', frame: '#6a4630', bay: 3.8, cornice: 0.5, top: 'teeth', topHigh: 1.5, rows: [r('door', 4.6, rustic), r('fins', 4.6, { posts: 'flat' }), r('small', 3.2, { posts: 'flat' })] })),
   // 46.0R Numbers 23 to 27: arched upper windows, small balconies with people on them, and creeper round the narrow end.
@@ -284,7 +292,7 @@ const buildings: Building[] = [
   { at: [-1210, 389], like: 'stone', sure: 'photo', wall: '#d3c49c', trim: '#dfd3b2', frame: '#4d4a46', bay: 3.8, cornice: 0.9, top: 'plain', topHigh: 0.8, rows: [r('wide', 4.6, { ...rustic, middle: 'door' }), r('rect', 3.6, { course: true, balcony: { every: 6, wide: 3, people: true } }), r('rect', 3.5), r('arch', 4.4), r('small', 2.9)] },
 
   // 48R The trade unions. No clear picture was found.
-  { at: [-1222, 358], like: 'flats', sure: 'street', wall: '#cdbd97', rows: [r('rect', 4.6, rustic), r('hood', 3.9, { course: true }), r('rect', 3.7), r('rect', 3.6)] },
+  { at: [-1222, 358], like: 'flats', sure: 'street', wall: '#cdbd97', rows: [r('rect', 4.6, { ...rustic, middle: 'door' }), r('hood', 3.9, { posts: 'broad', course: true }), r('pair', 3.7, { posts: 'broad' }), r('round', 3.6, { posts: 'broad' })], bay: 4, cornice: 1.1, top: 'posts' },
   // 48.0R The literature museum: tiles, six tall pointed niches with statues, and an open gallery above.
   ...([[-1231, 301], [-1202, 299]] as [number, number][]).map((at): Building => ({
     at, like: 'stone', sure: 'photo', wall: '#c5bc9c', trim: '#7fa9a8', frame: '#3b4b50', bay: 5, cornice: 0.8, top: 'spikes', topHigh: 1.2,
@@ -298,8 +306,8 @@ const buildings: Building[] = [
     parts: [{ on: [-1411, 392], wide: 16, deep: 5, out: 1.6, bay: 5.3, rows: [r('openArch', 6.4, { deep: 3, behind: 'door' }), ...Array.from({ length: 5 }, () => r('openPosts', 3.45, { deep: 1.6, behind: 'pair', ...rail })), r('triple', 3.4)] }],
   },
   // 51.4R, 52.2R
-  { at: [-1485, 395], like: 'low', sure: 'part', wall: '#cdb88f', rows: [r('shop', 4.6, rustic), r('hood', 4, iron(3)), r('round', 3.6)] },
-  { at: [-1508, 403], like: 'low', sure: 'street' },
+  { at: [-1485, 395], like: 'low', sure: 'part', wall: '#cdb88f', rows: [r('stalls', 4.6, rustic), r('wreath', 4, { course: true, ...iron(3) }), r('round', 3.6, { posts: 'slim' })] },
+  { at: [-1508, 403], like: 'bays', sure: 'street', rows: [r('fan', 4.4, rustic), r('hood', 4.2, { balcony: { every: 4, sort: 'glazed' } })] },
   // 52.0L The Ismailiyya palace: Venetian gothic in golden stone.
   {
     at: [-1442, 467], like: 'stone', sure: 'photo', wall: '#cfb27c', trim: '#dcc392', frame: '#5b4430', bay: 5, cornice: 0.9, top: 'spikes', topHigh: 2.2,
@@ -358,7 +366,7 @@ const buildings: Building[] = [
   { at: [-1627, 748], like: 'glass', sure: 'photo', wall: '#8fb0b8', frame: '#5d7f8a', bay: 3, rows: [r('curtain', 1.4)], top: undefined, roof: { form: 'cone', h: 8, color: '#8fb3bd' } },
   // 59.0R Number 31: eight storeys, new and beige.
   ...([[-1713, 744], [-1710, 788]] as [number, number][]).map((at): Building => ({ at, like: 'tower', sure: 'photo', wall: '#d4c3a0', finish: 'ashlar', rows: [r('shop', 5, rustic), ...Array.from({ length: 6 }, (_, i) => r(i % 2 ? 'wide' : 'pair', 3.3)), r('round', 3.4)], cornice: 0.8 })),
-  { at: [-1744, 803], like: 'flats', sure: 'street' },
+  { at: [-1744, 803], like: 'loggias', sure: 'street' },
   // 60.4R Number 27: ten bays of grey-beige stone.
   { at: [-1753, 833], like: 'three', sure: 'photo', wall: '#c4b797', bay: 3.6, rows: [r('round', 4.6, rustic), r('gable', 4.2, { ...iron(3), course: true }), r('hood', 4)], top: 'posts' },
   { at: [-1738, 865], like: 'flats', sure: 'street', wall: '#d3c5a5' },
@@ -399,7 +407,7 @@ const buildings: Building[] = [
 
   // Azneft Square.
   // 66.0R
-  { at: [-1520, 1129], like: 'flats', sure: 'part', wall: '#d6c7a4', rows: [r('shop', 4.8, rustic), r('rect', 3.6, iron(3)), r('wide', 3.4, iron(3)), r('rect', 3.4), r('small', 3)] },
+  { at: [-1520, 1129], like: 'flats', sure: 'part', wall: '#d6c7a4', rows: [r('fan', 4.8, rustic), r('wreath', 3.6, { course: true, ...iron(3) }), r('pair', 3.4, { posts: 'slim', ...iron(3) }), r('rect', 3.4, { posts: 'slim', course: true }), r('under', 3)] },
   // 67.4R Eight storeys of golden stone, tall flat pillars and a grey cupola on the round corner.
   {
     at: [-1457, 1128], like: 'stone', sure: 'photo', wall: '#c7a870', trim: '#d9bf8c', frame: '#4d3f33', bay: 3.5, cornice: 1.2, rows: [r('shopArch', 5.4, rustic), r('rect', 3.6, { course: true }), r('rect', 3.4, { posts: 'flat' }), r('hood', 3.4, { posts: 'flat' }), r('rect', 3.4, { posts: 'flat' }), r('round', 3.6, { posts: 'flat', course: true }), r('small', 3)], top: 'posts',
@@ -418,7 +426,7 @@ const buildings: Building[] = [
   {
     at: [-1355, 1023], like: 'dressed', sure: 'photo', wall: '#d2bd90', trim: '#e2d2ab', frame: '#4a4038', bay: 4.4, cornice: 1, finish: 'ashlar',
     rows: [r('openArch', 6.6, { deep: 3.4, behind: 'shop', finish: 'rustic', course: true }), r('pair', 3.7, { course: true, ...rail }), r('pair', 3.4), r('pair', 3.4, iron(2)), r('pair', 3.4), r('pair', 3.4, iron(2)), r('round', 3.6, { course: true })],
-    roof: { form: 'mansard', h: 4.4, color: COPPER, dormers: 1, lean: 2.4 },
+    roof: { form: 'mansard', h: 4.4, color: COPPER, dormers: 1, lean: 3.4 },
     parts: ([[-1311, 986], [-1321, 1002], [-1346, 1057], [-1348, 957]] as const).map((on) => ({ on, wide: 11, out: 0.9, deep: 10, bay: 3.7, rows: [r('openArch', 6.6, { deep: 2, behind: 'shop' }), r('pair', 3.7, rail), r('pair', 3.4), r('pair', 3.4, iron(2)), r('pair', 3.4), r('pair', 3.4), r('round', 3.6), r('triple', 3.6)], roof: { form: 'dome' as const, h: 4.6, color: COPPER, spike: 3 } })),
   },
 
@@ -444,7 +452,7 @@ const buildings: Building[] = [
     parts: [{ on: [-1202, 852], wide: 13, out: 1, deep: 9, bay: 4.3, rows: [r('shopArch', 4.8, rustic), r('openMoor', 4, { deep: 1.5, behind: 'pair', ...rail }), r('triple', 3.8, long), r('triple', 3.8, long), r('arches', 3.4), r('openMoor', 4, { deep: 1.5, behind: 'bare' })], top: 'teeth', topHigh: 1.2 }],
   },
   // 75.0L Number 93.
-  { at: [-1158, 794], like: 'stone', sure: 'part', wall: '#d2be92', rows: [r('shopArch', 4.6, rustic), r('hood', 4, iron(2)), r('round', 3.7)] },
+  { at: [-1158, 794], like: 'stone', sure: 'part', wall: '#d2be92', rows: [r('shopArch', 4.6, rustic), r('wreath', 4, { course: true, ...iron(2) }), r('round', 3.7, { posts: 'slim' })] },
   // 76.6L Number 103: gothic gable with spikes, a lantern over the round corner.
   {
     at: [-1107, 706], like: 'stone', sure: 'photo', wall: '#d6ccb2', trim: '#e6dec8', bay: 3.3, cornice: 0.8, top: 'spikes', topHigh: 1.4, rows: [r('shopArch', 4.8, rustic), r('arches', 3.8, iron(3)), r('moor', 3.7, { ...iron(2), course: true }), r('arches', 3.6), r('triple', 3.3)],
@@ -466,8 +474,8 @@ const buildings: Building[] = [
   { at: [-511, 417], like: 'glass', sure: 'photo', wall: '#b9ae9a', frame: '#4f8fa8', rows: [r('blank', 4.6), r('curtain', 4), r('curtain', 4)] },
   { at: [-438, 344], like: 'low', sure: 'street', wall: PALE },
   // 88.0L
-  { at: [-591, 303], like: 'three', sure: 'part', wall: '#cfbd94' },
-  { at: [-444, 204], like: 'flats', sure: 'street', wall: '#cbb891' },
+  { at: [-591, 303], like: 'rich', sure: 'part', wall: '#cfbd94', rows: [r('stalls', 4.6, rustic), r('wreath', 4.3, { course: true, ...iron(2) }), r('arch', 4, { posts: 'slim' })] },
+  { at: [-444, 204], like: 'loggias', sure: 'street', wall: '#cbb891' },
   // 91.0L Number 129: columns on the corner under a blue-grey dome.
   {
     at: [-417, 241], like: 'mansard', sure: 'part', wall: '#dccfae', trim: '#efe7d0', rows: [r('shopArch', 4.8, rustic), r('hood', 4, iron(3)), r('arch', 3.9, { posts: 'round' }), r('rect', 3.4)], roof: { form: 'mansard', h: 3.6, color: '#66717c', dormers: 1.4, lean: 1.9 },
@@ -483,9 +491,12 @@ const buildings: Building[] = [
   })),
 ]
 
+/** A steep roof is metal on its slopes alone. From the air a pale deck lies between them, on the hotel as on all others. */
+const decked = (b: Building): Building => (b.roof?.form === 'mansard' ? { ...b, roof: { deck: true, ...b.roof } } : b)
+
 export const baku: Town = {
   looks,
-  buildings,
+  buildings: buildings.map(decked),
   walls: [
     // 64R A yard between the museum and the square, which the picture from above shows without a building. How its wall looks is not known.
     { like: 'stone', thick: 0.6, sure: 'street', wall: '#cbb88f', bay: 4, cornice: 0.25, top: 'blocks', topHigh: 0.5, rows: [r('blank', 2.9, { posts: 'flat' })], path: [[-1596, 1018.5], [-1586, 1023.5], [-1576, 1028.5], [-1566, 1033.5], [-1556, 1039], [-1546, 1044.5], [-1536, 1050.5]] },
@@ -506,18 +517,18 @@ export const baku: Town = {
   /** Sheet metal in greys, some of it painted red or gone green, as pictures from the air show. */
   roofs: [null, null, ...(['#6f7679', '#7d4a3c', '#4d5258', '#6f9a8a', '#85898a', '#8a5a48'].map((color) => ({ form: 'hip' as const, h: 2.6, lean: 5, color })))],
   streets: [
-    { from: 0, to: 8, side: 1, looks: ['tower', 'dressed'], walls: ['#d6c7a8', '#cdbb98', '#dcd3bf'] },
-    { from: 0, to: 9, looks: ['low'], walls: [PALE] },
-    { from: 9, to: 14.4, looks: ['three', 'flats', 'low'], walls: [SAND, '#c9b28a', PALE, '#d0bf9b'] },
-    { from: 14.4, to: 25, looks: ['low', 'three', 'low'], walls: [SAND, '#c4ad84', BROWN, '#d3c19b', GREY] },
-    { from: 25, to: 28.6, looks: ['three', 'flats', 'stone'], walls: [GOLD, SAND, '#d8c79f', '#bfa980'] },
-    { from: 28.6, to: 42, looks: ['stone', 'flats', 'mansard', 'three'], walls: [CREAM, SAND, '#d9ceb6', '#cdb98f', GOLD] },
+    { from: 0, to: 8, side: 1, looks: ['tower', 'dressed', 'loggias'], walls: ['#d6c7a8', '#cdbb98', '#dcd3bf'] },
+    { from: 0, to: 9, looks: ['low', 'bays'], walls: [PALE] },
+    { from: 9, to: 14.4, looks: ['three', 'loggias', 'rich', 'bays', 'flats'], walls: [SAND, '#c9b28a', PALE, '#d0bf9b'] },
+    { from: 14.4, to: 25, looks: ['low', 'bays', 'three', 'rich'], walls: [SAND, '#c4ad84', BROWN, '#d3c19b', GREY] },
+    { from: 25, to: 28.6, looks: ['rich', 'three', 'loggias', 'palace', 'stone'], walls: [GOLD, SAND, '#d8c79f', '#bfa980'] },
+    { from: 28.6, to: 42, looks: ['stone', 'loggias', 'mansard', 'palace', 'rich', 'bays'], walls: [CREAM, SAND, '#d9ceb6', '#cdb98f', GOLD] },
     { from: 42, to: 53, side: -1, looks: ['old'], walls: ['#c9ad7b', '#bfa372', '#d4bd90', '#d9c7a2'] },
-    { from: 42, to: 48, side: 1, looks: ['stone', 'three', 'flats'], walls: [SAND, '#d6c08f', PALE] },
-    { from: 48, to: 62.6, looks: ['three', 'mansard', 'stone', 'low'], walls: [CREAM, SAND, '#d2c7ac', '#cbb78e', '#d8d0bd'] },
-    { from: 62.6, to: 70, looks: ['stone', 'three', 'mansard'], walls: ['#c9b184', SAND, PALE] },
+    { from: 42, to: 48, side: 1, looks: ['stone', 'rich', 'loggias', 'palace'], walls: [SAND, '#d6c08f', PALE] },
+    { from: 48, to: 62.6, looks: ['three', 'mansard', 'rich', 'palace', 'bays', 'loggias'], walls: [CREAM, SAND, '#d2c7ac', '#cbb78e', '#d8d0bd'] },
+    { from: 62.6, to: 70, looks: ['palace', 'rich', 'mansard', 'loggias'], walls: ['#c9b184', SAND, PALE] },
     { from: 70, to: 78.5, side: -1, looks: ['old'], walls: ['#c9ad7b', '#bfa372', '#d4bd90', '#d9c7a2'] },
     { from: 70, to: 100, side: 1, looks: ['low'], walls: [WHITE, PALE] },
-    { from: 78.5, to: 100, looks: ['stone', 'flats', 'mansard', 'three'], walls: [CREAM, SAND, '#cbb891', '#d9ceb6'] },
+    { from: 78.5, to: 100, looks: ['stone', 'loggias', 'mansard', 'palace', 'rich', 'three'], walls: [CREAM, SAND, '#cbb891', '#d9ceb6'] },
   ],
 }

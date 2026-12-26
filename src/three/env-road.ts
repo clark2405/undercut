@@ -553,7 +553,7 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
         face *= 0.95 + 0.1 * chance(day * 3.0 + strip2);
         float fresh = step(line, 40.0 + 90.0 * chance(day)) * step(0.62, chance(day + 7.0));
         face *= 1.0 - 0.17 * fresh;
-        // A few repaired patches with sealed edges.
+        // A few repaired patches, weathered until they hardly show.
         float lot = floor(along / 61.0);
         if (mended > 0.5 && chance(lot + 3.0) > 0.58) {
           vec2 mid = vec2((chance(lot) - 0.5) * 7.0, 61.0 * (0.3 + 0.4 * chance(lot + 1.0)));
@@ -562,8 +562,7 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
           float inner = min(gap.x, gap.y);
           float patch2 = clamp(inner / max(fwidth(inner), 0.0005) + 0.5, 0.0, 1.0);
           float sealed2 = stripe(inner, 0.0, 0.07 + 0.05 * near2.a, max(fwidth(inner), 0.0005));
-          face *= 1.0 - (chance(lot + 5.0) > 0.35 ? 0.22 : -0.14) * patch2 - 0.42 * sealed2;
-          gloss += 0.08 * sealed2;
+          face *= 1.0 - (chance(lot + 5.0) > 0.35 ? 0.09 : -0.06) * patch2 - 0.05 * sealed2;
         }
         // White lines at both edges.
         float rim = min(off + vRoad.z, vRoad.w - off);
