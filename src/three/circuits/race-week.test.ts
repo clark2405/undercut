@@ -75,6 +75,28 @@ describe.each(BUILT)('what only %s has, in %s', async (slug, id, fewest, wood) =
   })
 })
 
+describe('what flies over a circuit', async () => {
+  const course = new Course(await loadFromDisk('2026-miami'), JSON.parse(readFileSync('public/data/circuits/miami.json', 'utf8')))
+  const own = ownOf('miami')!
+  it('knows how high every tall thing in Miami is', () => {
+    const out = new Builder()
+    own.build!({ course, out, lamps: new Builder(), seats: new Builder(), bright: 0.66, night: false, level: (x, z) => course.survey(x, z).y, free: () => false })
+    const blocks = [...own.solids!(course), ...own.stands!(course, []).map((s) => s.block)]
+    const all = out.build().getAttribute('position')
+    const box = course.bounds()
+    const loose = new Set<string>()
+    for (let i = 0; i < all.count; i++) {
+      const [x, y, z] = [all.getX(i), all.getY(i), all.getZ(i)]
+      if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) continue
+      // Goal posts are the tallest thing that no camera has to know of.
+      const tall = y - course.survey(x, z).y - 14
+      const inStadium = Math.hypot(x - 150, z - 187) < 190
+      if (tall > 0 && !inStadium && !blocks.some((b) => b.h > tall && b.box.distanceToPoint(b.pts[0].clone().set(x, z)) < 9)) loose.add(`${x.toFixed()},${z.toFixed()}: ${tall.toFixed(1)}`)
+    }
+    expect([...loose]).toEqual([])
+  })
+})
+
 describe('walls behind beds', () => {
   it('reads metres between two rows, and nothing past them', () => {
     expect(reach([[2, 10], [4, 20]], 3)).toBe(15)

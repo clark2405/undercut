@@ -21,6 +21,8 @@ export interface CarState {
   slope: number
   visible: boolean
   brake: boolean
+  /** How bright the light at the back is, from 0 to 1. It follows the brakes when left out. */
+  lamp?: number
   speed: number
   tyre?: Tyre
   /** Front wheel angle in radians, positive to the left. Worked out from the path when left out. */
@@ -1720,7 +1722,7 @@ export class CarFleet {
       const slot = used[level]++
       const [body, wheels] = [this.bodies[level], this.wheels[level]]
       body.setMatrixAt(slot, this.car[i])
-      ;(body.geometry.getAttribute('car') as THREE.InstancedBufferAttribute).setXYZW(slot, i, s.brake ? 1 : 0, this.rolled[i].hands, i === this.boarded ? -1 : this.states.length + Math.min(s.gear ?? 0, GEARS.length - 1))
+      ;(body.geometry.getAttribute('car') as THREE.InstancedBufferAttribute).setXYZW(slot, i, s.lamp ?? (s.brake ? 1 : 0), this.rolled[i].hands, i === this.boarded ? -1 : this.states.length + Math.min(s.gear ?? 0, GEARS.length - 1))
       const compound = TYRES.indexOf(s.tyre ?? '?')
       const smear = Math.min(1, Math.max(0, (s.speed - 40) / 120))
       for (let k = 0; k < 4; k++) {

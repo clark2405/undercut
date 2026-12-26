@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { batteriesOf } from '../engine/battery'
 import type { Circuit } from '../engine/circuit'
 import { circuitSlug } from '../engine/circuit'
 import { Course } from '../engine/course'
@@ -22,6 +23,8 @@ import { World } from './world'
 
 /** Tallest a driver label gets on screen, in pixels. */
 const LABEL = 24
+/** Flashes a second of the light at the back of a car that charges its battery. */
+const FLASHES = 5
 
 /**
  * 'high' has shadows, and at night a glow round the lights. A device that was too slow for it
@@ -70,6 +73,7 @@ export class Stage {
   private world: World
   private light: Light
   private pits: PitLane
+  private batteries: ReturnType<typeof batteriesOf>
   /** Only used at night. By day the picture goes straight to the screen, which is quicker. */
   private composer: EffectComposer | null = null
   private fleet: CarFleet
@@ -87,6 +91,7 @@ export class Stage {
   /** Set when giving things up did not help, as on a phone that saves power by drawing 30 times a second. */
   private capped = false
   private rested = 0
+  private asked = 0
   private gone = false
   /** Milliseconds spent making the world. */
   private built: number
@@ -126,6 +131,7 @@ export class Stage {
       o.castShadow = o.receiveShadow = true
     })
     this.pits = new PitLane(this.course, replay, circuit)
+    this.batteries = batteriesOf(replay)
     this.light = new Light(this.renderer, this.scene, theme, replay.meta.rain.length > 0)
     // Adding or removing a light's shadows later would mean making every material again.
     this.light.shadows = quality === 'high'
@@ -246,7 +252,23 @@ export class Stage {
       return { ...p, visible: !course.isGone(car, t), brake, speed, gear, tyre: replay.currentTyre(car, t).tyre }
     })
     this.pits.adjust(states, t)
+    this.signal(states, t)
     return states
+  }
+
+  /** The light at the back of a 2026 car flashes fast while it charges its battery, and is dim otherwise. */
+  private signal(states: CarState[], t: number) {
+    const { batteries } = this
+    if (!batteries) return
+    // Each battery takes a few milliseconds to work out, so they come one by one.
+    if (++this.asked % 10 === 0) {
+      const next = states.findIndex((_, car) => !batteries.ready(car))
+      if (next >= 0) batteries.at(next, t)
+    }
+    const lit = !this.blur || (performance.now() / 1000) * FLASHES % 1 < 0.5
+    states.forEach((s, car) => {
+      s.lamp = lit && batteries.ready(car) && batteries.at(car, t).mode === 'recharge' ? 1 : 0.12
+    })
   }
 
   /** What the screen in the followed car's steering wheel shows. */
@@ -260,7 +282,7 @@ export class Stage {
       this.ahead = { car, at: now, t, leads: position === 1, gap: interval, lap: Math.min(replay.meta.totalLaps, Math.max(1, Math.floor(progress) + 1)) }
     }
     const { lap, leads, gap } = this.ahead
-    return { speed, gear, brake, throttle, lap, laps: replay.meta.totalLaps, leads, gap, tyreAge: replay.currentTyre(car, t).age }
+    return { speed, gear, brake, throttle, lap, laps: replay.meta.totalLaps, leads, gap, tyreAge: replay.currentTyre(car, t).age, charge: this.batteries?.at(car, t) }
   }
 
   /** Aims the camera and returns what it looks at, which is where the shadows have to be. */

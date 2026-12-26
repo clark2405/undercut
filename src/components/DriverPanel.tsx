@@ -1,10 +1,12 @@
 import { type CSSProperties, useMemo } from 'react'
 import { type Clock, useTime } from '../clock'
+import { batteriesOf } from '../engine/battery'
 import { comparableLaps } from '../engine/compare'
 import { pitStopsOf, stood } from '../engine/pitstops'
 import type { Replay } from '../engine/replay'
 import type { Lap } from '../engine/types'
 import { lapTime, pitText, stoodText, TYRE_NAME } from '../format'
+import { Battery } from './Battery'
 import { Dial } from './Dial'
 
 function stints(laps: Lap[]) {
@@ -33,6 +35,7 @@ export function DriverPanel({ replay, clock, car, following, rival, onCompare, o
   const tel = replay.telemetry(car, t)
   const status = replay.status(car, t)
   const live = status === 'running' || status === 'pit'
+  const charge = live ? batteriesOf(replay)?.at(car, t) : null
   const done = d.laps.filter((l) => l.end <= t)
   const last = done[done.length - 1]
   const timed = done.filter((l) => l.time !== null).map((l) => l.time!)
@@ -68,6 +71,7 @@ export function DriverPanel({ replay, clock, car, following, rival, onCompare, o
           <svg viewBox="0 0 24 24" width="20" height="20" className="line-icon" aria-hidden="true"><path d="M9.5 6l6 6-6 6" /></svg>
         </button>
       </div>
+      {charge && <Battery charge={charge} />}
       <dl>
         <div><dt>Last lap</dt><dd>{last ? lapTime(last.time) : '–'}</dd></div>
         <div><dt>Best lap</dt><dd>{timed.length ? lapTime(Math.min(...timed)) : '–'}</dd></div>

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { type Circuit, circuitSlug, type Scenery } from '../engine/circuit'
 import type { Course } from '../engine/course'
 import { addBuilding, addSkyline, type Block, builtMaterial, carved, fit, sphereMesh, untangled } from './env-buildings'
-import { crowdMaterial } from './crowd'
+import { crowdMaterial, crowdShadow } from './crowd'
 import { Onlookers, seated } from './onlookers'
 import { crisp, paintGeometry, paintMaterial, pieces } from './ground-paint'
 import { asMap, ownOf, type Paint, paintTexture, type Planted, type Own } from './circuits/own'
@@ -225,7 +225,13 @@ export class World {
 
     const next = random(9)
     const names: Paint[] = []
-    const plot = { course, out: town, lamps, seats, marks: names, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
+    const traps = scenery.sand.map((ring) => {
+      const pts = outline(ring)
+      return { pts, box: new THREE.Box2().setFromPoints(pts) }
+    })
+    const spot = new THREE.Vector2()
+    const gravel = (x: number, z: number) => traps.some((t) => t.box.containsPoint(spot.set(x, z)) && inside(t.pts, x, z))
+    const plot = { course, gravel, out: town, lamps, seats, marks: names, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
     let landmark: THREE.Mesh | null = null
     for (const house of houses) {
       if (slug === 'las-vegas' && house.h === 112 && fit(house.pts).long > 150) landmark = sphereMesh(house, this.clock)
@@ -286,7 +292,7 @@ export class World {
     }
     const sharp = [...(own?.paint ?? []).filter((p) => crisp(course, p)), ...names]
     const soft = (own?.paint ?? []).filter((p) => !sharp.includes(p))
-    const coat = soft.length ? paintTexture(course, soft) : undefined
+    const coat = soft.length || own?.mosaic ? paintTexture(course, soft, own?.mosaic) : undefined
     const land = landMaterial(this.look, this.place, coat)
     const { road, verge } = buildRoad(course, this.strip, lane, pitTar(slug))
     const plain = terrain(course, area, this.place.quay ? [] : this.water, this.level, this.place.slope)
@@ -304,7 +310,7 @@ export class World {
     this.add(near, built.material)
     this.add(town, built.material)
     const crowd = this.add(seats, crowdMaterial(theme, this.place.fans))
-    if (crowd) this.sitting = seated(crowd.geometry)
+    if (crowd) [this.sitting, crowd.customDepthMaterial] = [seated(crowd.geometry), crowdShadow()]
     const people = crowd && new Onlookers(crowd.geometry, night, this.place.fans)
     if (landmark) this.put(landmark, false)
     const dressed = fronts?.meshes(this.look.wet, this.look)

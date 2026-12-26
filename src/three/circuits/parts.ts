@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { addRow } from '../crowd'
+import { addGroup } from '../crowd'
 import type { Course } from '../../engine/course'
 import { type Block, fit } from '../env-buildings'
 import type { Span } from '../env-far'
@@ -287,9 +287,9 @@ const CHAIRS = ['#1f3f78', '#2f3a35', '#7a2a26']
 
 /**
  * People who watch from the grass in small groups, on rugs and folding chairs, looking at the road. Half of them wear
- * one of `clothes`, the others what people wear at this circuit. On `sand` they sit low, without chairs.
+ * one of `clothes`, the others what people wear at this circuit.
  */
-export function picnic(site: Site, spots: readonly Spot[], seed: number, clothes: readonly string[], sand = false) {
+export function picnic(site: Site, spots: readonly Spot[], seed: number, clothes: readonly string[]) {
   const next = random(seed)
   const worn = clothes.map((c) => new THREE.Color(c))
   const [rugs, chairs] = [RUGS, CHAIRS].map((list) => list.map((c) => new THREE.Color(c).multiplyScalar(site.bright)))
@@ -310,11 +310,13 @@ export function picnic(site: Site, spots: readonly Spot[], seed: number, clothes
       const half = 0.5 + Math.floor(next() * 3) * 0.25
       const a = turn + (next() - 0.5) * 0.5
       const [c, s] = [Math.cos(a), Math.sin(a)]
-      const chair = !sand && next() < 0.4
+      const chair = next() < 0.4
       const cut = chair ? 0.1 : 0.42
       const [du, dv] = [u + (next() - 0.5) * 0.5, v + (next() - 0.5) * 0.5]
       const q = (side: number, back: number, up: number) => p(du + side * half * c - back * s, dv - side * half * s - back * c, up)
-      addRow(site.seats, q(1, 0, 0), q(-1, 0, 0), q(-1, 0.4, CROWD.tall - cut), q(1, 0.4, CROWD.tall - cut), 0, half * 2, Math.floor(next() * 4096), { full: 0.9, fans: pick(worn), share: 0.5, cut })
+      // The way to their backs, which is where the slope climbs or falls by so much.
+      const [l, r, b] = [q(1, 0, 0), q(-1, 0, 0), q(1, 1, 0)]
+      addGroup(site.seats, l, r, [b[0] - l[0], b[2] - l[2]], b[1] - l[1], 0.4, Math.floor(next() * 4096), { full: 0.9, fans: pick(worn), share: 0.5, cut })
       if (chair) out.quad(q(1, 0.5, 0.1), q(-1, 0.5, 0.1), q(-1, 0.62, 0.85), q(1, 0.62, 0.85), pick(chairs))
     }
   }
@@ -324,7 +326,7 @@ export function picnic(site: Site, spots: readonly Spot[], seed: number, clothes
 export type Hill = readonly [from: number, to: number, side: -1 | 1, near: number, far: number, full: number]
 
 /**
- * A slope covered with people, in short rows that follow it: most of them sit on the ground, those further up are on
+ * A slope covered with people, in small groups next to and behind each other: most of them sit on the ground, those further up are on
  * their feet more often, and `stand` is how many of the lowest are. They gather in some places and leave others free. A
  * third wear one of `clothes`, group by group.
  */
@@ -344,25 +346,48 @@ export function hillside(site: Site, hills: readonly Hill[], seed: number, cloth
       const t = (a: number, b: number) => table[a + b * wide]
       return (t(i, j) * (1 - f) + t(i + 1, j) * f) * (1 - g) + (t(i, j + 1) * (1 - f) + t(i + 1, j + 1) * f) * g
     }
-    for (let off = near; off < far; off += 1.5 + next() * 0.5) {
+    // Heights are asked for every few metres and shared by everybody in between.
+    const [every, apart] = [4, 3]
+    const nodes = new Map<number, { x: number; y: number; z: number; away: number }>()
+    const node = (i: number, j: number) => {
+      const key = i * 256 + j
+      let n = nodes.get(key)
+      if (!n) {
+        const { x, z } = at(course, from + ((i * every) / course.length) * 100, side * (near - apart + j * apart))
+        nodes.set(key, (n = { x, z, y: site.level(x, z), away: course.survey(x, z).away }))
+      }
+      return n
+    }
+    for (let off = near; off < far; off += 1.45 + next() * 0.5) {
       const up = (off - near) / (far - near)
-      for (let m = next() * 6; m < long;) {
-        const group = 1 + Math.floor(next() * 5)
-        const at0 = m
-        m += group + 0.4 + next() * 1.4
+      for (let m = next() * 3; m < long;) {
+        // Two together, or three or four, with grass around them. Half a metre is one person.
+        const group = 1 + Math.floor(Math.sqrt(next()) * 4)
+        const half = group / 4
+        const [d, o] = [m + half, off + (next() - 0.5) * 1.1]
+        m += half * 2 + 0.35 + next() * next() * 2.6
         // Fewer reach the top, and nobody wants to sit right behind the fence.
-        if (gathered(Math.min(at0, long - 1), off) > 0.28 + full * 0.5 - up * 0.14) continue
-        // Some sit at a slant to the others, or they would all show their edge to a camera beside them.
-        const slant = next() < 0.4 ? (next() < 0.5 ? -1 : 1) * (0.5 + next() * 0.4) * group * 0.5 : (next() - 0.5) * 0.8
-        const half = (group - Math.abs(slant) * 0.6) / 2
-        const [a, b] = [[at0 + group / 2 - half, off - slant], [at0 + group / 2 + half, off + slant]].map(([d, o]) => at(course, from + (d / course.length) * 100, side * o))
-        if (![a, b].every((p) => site.free(p.x, p.z) && course.survey(p.x, p.z).away > near - 3 && clear(p.x, p.z))) continue
+        if (d > long || gathered(d, off) > 0.28 + full * 0.5 - up * 0.14) continue
+        const [u, v] = [d / every, (o - near) / apart + 1]
+        const [i, j] = [Math.floor(u), Math.floor(v)]
+        const [a, b, c, e] = [node(i, j), node(i + 1, j), node(i, j + 1), node(i + 1, j + 1)]
+        const mix = (k: 'x' | 'y' | 'z' | 'away') => (a[k] * (1 - u + i) + b[k] * (u - i)) * (1 - v + j) + (c[k] * (1 - u + i) + e[k] * (u - i)) * (v - j)
+        const [x, z] = [mix('x'), mix('z')]
+        if (mix('away') < near - 2 || !clear(x, z) || !site.free(x, z) || site.gravel?.(x, z)) continue
+        // They look at the road, each group a little to one side or the other.
+        const turn = (next() - 0.5) * 0.9
+        const wide = Math.hypot(b.x - a.x, b.z - a.z)
+        const [ax, az] = [(b.x - a.x) / wide, (b.z - a.z) / wide]
+        const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
+        const [dx, dz] = [ax * cos - az * sin, ax * sin + az * cos]
+        const [bx, bz] = [-dz * side, dx * side]
+        // How the ground climbs along the row and to its back, from the corners around.
+        const climb = [(b.y - a.y) / wide, (c.y - a.y) / apart]
+        const [along, rise] = [climb[0] * cos + climb[1] * sin * side, climb[1] * cos - climb[0] * sin * side]
+        const y = mix('y')
+        const p = (s: number): readonly [number, number, number] => [x + dx * s, y + along * s, z + dz * s]
         const cut = next() < stand + up * 0.2 ? 0 : 0.42
-        const [ex, ez] = [((b.x - a.x) / Math.hypot(b.x - a.x, b.z - a.z)) * side * 0.65, ((b.z - a.z) / Math.hypot(b.x - a.x, b.z - a.z)) * side * 0.65]
-        const [bx, bz] = [-ez, ex]
-        const point = (p: typeof a, back: number): P3 => [p.x + bx * back, site.level(p.x, p.z) + (back ? CROWD.tall - cut : 0), p.z + bz * back]
-        const [l, r] = side < 0 ? [b, a] : [a, b]
-        addRow(site.seats, point(l, 0), point(r, 0), point(r, 1), point(l, 1), 0, Math.hypot(b.x - a.x, b.z - a.z), Math.floor(next() * 4096), { full: 0.86, fans: worn[Math.floor(next() * worn.length)], share: 0.33, cut })
+        addGroup(site.seats, p(side < 0 ? half : -half), p(side < 0 ? -half : half), [bx, bz], rise, 0.5, Math.floor(next() * 4096), { full: 0.92, fans: worn[Math.floor(next() * worn.length)], share: 0.4, cut })
       }
     }
   }

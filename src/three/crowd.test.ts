@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { straight, terrace } from './circuits/terrace'
-import { addRow } from './crowd'
+import { addGroup, addRow } from './crowd'
 import { CROWD } from './env-textures'
 import { Builder } from './mesh'
-import { Onlookers } from './onlookers'
+import { Onlookers, seated } from './onlookers'
 import { random } from './textures'
 
 const stand = (full = 1) => {
@@ -66,5 +66,29 @@ describe('solid people near the camera', () => {
     people.look(new THREE.Vector3(900, 2, 0), true)
     expect(people.mesh.count).toBe(0)
     expect(CROWD.tall).toBeLessThan(1.8)
+  })
+})
+
+describe('a group on open ground', () => {
+  const group = () => {
+    const crowd = new Builder()
+    addGroup(crowd, [0, 5, 0], [2, 5, 0], [0, -1], 0.4, 0.5, 77, { full: 0.9, cut: 0.42 })
+    return crowd.build()
+  }
+
+  it('is drawn once for a look from the side and once, on the slope, for a look from above', () => {
+    const g = group()
+    const [p, kind] = [g.getAttribute('position'), g.getAttribute('kind')]
+    expect(p.count).toBe(8)
+    expect(Math.floor(kind.getX(0) / 200)).toBe(1)
+    expect(Math.floor(kind.getX(4) / 200)).toBe(2)
+    expect(p.getY(3) - p.getY(0)).toBeCloseTo(CROWD.tall - 0.42)
+    expect((p.getY(7) - p.getY(4)) / (p.getZ(4) - p.getZ(7))).toBeCloseTo(0.4)
+    // As empty as each other, so that nobody comes or goes when the camera climbs.
+    expect(kind.getX(4) - kind.getX(0)).toBeCloseTo(200)
+  })
+
+  it('counts once among those who sit on the ground', () => {
+    expect(seated(group())).toHaveLength(1)
   })
 })

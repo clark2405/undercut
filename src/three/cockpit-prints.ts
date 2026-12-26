@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Charge } from '../engine/battery'
 import { buttonsFor, DIALS, FACE, LAMPS } from './cockpit-shape'
 
 const FONT = '"Archivo Variable", "Helvetica Neue", Arial, sans-serif'
@@ -138,6 +139,8 @@ export interface Readout {
   brake: boolean
   throttle: number
   tyreAge: number
+  /** Only for cars whose battery is worked out. */
+  charge?: Pick<Charge, 'level' | 'power' | 'mode'>
 }
 
 /** The screen in the steering wheel. It is drawn again only when a number on it changes, and at most a few times a second. */
@@ -158,8 +161,10 @@ export class Screen {
     // Worked out from what the race data does have, so it moves believably: the tyres warm up over a stint and with the brakes.
     const heat = 84 + Math.min(14, r.tyreAge * 0.9) + (r.brake ? 4 : 0)
     const tyres = [0, 3, -4, -2].map((d) => Math.round(heat + d))
-    const charge = Math.round(12 * (0.35 + 0.5 * (1 - Math.min(1, r.speed / 330)) + (r.brake ? 0.15 : 0)))
-    const key = [r.gear, speed, r.lap, r.leads, r.gap?.toFixed(1), tyres, charge, r.throttle > 95].join()
+    const { charge: real } = r
+    const kw = real ? Math.round(real.power / 10) * 10 : 0
+    const charge = real ? Math.round(14 * real.level) : Math.round(12 * (0.35 + 0.5 * (1 - Math.min(1, r.speed / 330)) + (r.brake ? 0.15 : 0)))
+    const key = [r.gear, speed, r.lap, r.leads, r.gap?.toFixed(1), tyres, charge, kw, real?.mode, r.throttle > 95].join()
     const gear = `${r.gear},`
     if (!this.made || key === this.shown || (this.shown.startsWith(gear) && Math.abs(now - this.at) < 110)) return
     ;[this.shown, this.at] = [key, now]
@@ -184,7 +189,11 @@ export class Screen {
     box(4, 4, 166, 92, `${speed}`, '#ffffff', 60, 'KM/H')
     box(342, 4, 166, 92, r.leads ? 'LEAD' : r.gap === null ? '–' : `+${r.gap.toFixed(1)}`, r.gap !== null && r.gap < 1 ? '#39e07a' : '#ffd23c', 50, 'GAP')
     box(4, 98, 166, 66, r.laps ? `L${r.lap}/${r.laps}` : `L${r.lap}`, '#e8edf1', 40)
-    box(342, 98, 166, 66, r.brake ? 'BRAKE' : r.throttle > 95 ? 'FULL' : 'PART', r.brake ? '#ff4b45' : r.throttle > 95 ? '#39e07a' : '#59c4ff', 36)
+    const blue = '#3cc4f5'
+    const yellow = '#ffc22e'
+    const hue = real && { recharge: blue, deploy: yellow, overtake: '#b98cff', idle: '#8fa3b3' }[real.mode]
+    if (hue) box(342, 98, 166, 66, `${kw > 0 ? '+' : kw < 0 ? '−' : ''}${Math.abs(kw)}`, hue, 34, 'KW')
+    else box(342, 98, 166, 66, r.brake ? 'BRAKE' : r.throttle > 95 ? 'FULL' : 'PART', r.brake ? '#ff4b45' : r.throttle > 95 ? '#39e07a' : '#59c4ff', 36)
     box(172, 4, 168, 160, r.gear ? `${r.gear}` : 'N', '#ffffff', 172)
     tyres.forEach((t, i) => {
       const warm = t < 88 ? '#59c4ff' : t < 101 ? '#39e07a' : '#ffb02e'
@@ -195,7 +204,7 @@ export class Screen {
     })
     // The battery, a bar of cells.
     for (let i = 0; i < 14; i++) {
-      ctx.fillStyle = i < charge ? (i < 4 ? '#ff4b45' : '#2fd3a0') : '#16202a'
+      ctx.fillStyle = i < charge ? (i < (real ? 2 : 4) ? '#ff4b45' : hue && real?.mode !== 'idle' ? hue : '#2fd3a0') : '#16202a'
       ctx.fillRect(6 + i * 36, 242, 31, 40)
     }
     this.map.needsUpdate = true

@@ -18,6 +18,7 @@ It covers all 71 Grands Prix from 2024 to 2026.
 - Jumps to key moments: lead changes, rain, safety cars, red flags, retirements and the finish
 - Shows the running order with the gap to the leader or to the car ahead
 - Follows one driver with speed, gear, throttle, brake, lap times and tyre stints
+- Shows the battery of 2026 cars: how full it is, when it drives the car, when it charges and when overtake mode is on. The rear light flashes while a car charges
 - Compares any two laps by two drivers, with speed and time gap at every point on the track
 - Rebuilds each circuit with its real hills, coast and streets, and landmarks such as the casino and tunnel of Monaco or the Sphere in Las Vegas
 - Draws a map of each circuit, with the track coloured by height. Sectors and corner names can be switched on
@@ -66,6 +67,8 @@ about 145 MB                                 about 0.9 MB
 
 **Sound.** Every sound is made by code in the browser with Web Audio, and none is a recording. Revs come from speed and gear, using ratios measured from the telemetry, so 2026 cars sound different from earlier ones.
 
+**Battery.** The feed has no battery data, so for 2026 it is estimated. The engine gives about 400 kW and the electric motor up to 350 kW. How fast a car gains speed at a given throttle shows how much the motor must have added or taken away. Each car's drag is not known, so it is set to make the battery half full on average. The rules set the limits: 4 MJ of storage, 8.5 MJ charged per lap (9 MJ with overtake mode), and power that fades above 290 km/h. Overtake mode needs a gap of one second or less at the end of the lap before.
+
 **Pit stops.** The time a car stands still comes from its telemetry, to about half a second. The crew's movements are fitted to that time.
 
 **Rendering.** The map redraws on a canvas every frame, straight from the clock. React components update about six times a second.
@@ -82,6 +85,7 @@ Known limits:
 - Positions between samples are interpolated
 - In the 2026 Bahrain Grand Prix, held in Malaysia, the feed ends every lap of 21 cars 19.6 seconds early. The converter corrects them from their sector times. The last 20 seconds of telemetry are missing, so they repeat the lap before
 - GPS for the 2026 Monaco and Hungarian races is too broken to use. They borrow the 2025 track, and cars are placed from speed and sector times. The speeds from Hungary are unusable too, so that race shows the usual speeds, gears and pedals of 2025. The app says so on those races
+- The battery of 2026 cars is an estimate, not team data. It leaves out hills, wind and slipstream, and uses the same limits at every circuit. It is not shown for Hungary, as the speeds there are from 2025
 - Lap comparisons use two samples a second, so tiny differences inside a corner are not reliable
 - Corner names were checked against published guides, not the official circuit maps. Corners without an established name show only a number
 - Which side of the road a car takes in 3D is a guess, and cars in a tight pack can still touch now and then
