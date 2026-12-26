@@ -210,7 +210,7 @@ export class World {
     const rolls = standSeed()
     for (const { plan } of stands) {
       if (plan.own) plan.own(near, seats, bright)
-      else addStand(near, seats, plan, rolls)
+      else addStand(near, seats, plan, rolls, night ? 0.4 : 1)
     }
     const site = { course, strip: this.strip, barriers: this.barriers, theme, blocked: this.blocked }
     addBoards(site, signs, near)

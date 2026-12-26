@@ -101,7 +101,8 @@ export interface StandPlan {
   own?: (out: Builder, crowd: Builder, bright: number) => void
 }
 
-export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: () => number) {
+/** `lit` is how much of its colour a white roof keeps, as pure white burns out under floodlights. */
+export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: () => number, lit = 1) {
   const { base, tall } = plan
   const side = new THREE.Color('#a4abaf')
   const front = new THREE.Color(['#22406f', '#e3e4e2', '#a82a2a', '#2c3136'][Math.floor(next() * 4)]).multiplyScalar(0.8)
@@ -110,7 +111,7 @@ export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: ()
   // Seats as most stands have them: grey, or in one strong colour, with now and then a block in white.
   const seats = [new THREE.Color(['#8d9296', '#2f5597', '#a9adb0', '#a33434', '#3b4046'][Math.floor(next() * 5)]).multiplyScalar(0.8), new THREE.Color('#c9cbca').multiplyScalar(0.8)]
   const [hollow, stair] = [new THREE.Color('#33363a'), new THREE.Color('#8b9093')]
-  const white = new THREE.Color('#ffffff')
+  const white = new THREE.Color('#e4e6e6').multiplyScalar(lit)
   const low = 1.5
   for (const run of plan.runs) {
     const deep = run.reduce((m, s) => m + s.near.distanceTo(s.far), 0) / run.length
