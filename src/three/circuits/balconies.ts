@@ -29,17 +29,29 @@ function faces(site: Site, l: Ledge) {
   return { away: s.away, up: m[1] - s.y, faces: ((c.x - m[0]) * (out[0] - m[0]) + (c.z - m[2]) * (out[2] - m[2])) / (s.away || 1) }
 }
 
-/** People on the balconies and roofs that look at the road from within `near` metres. `share` of the places are taken, and nearly all where people are known to stand. */
-export function guests(site: Site, { near = 45, share = 0.4, roofs = 0.5, seed = 41 }: { near?: number; share?: number; roofs?: number; seed?: number } = {}) {
+/**
+ * People on the balconies and roofs that look at the road from within `near` metres. `share` of the places are taken, and nearly all where people are known to stand.
+ * With `deep` they stand that many rows deep on roofs, thinner towards the back, on roofs up to `wide` metres from the road.
+ */
+export function guests(site: Site, { near = 45, share = 0.4, roofs = 0.5, seed = 41, deep = 1, wide = near }: { near?: number; share?: number; roofs?: number; seed?: number; deep?: number; wide?: number } = {}) {
   const next = random(seed)
+  const back = random(seed + 1)
   for (const l of site.ledges ?? []) {
     const { away, up, faces: way } = faces(site, l)
-    if (away > near || up > 34 || way < 0.35) continue
+    if (away > (l.roof ? wide : near) || up > 34 || way < 0.35) continue
     const n = Math.max(1, Math.round(longOf(l) / 3.6))
     for (let i = 0; i < n; i++) {
       if (next() > (l.people ? 0.92 : l.roof ? roofs : share)) continue
       const f = next() * 0.25
-      people(site.seats, onLedge(l, (i + f) / n), onLedge(l, (i + f + 0.7) / n), next(), undefined, STANDING)
+      const [p, q, roll] = [onLedge(l, (i + f) / n), onLedge(l, (i + f + 0.7) / n), next()]
+      // The edge of a roof may run past a corner of the house.
+      if (l.roof && ![p, q].every((e) => inside([...l.house], e[0], e[2]))) continue
+      people(site.seats, p, q, roll, undefined, STANDING)
+      if (l.roof) for (let r = 1; r < deep && back() < 0.8; r++) {
+        const g = back() * 0.3 - 0.1
+        const [a, b] = [g, g + 0.5 + back() * 0.3].map((m) => onLedge(l, (i + m) / n, 0, -r * (0.8 + back() * 0.5)))
+        if (inside([...l.house], a[0], a[2]) && inside([...l.house], b[0], b[2])) people(site.seats, a, b, back(), undefined, STANDING)
+      }
     }
   }
 }

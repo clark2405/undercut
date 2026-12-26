@@ -681,9 +681,14 @@ export class Mason {
         const deep = row.deep ?? 2
         this.strip(this.set(look, row.behind ?? 'bare', finish, row.wall), ring, run, s0, s1, y, y1, -deep, wide, level, [0, 1], turn)
         const slab = this.set(look, 'blank', 'render', row.wall)
-        const [p, q, r, t] = [ring.at(run, s0 + 1e-4, 0), ring.at(run, s1, 0), ring.at(run, s0 + 1e-4, -deep), ring.at(run, s1, -deep)]
-        for (const h of [y + 0.02, y1 - 0.05]) slab.quad([q.x, h, q.y], [p.x, h, p.y], [r.x, h, r.y], [t.x, h, t.y])
-        for (const [a, b] of [[p, r], [q, t]]) slab.quad([a.x, y, a.y], [b.x, y, b.y], [b.x, y1, b.y], [a.x, y1, a.y])
+        // Both follow the wall round its corners.
+        const cuts = [s0, ...run.along.filter((s) => s > s0 + 0.01 && s < s1 - 0.01), s1]
+        const rim = cuts.map((s, i) => [0, -deep].map((off) => ring.at(run, i ? s : s + 1e-4, off)))
+        for (let i = 1; i < rim.length; i++) {
+          const [[p, r], [q, t]] = [rim[i - 1], rim[i]]
+          for (const h of [y + 0.02, y1 - 0.05]) slab.quad([q.x, h, q.y], [p.x, h, p.y], [r.x, h, r.y], [t.x, h, t.y])
+        }
+        for (const [a, b] of [rim[0], rim[rim.length - 1]]) slab.quad([a.x, y, a.y], [b.x, y, b.y], [b.x, y1, b.y], [a.x, y1, a.y])
       }
       from = to
     }

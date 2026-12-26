@@ -5,17 +5,14 @@ import type { Point } from '../env-road'
 import { layerOf } from '../env-textures'
 import { Ring, tidy } from '../facade-parts'
 import type { P3 } from '../landmark-kit'
-import { inside } from '../mesh'
 import { random } from '../textures'
 import type { Site } from './own'
 import { at, facing, kitAt, sign } from './street'
 
 /** Single pieces of Monaco: the island in the hairpin, the hotel over the tunnel, the church, the slopes behind the town. */
 
-const STONE = '#dfd0ae'
-
 /** The inside of the hairpin: as far out as a stone rim can stand behind the kerb. */
-export function islandRing(course: Course, off = 6.7): THREE.Vector2[] {
+export function islandRing(course: Course, off = 6.4): THREE.Vector2[] {
   const out: THREE.Vector2[] = []
   for (let lap = 35.8; lap < 38.8; lap += 0.1) {
     const p = at(course, lap, -off)
@@ -26,45 +23,57 @@ export function islandRing(course: Course, off = 6.7): THREE.Vector2[] {
   return out
 }
 
-const middleOf = (pts: readonly THREE.Vector2[]) => pts.reduce((m, p) => m.addScaledVector(p, 1 / pts.length), new THREE.Vector2())
+/** Metres the rim of the island stands over the ground, and the mound over that at its highest. */
+const [RIM, MOUND] = [1.15, 2.7]
+/** Rungs across the island from the road down to the bend to the road out of it, by how far along it they are and how far across. */
+export function rungs(course: Course) {
+  const ring = islandRing(course)
+  const top = (p: THREE.Vector2) => course.survey(p.x, p.y).y + RIM
+  /** A place in the bed, `f` of the way to the tip and `s` of the way across, and how high the soil is there. */
+  return (f: number, s: number) => {
+    const n = Math.min(f, 0.999) * (ring.length / 2 - 0.6)
+    const [i, g] = [Math.floor(n), n % 1]
+    const [p, q] = [ring[i].clone().lerp(ring[i + 1], g), ring[ring.length - 1 - i].clone().lerp(ring[ring.length - 2 - i], g)]
+    const wide = p.distanceTo(q)
+    const [x, z] = [p.x + (q.x - p.x) * s, p.y + (q.y - p.y) * s]
+    // Steep behind the rim and round on top, and lower towards both ends.
+    const t = Math.min(1, Math.max(0, (s - 0.05) / 0.9))
+    const round = Math.sqrt(1 - (2 * t - 1) ** 2) * Math.min(1, wide / 13) * Math.min(1, f * 5, (1 - f) * 4)
+    return { x, z, y: top(p) + (top(q) - top(p)) * s - 0.1 + MOUND * round }
+  }
+}
 
-/** A bed that fills the hairpin: a cream stone rim, a mound thick with shrubs and flowers, and a tall mast. */
+/** The island in the hairpin: a high bed full of plants in a pale rim that fills the inside of the bend, with a tall mast. */
 export function island(site: Site) {
   const ring = new Ring(turned(islandRing(site.course)))
   const { pts } = ring
   const c = (hex: string) => new THREE.Color(hex).multiplyScalar(site.bright)
-  const [rim, cap, soil] = [c(STONE), c('#efe4c8'), c('#46582c')]
+  const [rim, cap, moss] = [c('#ddcba6'), c('#f0e6cc'), c('#3f5828')]
   site.out.kind = layerOf('plain')
-  const m = middleOf(pts)
-  const y = pts.map((p) => site.level(p.x, p.y))
-  // The rim is level enough to sit on, though the road falls away round it.
-  const top = y.map((h, i) => (h + y[(i + 1) % y.length] + y[(i + y.length - 1) % y.length]) / 3 + 1.2)
-  const crest = Math.max(...top) + 1.5
-  const inner = ring.inset(0.6)
+  // The bank between the two roads is steep, and the ground there lies as low as the lower one.
+  const y = pts.map((p) => site.course.survey(p.x, p.y).y)
+  const foot = pts.map((p, i) => Math.min(y[i], site.level(p.x, p.y)) - 0.6)
+  const inner = ring.inset(0.55)
   pts.forEach((p, i) => {
     const j = (i + 1) % pts.length
     const [q, r, s] = [pts[j], inner[i], inner[j]]
-    site.out.quad([q.x, y[j] - 0.6, q.y], [p.x, y[i] - 0.6, p.y], [p.x, top[i], p.y], [q.x, top[j], q.y], rim)
-    site.out.quad([q.x, top[j], q.y], [p.x, top[i], p.y], [r.x, top[i], r.y], [s.x, top[j], s.y], cap)
-    site.out.triangle([s.x, top[j] - 0.1, s.y], [r.x, top[i] - 0.1, r.y], [m.x, crest, m.y], soil)
+    site.out.quad([q.x, foot[j], q.y], [p.x, foot[i], p.y], [p.x, y[i] + RIM, p.y], [q.x, y[j] + RIM, q.y], rim)
+    site.out.quad([q.x, y[j] + RIM, q.y], [p.x, y[i] + RIM, p.y], [r.x, y[i] + RIM, r.y], [s.x, y[j] + RIM, s.y], cap)
   })
-  const bed = [...ring.inset(1.1)]
-  const box = new THREE.Box2().setFromPoints(bed)
-  const next = random(5)
-  const k = kitAt(site, m.x, m.y, 0, 1, 0)
-  for (let i = 0, n = 0; i < 900 && n < 44; i++) {
-    const [x, z] = [box.min.x + next() * (box.max.x - box.min.x), box.min.y + next() * (box.max.y - box.min.y)]
-    if (!inside(bed, x, z)) continue
-    // How far in from the rim it stands, which is how high the mound is there.
-    const near = Math.min(...pts.map((p) => Math.hypot(p.x - x, p.y - z)))
-    const flower = near < 2.2 || n % 4 === 0
-    const foot = site.level(x, z) + 1.25 + Math.min(1, near / 6) * 1.2
-    const [wide, tall] = flower ? [0.55 + next() * 0.3, 0.55] : [0.9 + next() * 0.7, 1.4 + next() * 1.2]
-    const color = flower ? ['#c8283a', '#f0e9e0', '#d9517a', '#e6a23a'][n % 4] : ['#35602f', '#46763a', '#2a4c24', '#5a7a34'][n % 4]
-    k.round(x - m.x, foot, z - m.y, [[wide * 0.7, -0.4], [wide, tall * 0.4], [wide * 0.62, tall * 0.82], [0.05, tall]], color, 7)
-    n++
+  const bed = rungs(site.course)
+  const at = (f: number, s: number): Point => {
+    const p = bed(f, s)
+    return [p.x, p.y, p.z]
   }
-  k.beam([0, crest, 0], [0, crest + 10, 0], 0.12, '#8d9492')
+  const across = [0.05, 0.09, 0.2, 0.4, 0.6, 0.8, 0.91, 0.95]
+  const n = 16
+  for (let i = 0; i < n; i++) for (let k = 0; k + 1 < across.length; k++) {
+    const [f, g, a, b] = [i / n, (i + 1) / n, across[k], across[k + 1]]
+    site.out.quad(at(f, a), at(f, b), at(g, b), at(g, a), moss)
+  }
+  const k = kitAt(site, 0, 0, 0, 1, 0)
+  const top = bed(0.62, 0.5)
+  k.beam([top.x, top.y - 1, top.z], [top.x, top.y + 9.5, top.z], 0.14, '#4d5457')
 }
 
 /** The outline so that the outside is on the side `Ring` expects. */
@@ -271,14 +280,13 @@ export function villas(site: Site, count = 140) {
   }
 }
 
-/** How the land really rises where the heights on the map are too smooth: the sheer sides of the Rock, and the cliff on top of the mountain. */
-export function heights(x: number, z: number, away: number, h = 0): number {
+/** The edge of the Rock above the harbour, where the wall of the old fort stands. */
+export const RAMPART = [-900, 1046, -846, 1040, -800, 1052, -762, 1082, -700, 1086, -640, 1066, -585, 1042, -540, 1030, -480, 1026, -430, 1012, -380, 990]
+
+/** How the land really rises where the heights on the map are too smooth: the cliff on top of the mountain. */
+export function heights(x: number, _z: number, away: number, h = 0): number {
   const { smoothstep } = THREE.MathUtils
   if (away < 45) return 0
-  if (x > -940 && x < -330 && z > 1000 && z < 1260) {
-    const ends = smoothstep(x, -940, -880) * smoothstep(x, -330, -400)
-    return Math.max(0, 60 - h * 0.55) * smoothstep(h, 13, 24) * ends * 0.9
-  }
   if (x < -1250 && h > 330) return 95 * smoothstep(h, 385, 415) + 0.1 * (h - 330)
   return 0
 }

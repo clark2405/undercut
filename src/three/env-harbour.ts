@@ -150,8 +150,12 @@ export function addYachts(out: Builder, lamps: Builder, water: Lake[], course: C
   return hulls
 }
 
-/** Guests along the rails at the stern of a yacht. */
+/** Guests along the rails at the stern of a yacht, two rows deep on a big one. */
 function aboard(seats: Builder, x: number, z: number, fx: number, fz: number, level: number, rails: readonly Rail[], next: () => number) {
   const spot = (across: number, along: number, up: number): [number, number, number] => [x + fx * along + fz * across, level + up, z + fz * along - fx * across]
-  for (const [half, along, up] of rails) people(seats, spot(half, along, up), spot(-half, along, up), next())
+  for (const [half, along, up] of rails) {
+    people(seats, spot(half, along, up), spot(-half, along, up), next())
+    // Half as many stand behind them, as far as the deck goes on a boat of that width.
+    if (half > 1.6) people(seats, spot(half * 0.75, along + 0.9, up), spot(-half * (0.1 + next() * 0.6), along + 0.9, up), next())
+  }
 }

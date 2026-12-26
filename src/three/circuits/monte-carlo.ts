@@ -3,15 +3,18 @@ import type { Course } from '../../engine/course'
 import type { Block } from '../env-buildings'
 import type { Span } from '../env-far'
 import type { Species } from '../env-places'
+import { TREE } from '../env-trees'
+import { layerOf } from '../env-textures'
 import { streetLevel } from '../facades'
 import { type P3, rect } from '../landmark-kit'
 import { inside } from '../mesh'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
+import { people } from '../people'
 import { TYRE_BRAND } from '../car-brands'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
 import { random } from '../textures'
 import { guests, rooftops, shades } from './balconies'
-import { arrow, church, crossing, heights, hotel, island, islandRing, restaurantTerrace, ribs, stairs, villas } from './monte-carlo-parts'
+import { arrow, church, crossing, heights, hotel, island, islandRing, parasol, RAMPART, restaurantTerrace, ribs, rungs, stairs, villas } from './monte-carlo-parts'
 import { canopy } from './pieces'
 import { along, awnings, band, block, edge, facing, gantry, grove, kitAt, lined, onlookers, row, type Seats, sign } from './street'
 import { roadLine } from './temporary'
@@ -59,12 +62,14 @@ const stands = (course: Course): Grandstand[] => SEATS.map((s) => along(course, 
 const PAVING = '#8f5446'
 const [LAWN, TOWN] = ['#4a6a2c', '#66676a']
 const PAINT: Paint[] = [
+  // Woods and scrub up the slopes behind the town, darker than the dry grass the picture has.
+  { color: '#47592f', strength: 0.5, area: [-1700, -260, -1240, 60, -1000, -40, -640, -330, -200, -330, 120, -420, 160, -900, -300, -1000, -1100, -900, -1700, -700] },
   // Asphalt, roofs and yards between the houses, where the picture from above is all sun and sand.
   { color: TOWN, strength: 0.72, area: [-1100, 330, -1100, 1000, -560, 1010, -560, 960, -700, 960, -700, 480, -160, 400, 0, 200, 20, -80, -60, -400, -700, -400, -1100, 0] },
   { color: '#6f6d68', band: band(L, [90, 4, 9], [106, 4, 9]) },
   // Red paving along the climb and round the harbour.
   { color: PAVING, band: band(L, [6.4, 5, 8.4], [23, 5, 8.4]) }, { color: PAVING, band: band(R, [7, 5, 7.6], [23, 5, 7.6]) },
-  { color: PAVING, band: band(R, [64, 5, 9.8], [71, 5, 9.8]) }, { color: PAVING, band: band(L, [28, 5, 8], [34, 5, 8]) },
+  { color: PAVING, band: band(R, [64, 5, 9.8], [71, 5, 9.8]) }, { color: PAVING, band: band(L, [28, 5, 8], [34, 5, 8]) }, { color: PAVING, band: band(L, [35.7, 5, 6.8], [38.9, 5, 6.8]) },
   // The square in front of the casino, and the lawns above it.
   { color: '#b5aa9a', area: [-262, 214, -205, 216, -140, 132, -186, 110, -236, 150, -262, 180] },
   { color: LAWN, soft: true, area: [-286, 186, -272, 150, -256, 122, -300, 60, -350, 40, -420, 90, -392, 120, -330, 176] },
@@ -75,8 +80,8 @@ const PAINT: Paint[] = [
   { color: LAWN, soft: true, area: [-70, 116, -62, 76, -72, 40, -56, 40, -44, 70, -48, 120] },
   { color: '#7d6a58', soft: true, area: [-742, 480, -712, 474, -700, 488, -720, 520, -742, 540] },
   { color: '#3f5a2a', soft: true, area: [-1040, 1060, -980, 1000, -760, 1000, -560, 1000, -330, 910, -330, 950, -540, 1022, -760, 1042, -900, 1046] },
-  // The bare side of the Rock, and the gardens on the terraces below the casino.
-  { color: '#a39a84', soft: true, area: [-960, 1040, -900, 1028, -760, 1026, -560, 1012, -400, 962, -380, 986, -540, 1056, -640, 1082, -760, 1082, -900, 1070] },
+  // The green slope of the Rock below its cliffs, and the gardens on the terraces below the casino.
+  { color: '#4d5c38', soft: true, area: [-960, 1040, -900, 1028, -760, 1026, -560, 1012, -400, 962, -380, 986, -540, 1056, -640, 1082, -760, 1082, -900, 1070] },
   { color: '#4c6a30', soft: true, area: [-274, 398, -230, 380, -186, 352, -165, 318, -140, 285, -122, 236, -108, 196, -130, 188, -172, 200, -186, 260, -192, 294, -204, 296, -214, 318, -230, 340, -246, 353, -274, 368] },
   { color: '#4f6f33', soft: true, area: [-330, 358, -270, 345, -246, 324, -238, 300, -258, 306, -290, 322, -334, 334] },
   // The ravine behind the first corner, and the steep bank between the two arms of the hairpin.
@@ -202,28 +207,105 @@ function palace(site: Site) {
   k.quad([-36.6, 32.3, -5.02], [-42, 32.3, -5.02], [-42, 34, -5.02], [-36.6, 34, -5.02], '#ce1126')
 }
 
-/** The wall of the old fort along the edge of the rock, with small round turrets. */
-const RAMPART = [-900, 1046, -846, 1040, -800, 1052, -762, 1082, -700, 1086, -640, 1066, -585, 1042, -540, 1030, -480, 1026, -430, 1012, -380, 990]
+/**
+ * The wall of the old fort along the edge of the Rock, on bare cliffs, with small round turrets and a great bastion below the palace.
+ * The land from afar is too coarse to drop straight down, so the cliff stands in front of its slope, and a ledge joins the two on top.
+ */
 function rampart(site: Site) {
   const p = Array.from({ length: RAMPART.length / 2 }, (_, i) => [RAMPART[i * 2], RAMPART[i * 2 + 1]] as const)
-  p.slice(1).forEach(([x1, z1], i) => {
+  const next = random(77)
+  const { smoothstep } = THREE.MathUtils
+  const c = (hex: string) => new THREE.Color(hex).multiplyScalar(site.bright)
+  const [stone, coping, ledge, ...cliffs] = ['#c2ae84', '#d8c8a2', '#5d6b41', '#8f8878', '#a39b8a', '#7b7567', '#989080', '#6c7052'].map(c)
+  // One column of points for every few metres, from the foot of the cliff to the slope behind the wall.
+  const columns = p.slice(1).flatMap(([x1, z1], i) => {
     const [x0, z0] = p[i]
     const long = Math.hypot(x1 - x0, z1 - z0)
-    const n = Math.ceil(long / 14)
-    for (let j = 0; j < n; j++) {
-      const [f, g] = [j / n, (j + 1) / n]
-      const [ax, az, bx, bz] = [x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, x0 + (x1 - x0) * g, z0 + (z1 - z0) * g]
-      const [ya, yb] = [site.level(ax, az), site.level(bx, bz)]
-      const c = new THREE.Color('#b9a988').multiplyScalar(site.bright)
-      site.out.kind = 0
-      const top = Math.max(ya, yb) + 3.4
-      // North is down the slope, so that is the side with the high wall.
-      site.out.quad([ax, ya - 9, az], [bx, yb - 9, bz], [bx, top, bz], [ax, top, az], c)
-      site.out.quad([bx, ya - 9, bz], [ax, yb - 9, az], [ax, top, az], [bx, top, bz], c)
-    }
-    if (i % 2 === 0) kitAt(site, x0, z0).round(0, 0, 0, [[1.4, 0], [1.4, 4.4], [1.7, 4.6], [1.6, 5.2], [0.05, 7.4]], '#c4b592', 10)
+    const [nx, nz] = [(z1 - z0) / long, -(x1 - x0) / long]
+    const n = Math.ceil(long / 8)
+    return Array.from({ length: n }, (_, k) => {
+      const [x, z] = [x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n]
+      const reach = 3 + 17 * smoothstep(x, -905, -870) * (1 - smoothstep(x, -570, -500))
+      const top = site.level(x - nx * 10, z - nz * 10)
+      const at = (out: number, y: number): [number, number, number] => [x + nx * out, y, z + nz * out]
+      const low = at(reach + 6, 0)
+      const foot = Math.min(site.level(low[0], low[2]), top - 5)
+      const rock = (f: number, out: number) => at(reach + out * (0.4 + next() * 0.9), foot + (top - foot) * (f + next() * 0.1))
+      return [at(reach + 5 + next() * 3, foot - 6), rock(0.22, 4), rock(0.42, 2.6), at(reach + 0.8, foot + (top - foot) * (0.58 + next() * 0.12)), at(reach, top + 1.6), at(reach - 0.8, top + 1.6), at(reach - 0.8, top + 0.4), at(-10, top + 0.2)]
+    })
   })
+  for (let i = 0; i + 1 < columns.length; i++) for (let k = 0; k < 7; k++) {
+    const [q, r, s, t] = [columns[i + 1][k], columns[i][k], columns[i][k + 1], columns[i + 1][k + 1]]
+    site.out.kind = layerOf('plain')
+    if (k > 2) site.out.quad(q, r, s, t, k === 6 ? ledge : k === 4 ? coping : stone)
+    else {
+      // Broken rock: two faces to a piece, split one way and then the other.
+      const [a, b] = [0, 1].map(() => cliffs[Math.floor(next() * cliffs.length)])
+      if ((i + k) % 2) {
+        site.out.triangle(q, r, s, a)
+        site.out.triangle(q, s, t, b)
+      } else {
+        site.out.triangle(r, s, t, a)
+        site.out.triangle(r, t, q, b)
+      }
+    }
+  }
+  // Turrets stand on the wall. The bastion is as wide as a house, and leans in all the way up.
+  for (const [i, wide] of [[4, 0], [16, 9], [27, 0], [41, 0], [56, 0]] as const) {
+    const [x, y, z] = columns[Math.min(i, columns.length - 1)][4]
+    if (wide) kitAt(site, x, z + 2, 0, 1, y).round(0, 0, 0, [[wide + 2.4, -26], [wide, -3.4], [wide + 0.3, -3], [wide, 0.4], [wide - 0.5, 0.4], [wide - 0.5, -1]], '#b9a67e', 18)
+    kitAt(site, x, z - wide + 1.4, 0, 1, y).round(0, 0, 0, [[0.4, -3.4], [1.4, -1.4], [1.4, 2.2], [1.7, 2.4], [1.6, 2.8], [0.05, 4.6]], '#cdbb92', 9)
+  }
 }
+
+/** Where the restaurant in the last bend but one stands: its middle, how wide and how deep it is. The way into the pits runs behind it. */
+const RASCASSE = [-628.5, 964.9, 30, 4.2] as const
+/** It: glass under red awnings below, a terrace with parasols and guests above it, and one tall end with a tiled roof. */
+function restaurant(site: Site) {
+  const [x, z, w, d] = RASCASSE
+  const k = kitAt(site, x, z, 0.06, 1)
+  const [cream, trim, red, glass] = ['#efdcb6', '#f8f0dc', '#b3262b', '#28343c']
+  const half = w / 2
+  k.box(0, 0, 0, w, 3.6, d, cream, 'plain', '#b98a68')
+  k.box(0, 3.45, 0, w + 0.5, 0.3, d + 0.5, trim)
+  // Tall windows all round, with an awning over each pair.
+  for (let u = -half + 1.5; u < half - 0.8; u += 2.25) k.quad([u - 0.85, 0.35, d / 2 + 0.04], [u + 0.85, 0.35, d / 2 + 0.04], [u + 0.85, 2.9, d / 2 + 0.04], [u - 0.85, 2.9, d / 2 + 0.04], glass)
+  for (let u = -half + 1.8; u < half - 0.8; u += 2.25) k.quad([u + 0.85, 0.35, -d / 2 - 0.04], [u - 0.85, 0.35, -d / 2 - 0.04], [u - 0.85, 2.9, -d / 2 - 0.04], [u + 0.85, 2.9, -d / 2 - 0.04], glass)
+  for (const s of [-1, 1]) k.quad([s * (half + 0.04), 0.35, s * 1.5], [s * (half + 0.04), 0.35, -s * 1.5], [s * (half + 0.04), 2.9, -s * 1.5], [s * (half + 0.04), 2.9, s * 1.5], glass)
+  for (let u = -half + 2.6; u < half - 1.6; u += 4.5) {
+    k.quad([u - 2, 2.7, d / 2 + 0.95], [u + 2, 2.7, d / 2 + 0.95], [u + 2, 3.4, d / 2 + 0.05], [u - 2, 3.4, d / 2 + 0.05], red)
+    k.quad([u - 2, 2.45, d / 2 + 0.95], [u + 2, 2.45, d / 2 + 0.95], [u + 2, 2.7, d / 2 + 0.95], [u - 2, 2.7, d / 2 + 0.95], trim)
+  }
+  // The end away from the bend has another floor.
+  const [end, wide] = [-half + 5.5, 11]
+  k.box(end, 3.75, 0, wide, 3.1, d - 0.2, '#f3e3c2')
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const [u, v] = [end - 3.9 + i * 2.6, s * (d / 2 - 0.05)]
+    k.quad([u - s * 0.6, 4.4, v], [u + s * 0.6, 4.4, v], [u + s * 0.6, 6.2, v], [u - s * 0.6, 6.2, v], glass)
+    for (const t of [-1, 1]) k.quad([u + t * 0.85 - s * 0.24, 4.35, v], [u + t * 0.85 + s * 0.24, 4.35, v], [u + t * 0.85 + s * 0.24, 6.25, v], [u + t * 0.85 - s * 0.24, 6.25, v], '#8a3a30')
+  }
+  k.roof(end, 6.85, 0, wide + 0.9, 1.5, d + 0.7, '#b0623f', 2)
+  // The terrace: a rail, a hedge in boxes, parasols, tables, and people along the edge.
+  const [a, b] = [end + wide / 2 + 0.3, half - 0.1]
+  for (const v of [-d / 2 + 0.1, d / 2 - 0.1]) {
+    k.beam([a, 4.75, v], [b, 4.75, v], 0.07, '#f4efe2')
+    for (let u = a; u <= b; u += 1.9) k.beam([u, 3.7, v], [u, 4.75, v], 0.05, '#f4efe2')
+  }
+  for (let u = a + 1; u < b - 1; u += 5.4) k.box(u, 3.75, d / 2 - 0.35, 1.5, 0.65, 0.4, '#e6ddc8', 'plain', '#4d7034')
+  for (let u = a + 2; u < b; u += 3.6) {
+    parasol(k, u, 3.75, -0.5, red, 1.45)
+    k.box(u, 4.45, -0.5, 1, 0.06, 1, '#f7f4ec')
+  }
+  for (const [v, tall] of [[d / 2 - 0.7, 1.72], [-0.2, 1.5], [-d / 2 + 0.5, 1.72]] as const) for (let u = a + 0.4; u < b - 2; u += 3.1) {
+    const m = u + chance(u + v) * 0.6
+    const [p, q] = v > 0 || v < -1 ? [k.at([m, 3.75, v]), k.at([m + 2.3, 3.75, v])] : [k.at([m, 3.75, v]), k.at([m + 1.4, 3.75, v])]
+    people(site.seats, [...p], [...q], chance(u * 3 + v), undefined, tall)
+  }
+  k.box((a + b) / 2, 2.9 + 0.62, d / 2 + 0.32, 9.5, 0.95, 0.12, red)
+  sign(site, k, 'LE VIRAGE', 0.62, '#fbf6ea', (a + b) / 2, 3.68, d / 2 + 0.4)
+}
+/** A number from 0 to 1 that is always the same for the same seed. */
+const chance = (seed: number) => random(Math.abs(Math.round(seed * 91)))()
 
 /** The road bridge over the ravine behind the church: one flat arch, with a clock maker's sign on it. */
 function viaduct(site: Site) {
@@ -330,8 +412,6 @@ const HOTEL_PARTS = [[-52, 153], [-59, 132], [-780, 404], [-805, 385]] as const
 
 const HOUSES: [x: number, z: number, dress: (site: Site, b: Block) => void][] = [
   [-170, 215, casino],
-  // Red awnings and a name over the terrace of the restaurant in the bend.
-  [-617, 958, (site, b) => awnings(site, b, { floors: 2, from: 0.6, storey: 3.2, colors: ['#b3262b'], share: 0.95 }, streetLevel(site.course, b.pts))],
   [-212, 146, (site, b) => awnings(site, b, { floors: 1, from: 0.8, storey: 3.6, bay: 4, out: 2.4, colors: ['#f0e6cf'], share: 0.95 }, streetLevel(site.course, b.pts))],
 ]
 function house(site: Site, b: Block) {
@@ -354,9 +434,10 @@ function build(site: Site): Span[] {
   villas(site)
   for (const [x, z, share, ...colors] of AWNINGS) shades(site, x, z, { share, colors })
   rooftops(site)
-  guests(site, { share: 0.34, roofs: 0.55 })
+  guests(site, { share: 0.34, roofs: 0.8, deep: 4, wide: 70 })
   palace(site)
   rampart(site)
+  restaurant(site)
   liner(site)
   balustrade(site, 13.6, 22.8, R, 4.3)
   viaduct(site)
@@ -402,11 +483,12 @@ function build(site: Site): Span[] {
 }
 
 const solids = (course: Course): Block[] => [
+  block(course, rect(...RASCASSE).map(([x, z]) => new THREE.Vector2(x, z)), 8),
   // The steps and the paving before the church, where no tree stands.
   block(course, [[-786, 420], [-768, 408], [-745, 446], [-760, 458]].map(([x, z]) => new THREE.Vector2(x, z)), 0.3),
   block(course, rect(-838, 1088, 100, 50).map(([x, z]) => new THREE.Vector2(x, z)), 24),
-  // Nothing hides the front of the palace.
-  block(course, rect(-838, 1046, 120, 32).map(([x, z]) => new THREE.Vector2(x, z)), 0.3),
+  // Nothing hides the front of the palace, or the cliff under it.
+  block(course, rect(-805, 1034, 230, 50).map(([x, z]) => new THREE.Vector2(x, z)), 0.3),
   ...[[-728, 447], [-640, 895], [-446, 446]].map(([x, z]) => block(course, rect(x, z, 5, 9).map(([u, v]) => new THREE.Vector2(u, v)), 6)),
 ]
 
@@ -418,15 +500,22 @@ const sunk = ([x, z, size, kind]: Planted): Planted => [x, z, size, kind, undefi
 
 function trees(course: Course): Planted[] {
   const bed = islandRing(course)
-  // Down the middle of the island: palms, and leafy bushes on both sides of them.
-  const middle = (f: number, s = 0.5): [number, number] => {
-    const n = Math.floor(f * bed.length * 0.5)
-    const [p, q] = [bed[n], bed[bed.length - 1 - n]]
-    return [p.x + (q.x - p.x) * s, p.y + (q.y - p.y) * s]
+  // What grows on the mound in the island. `stem` is how much of the trunk is in the soil, as a share of the height of the tree.
+  const spot = rungs(course)
+  const grown = (f: number, s: number, size: number, kind: Species, stem: number): Planted => {
+    const p = spot(f, s)
+    return [p.x, p.z, size, kind, undefined, course.survey(p.x, p.z).y - p.y + stem * TREE[kind].tall * size]
   }
+  const blooms = ['#ff5c7a', '#ffa9c6', '#ffffff', '#ff6a4c', '#c8d86a']
   const palms = [
-    ...[0.35, 0.72].map((f): Planted => [...middle(f), 0.44 + f * 0.12, 'palm']),
-    ...[0.14, 0.28, 0.44, 0.58, 0.7, 0.82].flatMap((f, i) => [0.3, 0.7].map((s): Planted => [...middle(f, s), 0.4 + ((i * 3 + s * 10) % 4) * 0.03, 'broadleaf', undefined, 1.7])),
+    // Flowers behind the rim, in patches of one colour.
+    ...Array.from({ length: 40 }, (_, i): Planted => {
+      const [x, z, size, kind, , low] = grown(0.03 + (Math.floor(i / 2) / 20) * 0.8, i % 2 ? 0.17 : 0.83, 0.13 + (i % 3) * 0.015, 'broadleaf', 0.42)
+      return [x, z, size, kind, blooms[Math.floor(i / 4) % blooms.length], low]
+    }),
+    grown(0.5, 0.46, 0.5, 'palm', 0.05), grown(0.8, 0.58, 0.42, 'palm', 0.05),
+    // Bushes close together over all of it, with fans of short palms between them.
+    ...[0.05, 0.13, 0.21, 0.29, 0.37, 0.45, 0.53, 0.61, 0.69, 0.77, 0.83].flatMap((f, i) => (i < 3 ? [0.36, 0.64] : [0.28, 0.5, 0.72]).map((s, k) => grown(f + (k % 2) * 0.04, s, 0.25 + ((i * 5 + k * 3) % 5) * 0.024, (i + k) % 4 === 3 ? 'palm' : 'broadleaf', (i + k) % 4 === 3 ? 0.62 : 0.36))),
   ]
   return [
     ...palms,
@@ -444,8 +533,8 @@ function trees(course: Course): Planted[] {
     // The gardens above the hotel and down the bends, thick and dark.
     ...grove(-345, 100, 90, 80, 34, ['broadleaf', 'pine', 'palm'], 0.6, 0.2),
     ...grove(-120, 126, 34, 44, 26, ['broadleaf', 'pine', 'broadleaf'], 0.5), ...grove(-168, 86, 30, 44, 20, ['broadleaf', 'pine', 'palm'], 0.5, 0.7), ...grove(-60, 84, 16, 60, 22, ['broadleaf', 'pine', 'palm'], 0.5),
-    // Round the palace. The map has the trees on the slope of the rock.
-    ...grove(-880, 1016, 200, 24, 12, ['pine', 'broadleaf'], 0.5),
+    // At the foot of the cliff under the palace. The map has the trees on the slope of the rock.
+    ...grove(-850, 1000, 150, 12, 8, ['pine', 'broadleaf'], 0.42),
     // Where the ravine of the first corner climbs behind the church.
     ...grove(-818, 356, 60, 30, 16, ['broadleaf', 'pine'], 0.6), ...grove(-828, 402, 24, 40, 10, ['pine', 'broadleaf'], 0.6),
     // Beds on the terraces below the casino, and what grows over their walls.
@@ -453,52 +542,78 @@ function trees(course: Course): Planted[] {
     ...lined(9, 0.5, UMBRELLA, -270, 384, -244, 373, -224, 361, -206, 344),
     ...lined(11, 0.55, 'palm', -262, 368, -238, 354, -216, 336, -200, 314, -190, 290, -184, 262),
     ...grove(-292, 338, 66, 34, 22, ['broadleaf', UMBRELLA, 'palm'], 0.5, -0.2),
-    // Green between the houses up the hill.
+    // The gardens before the casino, thick with trees on both sides of the paths.
+    ...grove(-318, 92, 110, 44, 34, ['broadleaf', 'palm', 'pine', 'broadleaf'], 0.56, -0.25), ...grove(-318, 156, 90, 26, 18, ['broadleaf', 'palm', 'pine'], 0.56, -0.2), ...grove(-292, 78, 40, 50, 14, ['pine', 'broadleaf'], 0.6),
+    // Green between the houses up the hill, and woods where the last of them stand.
+    ...grove(-420, 200, 460, 180, 150, ['broadleaf', 'pine', 'broadleaf'], 0.62, -0.1), ...grove(-420, -20, 640, 200, 220, ['broadleaf', 'pine', 'pine'], 0.66),
+    ...grove(-560, -290, 1000, 300, 330, ['pine', 'broadleaf', 'pine'], 0.72), ...grove(-600, -580, 1100, 280, 260, ['pine', 'broadleaf'], 0.8), ...grove(-1080, 60, 260, 600, 150, ['pine', 'broadleaf'], 0.72),
     ...grove(-500, 330, 420, 110, 48, ['broadleaf', 'pine', 'broadleaf'], 0.55, -0.1), ...grove(-880, 560, 160, 420, 38, ['broadleaf', 'pine'], 0.55), ...grove(-330, 20, 220, 130, 34, ['broadleaf', 'pine', 'palm'], 0.55),
   ].filter(([x, z]) => course.survey(x, z).away > 8.5 || inside(bed, x, z))
 }
 
-/** One long white floor with glass over the garages, a roof edged in red and white, and a taller block at the end where cars come in. */
+/** The low white building between the pits and the straight: garages below, and above them a long floor with an open terrace on both sides, dressed for guests. */
 function pits({ layout, shell, glass, rail, sweep }: PitTools) {
   const { front, back, from, to } = layout
   const [white, grey, red] = ['#eceae4', '#b9bcbd', '#c5202b']
   const eave = front - 1.5
   const top = FLOOR + 3.5
   const step = 5
+  // The rooms in the middle, which leave a terrace on either side.
+  const [near, far] = [front + 3.4, back - 3.6]
   sweep(shell, layout, from, to, [
-    [[eave, FLOOR - 0.02], [front, FLOOR - 0.02], grey], [[eave, FLOOR + 0.95], [eave, FLOOR], white], [[front, FLOOR + 0.95], [eave, FLOOR + 0.95], grey],
-    // The floor of the terrace, which is open to the straight.
-    [[front, FLOOR], [back - 4.5, FLOOR], '#c8b795'],
+    [[eave, FLOOR - 0.02], [front, FLOOR - 0.02], grey], [[eave, FLOOR + 0.45], [eave, FLOOR], white], [[eave + 0.2, FLOOR + 0.45], [eave, FLOOR + 0.45], grey],
+    [[near, FLOOR], [eave + 0.2, FLOOR], '#c8b795'], [[back, FLOOR], [far, FLOOR], '#c8b795'],
     // The roof reaches out on both sides over the lane and the straight.
-    [[back + 1, top], [eave - 0.9, top], '#d9d8d2'], [[eave - 0.9, top + 0.1], [eave - 0.9, top - 0.45], white], [[eave - 0.92, top - 0.12], [eave - 0.92, top - 0.42], red],
-    [[eave - 0.9, top - 0.45], [back + 1, top - 0.45], '#a9abab'], [[back + 1, top - 0.45], [back + 1, top + 0.1], white], [[back + 1.02, top - 0.42], [back + 1.02, top - 0.12], red],
-    [[back, -1.5], [back, FLOOR + 0.9], white], [[back, top - 0.7], [back, top], white],
+    [[back + 1, top], [eave - 0.9, top], '#d9d8d2'], [[eave - 0.9, top + 0.1], [eave - 0.9, top - 0.45], white],
+    [[eave - 0.9, top - 0.45], [back + 1, top - 0.45], '#a9abab'], [[back + 1, top - 0.45], [back + 1, top + 0.1], white],
+    [[back, -1.5], [back, FLOOR + 0.45], white], [[back, FLOOR + 0.45], [back - 0.2, FLOOR + 0.45], grey],
   ], step)
-  sweep(glass, layout, from, to, [[[back - 4.5, top - 0.4], [back - 4.5, FLOOR], '#2b3a44'], [[back, FLOOR + 0.9], [back, top - 0.7], '#2b3a44']], step)
-  sweep(rail, layout, from, to, [[[eave + 0.02, FLOOR + 1.4], [eave + 0.02, FLOOR + 0.95], '#c6d2d8']], step)
+  sweep(glass, layout, from, to, [[[near, top - 0.4], [near, FLOOR], '#2b3a44'], [[far, FLOOR], [far, top - 0.4], '#2b3a44']], step)
+  sweep(rail, layout, from, to, [[[eave + 0.05, FLOOR + 1.12], [eave + 0.05, FLOOR + 0.45], '#c6d2d8'], [[back - 0.05, FLOOR + 0.45], [back - 0.05, FLOOR + 1.12], '#c6d2d8']], step)
   const spot = (u: number, out: number, up: number) => frameAt(layout, u, out, up)
-  for (let u = from; u <= to + 0.1; u += Math.max(5, (to - from) / 34)) {
-    shell.in(spot(u, eave - 0.2, 0)).box([0, (FLOOR + top) / 2, 0], [0.22, top - FLOOR, 0.22], white)
-    shell.in(spot(u, back + 0.05, 0)).box([0, top / 2, 0], [0.3, top, 0.2], '#dad9d3')
-  }
-  for (const u of [from, to]) shell.in(spot(u, (front + back) / 2, 0)).box([0, top / 2 - 0.8, 0], [0.3, top + 1.5, back - front], white)
-  // Guests at the rail and at white tables.
   const next = random(29)
-  const clothes = ['#f2f2ee', '#2a3f66', '#c43a3a', '#d9c48a', '#3c4046', '#7fa7c4', '#e8e4da']
-  const spots = Math.round((to - from) / 1.5)
-  for (let i = 0; i < spots; i++) {
-    const [u, out] = [from + 1.5 + ((to - from - 3) * (i + next() * 0.7)) / spots, next() < 0.62 ? eave + 0.35 : front + 1 + next() * 3]
-    if (next() < 0.25) continue
-    shell.in(spot(u, out, FLOOR + 0.02))
-    const color = clothes[Math.floor(next() * clothes.length)]
-    shell.box([0, 0.42, 0], [0.3, 0.84, 0.22], ['#2c3440', '#d8d0bf', '#4a5568'][i % 3])
-    shell.box([0, 1.13, 0], [0.42, 0.6, 0.26], color)
-    shell.box([0, 1.57, 0], [0.2, 0.24, 0.2], '#c99a7c')
-    if (i % 5 === 0) {
-      shell.in(spot(u + 0.7, front + 1.8, FLOOR + 0.02))
-      shell.box([0, 0.72, 0], [0.9, 0.06, 0.9], white)
-      shell.box([0, 0.36, 0], [0.12, 0.7, 0.12], '#8e9499')
+  const bays = Math.max(12, Math.round((to - from) / 5.6))
+  const bay = (to - from) / bays
+  for (let i = 0; i <= bays; i++) {
+    const u = from + i * bay
+    shell.in(spot(u, eave - 0.2, 0)).box([0, (FLOOR + top) / 2, 0], [0.22, top - FLOOR, 0.22], white)
+    shell.in(spot(u, back + 0.05, 0)).box([0, top / 2, 0], [0.26, top, 0.2], '#dad9d3')
+    if (i === bays) break
+    // Along both edges of the roof a chequer in red and white, as long as half a bay.
+    for (const [out, turn] of [[eave - 0.92, 1], [back + 1.02, -1]] as const) {
+      shell.in(spot(u + bay / 2, out, top)).patch(turn > 0 ? [[-bay / 4, -0.42, 0], [-bay / 4, 0.08, 0], [bay / 4, 0.08, 0], [bay / 4, -0.42, 0]] : [[-bay / 4, -0.42, 0], [bay / 4, -0.42, 0], [bay / 4, 0.08, 0], [-bay / 4, 0.08, 0]], red)
     }
+    // On the wall to the straight banners hang between the pillars, over grey doors.
+    shell.in(spot(u + bay / 2, back + 0.04, 0))
+    const wide = bay / 2 - 0.55
+    const cloth = ['#c5202b', '#f6f4ee', '#1d3f86', '#f6f4ee'][i % 4]
+    shell.patch([[-wide, 2.95, 0], [wide, 2.95, 0], [wide, FLOOR + 0.2, 0], [-wide, FLOOR + 0.2, 0]], cloth)
+    shell.patch([[-wide, 3.3, 0.02], [wide, 3.3, 0.02], [wide, 3.55, 0.02], [-wide, 3.55, 0.02]], cloth === '#f6f4ee' ? '#c5202b' : '#f6f4ee')
+    if (i % 2) shell.patch([[-1.5, -0.5, 0], [1.5, -0.5, 0], [1.5, 2.5, 0], [-1.5, 2.5, 0]], '#8d9498')
+    // Hedges in boxes behind the rail, white tables, and blinds let down a little way in some of the bays.
+    const box = i % 3 === 1
+    if (box) {
+      shell.in(spot(u + bay / 2, back - 0.45, FLOOR)).box([0, 0.5, 0], [2.6, 0.75, 0.45], '#f1eee6').box([0, 1.05, 0], [2.5, 0.42, 0.5], '#4b7034')
+    }
+    for (const out of [front + 1.4, back - 2.2]) if ((i + (out > front + 2 ? 1 : 0)) % 2) {
+      shell.in(spot(u + bay * 0.4, out, FLOOR)).box([0, 0.74, 0], [1, 0.06, 1], '#fbfaf6').box([0, 0.36, 0], [0.1, 0.7, 0.1], '#8e9499')
+    }
+    if (i % 4 < 2) shell.in(spot(u + bay / 2, back + 0.75, top - 0.45)).patch([[-bay / 2 + 0.2, -0.75, 0], [bay / 2 - 0.2, -0.75, 0], [bay / 2 - 0.2, 0, -0.3], [-bay / 2 + 0.2, 0, -0.3]], i % 4 ? '#f4efe2' : red)
+    if (i % 4 === 2) {
+      const pole = shell.in(spot(u, back - 1, top))
+      pole.box([0, 1.9, 0], [0.09, 3.8, 0.09], '#e9e9e6')
+      pole.patch([[0.05, 3.15, 0], [1.7, 3.05, 0.25], [1.7, 3.6, 0.25], [0.05, 3.7, 0]], '#f4f4f0').patch([[1.7, 3.05, 0.24], [0.05, 3.15, -0.01], [0.05, 3.7, -0.01], [1.7, 3.6, 0.24]], '#f4f4f0')
+      pole.patch([[0.05, 3.7, 0], [1.7, 3.6, 0.25], [1.7, 4.15, 0.25], [0.05, 4.25, 0]], '#ce1126').patch([[1.7, 3.6, 0.24], [0.05, 3.7, -0.01], [0.05, 4.25, -0.01], [1.7, 4.15, 0.24]], '#ce1126')
+    }
+  }
+  for (const u of [from, to]) shell.in(spot(u, (near + far) / 2, 0)).box([0, top / 2 - 0.8, 0], [0.3, top + 1.5, far - near], white).box([0, FLOOR / 2 - 0.8, 0], [0.32, FLOOR + 1.6, back - front], white)
+  // Guests in twos and threes at both rails and at the tables, of few faces since there are so many.
+  const clothes = ['#f2f2ee', '#2a3f66', '#c43a3a', '#d9c48a', '#3c4046', '#7fa7c4', '#e8e4da']
+  const [legs, body, head] = [figure(0.13, 0.17, 0.02, 0.84), figure(0.19, 0.24, 0.82, 1.44), figure(0.1, 0.1, 1.46, 1.74)]
+  for (const [edge, inwards] of [[eave + 0.5, 1], [back - 0.5, -1]] as const) for (let u = from + 1.2; u < to - 1.2; u += 0.95 + next() * 0.5) {
+    if (next() < 0.16) u += 1.2 + next() * 2.4
+    const m = spot(Math.min(u, to - 1), edge + inwards * (next() < 0.68 ? 0 : 0.8 + next() * 1.7), FLOOR + 0.02).multiply(new THREE.Matrix4().makeRotationY(next() * 1.6 - 0.8))
+    shell.in(m).add(legs, ['#2c3440', '#d8d0bf', '#4a5568'][Math.floor(next() * 3)]).add(body, clothes[Math.floor(next() * clothes.length)]).add(head, next() < 0.4 ? '#8a5a40' : '#c99a7c')
   }
   // Race control: two more floors, with a dark band of glass round each.
   const [a, b] = [from + 1, from + 21]
@@ -527,6 +642,17 @@ function board(lap: number) {
   if (lap > 35.6 && lap < 38.4) return 0
   if (lap > 76 && lap < 81) return 3
   return Math.floor(lap / 1.3) % 3 ? null : undefined
+}
+
+/** A post of four sides with a lid, wider at the top: a part of somebody a street away. */
+function figure(low: number, high: number, from: number, to: number) {
+  const corner = (r: number, y: number, k: number) => [r * (k % 4 === 1 || k % 4 === 2 ? 1 : -1), y, r * (k % 4 < 2 ? 0.62 : -0.62)]
+  const four = (a: number[], b: number[], c: number[], d: number[]) => [a, b, c, a, c, d].flat()
+  const sides = [0, 1, 2, 3].flatMap((k) => four(corner(low, from, k), corner(low, from, k + 1), corner(high, to, k + 1), corner(high, to, k)))
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...sides, ...four(corner(high, to, 0), corner(high, to, 1), corner(high, to, 2), corner(high, to, 3))], 3))
+  g.computeVertexNormals()
+  return g
 }
 
 export const MONTE_CARLO: Own = { paint: PAINT, stands, solids, house, build, trees, board, steel: true, pits, wall, dunes: heights }

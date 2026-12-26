@@ -101,6 +101,24 @@ describe('a house by the road', () => {
     expect(flanked.has('shop')).toBe(false)
   })
 
+  it('keeps the ceiling of an open arcade inside the house where its front bends', () => {
+    // Two sides that lean in towards the middle: a straight line from end to end would lie out in the street.
+    const bent = [[0, 0], [20, 6], [40, 0], [40, 40], [0, 40]].map(([x, z]) => new THREE.Vector2(x, z))
+    const solid = new Sheet()
+    new Mason(solid, new Sheet()).volume({ ...look, rows: [{ w: 'openArch', h: 5, deep: 3, behind: 'shop' }, { w: 'rect', h: 3 }] }, bent, 0, () => 0, () => ({ front: true, hidden: false }), true, 0)
+    const { geometry } = solid.mesh(new THREE.MeshBasicMaterial()).mesh
+    const [at, index] = [geometry.getAttribute('position'), geometry.index!]
+    let ceilings = 0
+    for (let i = 0; i < solid.triangles * 3; i += 3) {
+      const three = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(at, index.getX(i + k)))
+      if (three.some((p) => Math.abs(p.y - 4.95) > 0.02)) continue
+      const m = three[0].add(three[1]).add(three[2]).divideScalar(3)
+      ceilings++
+      expect(inside(bent, m.x, m.z), `${m.x.toFixed(1)}, ${m.z.toFixed(1)}`).toBe(true)
+    }
+    expect(ceilings).toBeGreaterThan(3)
+  })
+
   it('has a deck between metal slopes, with something standing on it', () => {
     const roof = { form: 'mansard', h: 3, lean: 2, color: '#6fae9f' } as const
     const solid = (deck?: boolean) => {

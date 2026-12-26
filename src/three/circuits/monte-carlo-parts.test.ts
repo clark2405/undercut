@@ -9,10 +9,10 @@ import type { Block } from '../env-buildings'
 import { Sheet } from '../facade-parts'
 import { Fronts } from '../facades'
 import { Kit } from '../landmark-kit'
-import { Builder, outline } from '../mesh'
+import { Builder, inside, outline } from '../mesh'
 import { themeOf } from '../theme'
 import { guests, onLedge, rooftops, shades } from './balconies'
-import { church, hotel, island, islandRing, stairs, villas } from './monte-carlo-parts'
+import { church, hotel, island, islandRing, rungs, stairs, villas } from './monte-carlo-parts'
 import type { Site } from './own'
 
 type P3 = readonly [number, number, number]
@@ -111,6 +111,18 @@ describe('single pieces', () => {
       const s = course.survey(p.x, p.y)
       const e = course.edges(s.progress)
       expect(s.away).toBeGreaterThan(Math.min(e.left, e.right) + 1.2)
+    }
+  })
+
+  it('fills the island with a mound inside its rim that rises over both roads', () => {
+    const spot = rungs(course)
+    const ring = islandRing(course)
+    for (const f of [0.1, 0.3, 0.5, 0.7]) {
+      const [side, top] = [spot(f, 0.05), spot(f, 0.5)]
+      const road = course.survey(top.x, top.z)
+      expect(top.y - road.y).toBeGreaterThan(1.1)
+      expect(top.y).toBeGreaterThan((side.y + spot(f, 0.95).y) / 2 + 0.6)
+      expect(inside(ring, top.x, top.z)).toBe(true)
     }
   })
 

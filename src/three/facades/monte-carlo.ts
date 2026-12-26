@@ -21,6 +21,10 @@ const [CREAM, BUTTER, OCHRE, SALMON, ROSE, WHITE, BROWN] = ['#ecdfc2', '#ecd9a8'
 const [APRICOT, CORAL, BRICK, LEMON, SAND] = ['#e8b184', '#dd9277', '#c0714f', '#efd58d', '#d9c49c']
 const [TERRACOTTA, SLATE, COPPER] = ['#b0623f', '#6f757b', '#7fa893']
 
+/** A tiled roof as low as they are here. Narrow houses only have room for one that leans in less. */
+const tiled = (lean: number, h = 1.9): Look['roof'] => ({ form: 'hip', h, color: TERRACOTTA, finish: 'tiles', lean })
+const TILED = tiled(3, 2.2)
+
 /** Hotels and houses from around 1900: rusticated shops, iron balconies, a steep roof with dormers. */
 const belle: Look = {
   bay: 3.4, wall: CREAM, trim: '#f7f0dd', frame: '#e9e4d6', finish: 'render', cornice: 0.9, top: undefined, back: 'bare',
@@ -36,7 +40,7 @@ const flats: Look = {
 const loggias: Look = { ...flats, roof: { form: 'flat', color: '#bd8763' }, wall: CREAM, rows: [r('shop', 4.6), r('porch', 3.1), r('porch', 3.1), r('wide', 3.1, slab(1))] }
 /** Older houses of the harbour quarter, with shutters and tiled roofs. */
 const old: Look = {
-  bay: 3.2, wall: BUTTER, trim: '#f5ecd6', frame: '#6f8f86', finish: 'render', cornice: 0.6, back: 'bare', roof: { form: 'hip', h: 2.4, color: TERRACOTTA, finish: 'tiles', lean: 6 },
+  bay: 3.2, wall: BUTTER, trim: '#f5ecd6', frame: '#6f8f86', finish: 'render', cornice: 0.6, back: 'bare', roof: TILED,
   rows: [r('shop', 4.2), r('rect', 3.4, iron(3)), r('rect', 3.3, iron(4)), r('small', 2.8)],
 }
 /** Slabs and towers up the slope. */
@@ -46,7 +50,7 @@ const modern: Look = { ...flats, roof: { form: 'flat', color: '#7d8a5a' }, bay: 
 
 /** Houses of the coast in strong colours: pairs of shuttered windows under hoods, bands between the floors, a tiled roof that hangs over. */
 const riviera: Look = {
-  bay: 3.6, wall: CORAL, trim: '#fbf3e2', frame: '#5f7f78', finish: 'render', cornice: 0.8, back: 'bare', roof: { form: 'hip', h: 2.2, color: TERRACOTTA, finish: 'tiles', lean: 5 },
+  bay: 3.6, wall: CORAL, trim: '#fbf3e2', frame: '#5f7f78', finish: 'render', cornice: 0.8, back: 'bare', roof: TILED,
   rows: [r('shopLow', 4.4, { course: true, wall: '#f0e6d2' }), r('hood', 3.7, { ...iron(2), course: true }), r('pair', 3.5, { course: true }), r('pair', 3.4, iron(3)), r('small', 2.7)],
 }
 /** Grand flats of the twenties: glazed bays that stand out, round windows on top and arches at the foot. */
@@ -79,13 +83,13 @@ const buildings: Building[] = [
   { at: [-786, 621], like: 'loggias', sure: 'part', wall: BUTTER, rows: [r('shop', 4.6), ...times(7, (i) => r(i % 2 ? 'porch' : 'wide', 3.1, i % 2 ? {} : slab(1)))] },
   { at: [-792, 616], like: 'flats', sure: 'part', wall: WHITE, rows: [r('shop', 4.6), ...times(9, () => r('wide', 3.1, slab()))] },
   { at: [-785, 557], like: 'flats', sure: 'part', wall: '#e9e1d0', rows: [r('shop', 5), ...times(9, (i) => r('wide', 3.1, i % 3 ? long : slab()))], topHigh: 1.4 },
-  { at: [-778, 539], like: 'riviera', sure: 'street', wall: APRICOT, rows: [r('shopLow', 4.4), r('hood', 3.6, iron(2)), r('pair', 3.4)] },
+  { at: [-778, 539], like: 'riviera', sure: 'street', wall: APRICOT, rows: [r('shopLow', 4.4), r('hood', 3.6, iron(2)), r('pair', 3.4)], roof: tiled(2.4) },
   { at: [-769, 510], like: 'flats', sure: 'photo', wall: WHITE, rows: [r('shop', 4.6), ...times(8, () => r('porch', 3.1))] },
   { at: [-799, 478], like: 'tower', sure: 'part', wall: '#e0cdb2', rows: [r('shop', 5), ...times(9, (i) => r(i % 2 ? 'wide' : 'porch', 3.1, i % 2 ? slab(1) : {}))] },
   // 99.2L to 92L
   { at: [-784, 664], like: 'belle', sure: 'photo', wall: OCHRE, trim: '#f3e3c2', rows: [r('shopArch', 5, rustic), r('hood', 4, iron(2)), r('arch', 3.9, iron(3)), r('rect', 3.6, iron(2)), r('rect', 3.5, iron(3)), r('round', 3.3)] },
   { at: [-799, 702], like: 'tower', sure: 'part', wall: '#d9c8ae', rows: [r('shop', 5), ...times(15, (i) => r(i % 2 ? 'wide' : 'porch', 3.1, i % 2 ? slab(1) : {}))] },
-  { at: [-782, 697], like: 'riviera', sure: 'street', wall: SALMON, rows: [r('shopLow', 4.2), r('pair', 3.4, iron(2)), r('small', 3)] },
+  { at: [-782, 697], like: 'riviera', sure: 'street', wall: SALMON, rows: [r('shopLow', 4.2), r('pair', 3.4, iron(2)), r('small', 3)], roof: tiled(0.95, 1) },
   { at: [-779, 727], like: 'deco', sure: 'part', wall: '#ecd3a0' },
   { at: [-820, 734], like: 'terra', sure: 'street', wall: '#cf9470', rows: [r('shop', 4.6), ...times(6, () => r('porch', 3.1, slab()))] },
   // 97.2L The long brown block behind the pits, with a balcony along every floor.
@@ -101,15 +105,13 @@ const buildings: Building[] = [
   // 87.8L The long terracotta-roofed house under the rock, with arcades on the quay.
   { at: [-480, 950], like: 'old', sure: 'photo', wall: '#f0c39c', trim: '#f3e0c8', bay: 4, rows: [r('openArch', 5.2, { deep: 3, behind: 'shop', course: true }), r('rect', 3.5, iron(2)), r('rect', 3.4, iron(3)), r('small', 2.9)], roof: { form: 'hip', h: 3, color: TERRACOTTA, finish: 'tiles', lean: 9 } },
   // Low houses with tiled roofs beside the last bends and between the two straights.
-  ...([[-557, 948, SALMON], [-703, 881, BUTTER], [-746, 723, OCHRE], [-741, 740, CREAM], [-709, 487, '#ead2ae']] as const).map(([x, z, wall]): Building => ({ at: [x, z], like: 'old', sure: 'street', wall, rows: [r('shopLow', 3.6)], roof: { form: 'hip', h: 1.7, color: TERRACOTTA, finish: 'tiles', lean: 3 }, cornice: 0.4 })),
+  ...([[-557, 948, SALMON, 2.9], [-703, 881, BUTTER, 2.9], [-746, 723, OCHRE, 1.9], [-741, 740, CREAM, 3.4], [-709, 487, '#ead2ae', 1.9]] as const).map(([x, z, wall, lean]): Building => ({ at: [x, z], like: 'old', sure: 'street', wall, rows: [r('shopLow', 3.6)], roof: tiled(lean, 1.7), cornice: 0.4 })),
   // Under the terraces of the casino: a long low front with gardens on its roof.
   { at: [-138, 314], like: 'flats', round: true, sure: 'part', wall: '#e8dfcd', bay: 4.4, rows: [r('shop', 5), r('band', 3.4, slab(1.5)), r('wide', 3.2, slab(1.5)), r('band', 3.2, slab(1.5))], roof: { form: 'flat', color: '#6f8450' }, top: 'posts', topHigh: 1 },
-  // 87.5R The restaurant inside the bend it gave its name to.
-  { at: [-617, 958], like: 'old', sure: 'part', wall: '#ece2cd', trim: '#a8322c', frame: '#7a2a26', rows: [r('shop', 3.8), r('wide', 3.1, long)], roof: { form: 'flat' }, top: 'plain', topHigh: 0.9 },
 
   // Up the hill, on the left.
   { at: [-723, 427], like: 'riviera', sure: 'photo', wall: CORAL, rows: [r('shopLow', 4.4), r('hood', 3.6, iron(2)), ...times(2, () => r('pair', 3.4, iron(3))), r('small', 2.8)] },
-  { at: [-706, 424], like: 'riviera', sure: 'photo', wall: LEMON, frame: '#4f7a5a', rows: [r('shopLow', 4.2), r('hood', 3.5, iron(2)), r('pair', 3.4), r('small', 2.7)] },
+  { at: [-706, 424], like: 'riviera', sure: 'photo', wall: LEMON, frame: '#4f7a5a', rows: [r('shopLow', 4.2), r('hood', 3.5, iron(2)), r('pair', 3.4), r('small', 2.7)], roof: tiled(2.8) },
   { at: [-692, 433], like: 'belle', sure: 'part', wall: '#f1e4c4' },
   { at: [-660, 425], like: 'terra', sure: 'part', wall: '#c98563', rows: [r('shop', 4.6), ...times(6, (i) => r(i % 2 ? 'wide' : 'porch', 3.1, slab(1.4)))] },
   { at: [-634, 432], like: 'deco', sure: 'part', wall: '#ecc886' },
@@ -123,8 +125,8 @@ const buildings: Building[] = [
   { at: [-352, 330], like: 'deco', sure: 'part', wall: '#eed9ab' },
 
   // Between the hill and the quay: they stand on the lower road and end at the upper one.
-  { at: [-632, 461], like: 'quay', low: true, sure: 'part', rows: [r('shopArch', 5, { finish: 'ashlar' }), r('blank', 3.4)], top: 'posts', topHigh: 1 },
-  { at: [-673, 466], like: 'quay', low: true, sure: 'part', rows: [r('blank', 4.4)], top: 'posts', topHigh: 1 },
+  { at: [-632, 461], like: 'quay', low: true, sure: 'part', rows: [r('shopArch', 5, { finish: 'ashlar' }), r('blank', 3.4)], top: undefined, roof: tiled(1.4, 1.2) },
+  { at: [-673, 466], like: 'quay', low: true, sure: 'part', rows: [r('blank', 4.4)], top: undefined, roof: tiled(0.95, 0.9) },
   { at: [-531, 442], like: 'riviera', low: true, sure: 'part', wall: '#eac48e', bay: 4, rows: [r('shopArch', 5, { finish: 'ashlar', course: true, wall: SAND }), r('hood', 3.6, iron(2)), ...times(3, () => r('pair', 3.3, iron(3)))] },
   { at: [-494, 432], like: 'terra', low: true, sure: 'part', wall: '#c77f5c', bay: 4.4, rows: [r('shop', 5.2, { wall: '#e8dcc4' }), ...times(5, () => r('porch', 3.2, slab(1.5)))] },
   { at: [-462, 434], like: 'flats', low: true, sure: 'photo', wall: WHITE, rows: [r('shop', 5), ...times(7, () => r('wide', 3.1, slab(1.5)))] },
@@ -198,6 +200,8 @@ export const monteCarlo: Town = {
     bank(2.4, [-763, 478, -760, 468, -750, 457, -738, 449, -729, 446]),
   ],
   streets: [
+    // The lower houses at the foot of the rock, which leave the palace in sight of the harbour.
+    { from: 82, to: 100, within: [-880, 895, -770, 1012], looks: ['old', 'riviera'], walls: [BUTTER, SALMON, OCHRE, CREAM], least: [9, 13] },
     // Beside the palace, and the low houses of the old town on the rock.
     { from: 0, to: 100, within: [-860, 1030, -755, 1110], looks: ['old'], walls: ['#f3e6c4', '#f0dfb6'] },
     { from: 0, to: 100, within: [-1000, 1040, -250, 1500], looks: ['old', 'villa'], walls: [BUTTER, SALMON, OCHRE, ROSE, CREAM], least: [8, 13] },

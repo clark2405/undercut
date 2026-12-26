@@ -86,7 +86,7 @@ Known limits:
 - Corner names were checked against published guides, not the official circuit maps. Corners without an established name show only a number
 - Which side of the road a car takes in 3D is a guess, and cars in a tight pack can still touch now and then
 - Cars line up in evenly spaced grid places. Where the feed does not show who started where (2026 China, Monaco, Hungary and Bahrain), the order comes from the first sector of lap 1
-- The circuits are not exact copies. Landmarks are simplified, and some that the map data does not name were placed by eye
+- The circuits are not exact copies. Ten are rebuilt from photos so far: Shanghai, Melbourne, Baku, Monaco, the Red Bull Ring, Silverstone, the Hungaroring, Zandvoort, Miami and Yas Marina. At the others, landmarks are simplified, and some that the map data does not name were placed by eye
 - Road widths are typical values at circuits without a survey, and some grandstands are missing
 - Liveries follow published descriptions and are not exact copies. The sponsors on the cars are made up
 - Cars can jump a few metres in the pit lane at some tracks, most at the 2026 Chinese and the Mexico City races
