@@ -9,6 +9,7 @@ import type { Grandstand, Own, Paint, Planted, Site } from './own'
 import { at, band, beside, front, gabled, grandstand, groundName, kitAt, L, lane, type Pair, patches, planting, plot, R, ring, shed, write } from './parts'
 import { behind, canopy, crossing, facing, hall, low, parked, people, pitHouse, screen, solid, sown, suite, towers, yacht } from './pieces'
 import type { Tier } from './terrace'
+import { random } from '../textures'
 
 /**
  * Miami in race week. A satellite picture taken in a race week, and photographs laid over the map, give the
@@ -240,13 +241,99 @@ function emblem(site: Site, x: number, z: number, r: number, turn: number, color
 function cloth(site: Site): Span[] {
   const { course } = site
   const k = kitAt(site, 0, 0, 0, 1, site.bright, 0)
-  const line = Array.from({ length: 22 }, (_, i) => at(course, 91.15 + i * 0.07, (WALL(91.15 + i * 0.07, R) ?? 9) + 0.45)).map((p) => [p.x, site.level(p.x, p.z), p.z] as P3)
+  const line = Array.from({ length: 26 }, (_, i) => at(course, 90.87 + i * 0.07, (WALL(90.87 + i * 0.07, R) ?? 9) + 0.45)).map((p) => [p.x, site.level(p.x, p.z), p.z] as P3)
   const spans: Span[] = []
   line.slice(1).forEach((b, i) => {
     const a = line[i]
-    k.quad([a[0], a[1] + 1.05, a[2]], [b[0], b[1] + 1.05, b[2]], [b[0], b[1] + 3.5, b[2]], [a[0], a[1] + 3.5, a[2]], i % 2 ? '#191b1e' : '#1d1f23')
-    if (i % 4 === 0 && line[i + 4]) spans.push({ a: new THREE.Vector2(a[0], a[2]), b: new THREE.Vector2(line[i + 4][0], line[i + 4][2]), wide: 1, low: a[1], high: a[1] + 3.6 })
+    // The wall ends where the way out of the run-off begins. From there on it reaches the ground.
+    const foot = i < 8 ? -0.2 : 1.05
+    k.quad([a[0], a[1] + foot, a[2]], [b[0], b[1] + foot, b[2]], [b[0], b[1] + 4.1, b[2]], [a[0], a[1] + 4.1, a[2]], i % 2 ? '#101214' : '#141619')
+    if (i % 4 === 0 && line[i + 4]) spans.push({ a: new THREE.Vector2(a[0], a[2]), b: new THREE.Vector2(line[i + 4][0], line[i + 4][2]), wide: 1, low: a[1], high: a[1] + 4.2 })
   })
+  return spans
+}
+
+/** A royal palm: a smooth grey trunk, a green shaft on top of it, and long feathers that arch over and hang down. */
+function royal(k: Kit, tall: number, turn: number) {
+  k.round(0, 0, 0, [[0.36, 0], [0.27, 0.8], [0.29, tall * 0.4], [0.2, tall - 2]], '#b3aea2', 8)
+  k.round(0, tall - 2, 0, [[0.24, 0], [0.13, 2]], '#7f9c55', 6)
+  const n = 17
+  for (let i = 0; i < n; i++) {
+    const a = turn + i * 2.4
+    // The youngest stand upright, the oldest hang.
+    const up = 1.25 - (i / n) * 1.5
+    const [c, s] = [Math.cos(a), Math.sin(a)]
+    const m = 9
+    const rib = (t: number): P3 => {
+      const out = 4.1 * t * (0.7 + 0.3 * Math.cos(up))
+      return [c * out, tall + Math.sin(up) * 3.4 * t - 2.4 * t * t, s * out]
+    }
+    for (let j = 0; j < m; j++) {
+      const [p, q] = [rib(0.1 + (j / m) * 0.9), rib(0.1 + ((j + 0.8) / m) * 0.9)]
+      const long = 1.15 * Math.sin(Math.PI * (0.16 + 0.76 * (j / m))) + 0.12
+      for (const side of [-1, 1]) {
+        const tip: P3 = [q[0] - s * side * long + c * 0.3, q[1] - long * 0.5, q[2] + c * side * long + s * 0.3]
+        k.triangle(p, q, tip, ['#5f8439', '#547a34', '#6c9142'][(i + j) % 3])
+      }
+    }
+  }
+}
+
+/** A live oak: limbs that fork low and reach out far, and leaves in loose clouds at their ends with sky between them. */
+function oak(k: Kit, tall: number, seed: number) {
+  const rand = random(seed)
+  const bark = '#4b443b'
+  const lean = 0.8
+  k.round(0, 0, 0, [[0.62, 0], [0.46, 1.4], [0.42, 2.8]], bark, 8)
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4 + seed
+    const far = i === 0 ? 1.2 : 3.6 + rand() * 2.6
+    const elbow: P3 = [Math.cos(a) * far * 0.45 + lean * 0.4, 2.6 + (tall - 5) * (0.3 + 0.2 * rand()), Math.sin(a) * far * 0.45]
+    const end: P3 = [Math.cos(a) * far + lean, tall * (i === 0 ? 0.86 : 0.52 + 0.28 * rand()), Math.sin(a) * far]
+    k.beam([0, 2.5, 0], elbow, 0.38, bark)
+    k.beam(elbow, end, 0.24, bark)
+    for (let j = 0; j < 3; j++) {
+      const b = a + (j - 1) * 0.95
+      const out = 0.9 + rand() * 1.7
+      const [x, y, z] = [end[0] + Math.cos(b) * out, end[1] + (rand() - 0.4) * 1.9, end[2] + Math.sin(b) * out]
+      k.beam([elbow[0] * 0.4 + end[0] * 0.6, elbow[1] * 0.4 + end[1] * 0.6, elbow[2] * 0.4 + end[2] * 0.6], [x, y, z], 0.12, bark)
+      // Leaves of one cloud: small and at every slant, most of them near its flat middle.
+      const wide = 1.5 + rand() * 0.9
+      for (let l = 0; l < 56; l++) {
+        const [u, v, w] = [rand() * Math.PI * 2, Math.sqrt(rand()) * wide, (rand() - 0.5) * wide * 0.85]
+        const p: P3 = [x + Math.cos(u) * v, y + w * (1.1 - v / wide / 1.6), z + Math.sin(u) * v]
+        const [t, size] = [rand() * Math.PI * 2, 0.36 + rand() * 0.32]
+        const turned = (e: number, h: number): P3 => [p[0] + Math.cos(t + e) * size, p[1] + h * size, p[2] + Math.sin(t + e) * size]
+        k.triangle(turned(0, 0.35 * (rand() - 0.5)), turned(2.1, rand() - 0.5), turned(4.2, rand() - 0.5), ['#2f4a22', '#3a5829', '#466730', '#2a421f'][l % 4])
+      }
+    }
+  }
+}
+
+/** Place and height, and what the growth of each oak is drawn from. */
+const ROYALS = [[437, 111, 16.2], [445, 103, 18], [453, 109, 16.8], [589, 170, 17.4], [597, 178, 16], [588, 184, 18]] as const
+const OAKS = [[-268, -28, 12.6, 3], [-293, -33, 11.4, 8]] as const
+
+/** Palms at both ends of the stand by the first corner, taller than its top row, and what stands behind the fence of the hairpin: two old oaks and a white pylon. */
+function grove(site: Site): Span[] {
+  const spans: Span[] = []
+  const post = (x: number, z: number, wide: number, high: number) => {
+    const y = site.level(x, z)
+    spans.push({ a: new THREE.Vector2(x - 0.2, z), b: new THREE.Vector2(x + 0.2, z), wide, low: y - 1, high: y + high })
+  }
+  for (const [i, [x, z, tall]] of ROYALS.entries()) {
+    royal(kitAt(site, x, z), tall, i * 1.3)
+    post(x, z, 4, tall + 2)
+  }
+  for (const [x, z, tall, seed] of OAKS) {
+    oak(kitAt(site, x, z), tall, seed)
+    post(x, z, 14, tall)
+  }
+  const k = facing(site, -251, -30, -244, -60)
+  k.box(0, 0, 0, 2.6, 9, 1.1, '#e4e6e6')
+  k.box(0.25, 0.4, 0, 1.9, 7, 1.24, '#138c9c')
+  k.box(0.5, 3.6, 0, 0.9, 2.6, 1.3, '#0f4c58')
+  post(-251, -30, 3, 9)
   return spans
 }
 
@@ -392,7 +479,7 @@ const LAMPS: readonly Pair[] = [[-250, 120], [-170, 160], [-100, 215], [420, 20]
 
 function build(site: Site): Span[] {
   const { course } = site
-  const spans = [...stadium(site), ...roofs(site), ...cloth(site)]
+  const spans = [...stadium(site), ...roofs(site), ...cloth(site), ...grove(site)]
   ends(site)
   TENTS.forEach(([x, z, tx, tz, w, d, floors], i) => {
     const k = facing(site, x, z, tx, tz)
@@ -581,6 +668,7 @@ function solids(course: Course): Block[] {
     }),
     ...SCREENS.map(([x, z, tx, tz, w]) => { const long = Math.hypot(tx - x, tz - z); return solid(course, x, z, (tx - x) / long, (tz - z) / long, w, 3, w * 0.56 + 7) }),
     ...LAMPS.map(([x, z]) => solid(course, x, z, 0, 1, 1, 1, 23)),
+    ...ROYALS.map(([x, z, tall]) => solid(course, x, z, 0, 1, 2, 2, tall + 2)), ...OAKS.map(([x, z, tall]) => solid(course, x, z, 0, 1, 8, 8, tall + 1)), solid(course, -251, -30, 0, 1, 3, 2, 9),
     solid(course, -340, 268, -0.97, 0.24, 15, 3, 18),
     solid(course, -352, 282, -1, 0, 26, 16, 9), solid(course, 958, 166, -0.98, -0.16, 46, 22, 18), solid(course, -4, 480, 0, -1, 84, 62, 14),
   ]
@@ -597,10 +685,10 @@ function trees(course: Course): Planted[] {
     [12, 0.7, 'broadleaf', -520, -128, -300, -132, 200, -118, 640, -108, 1000, -100], [10, 0.75, 'broadleaf', 640, -40, 650, 400], [11, 0.7, 'broadleaf', 676, -30, 690, 390], [9, 0.6, 'broadleaf', 900, -46, 1000, -40, 1030, -30],
     [10, 0.7, 'broadleaf', 60, 470, 200, 474], [10, 0.7, 'broadleaf', -260, 90, -262, 216], [12, 0.7, 'broadleaf', -520, 170, -500, 230],
   ], [[-396, 440, 24, 14, 0.7, 'broadleaf'], [-330, 330, 40, 12, 0.7, 'palm'], [1000, 170, 40, 16, 0.7, 'palm'], [20, 372, 60, 14, 0.7, 'broadleaf'], [540, 306, 44, 9, 1, 'oak']], 131, 9)
-  // Clumps of tall royal palms round the stands of the first corner and beside the pits.
-  const royal = ([[424, 86, 1.75], [433, 80, 1.95], [441, 92, 1.7], [448, 84, 1.9], [454, 100, 1.65], [436, 100, 1.35], [596, 168, 1.6], [604, 178, 1.5], [598, 188, 1.7], [128, 10, 1.5], [138, 18, 1.65], [120, 20, 1.4], [372, 128, 1.5], [364, 136, 1.6], [357, 128, 1.4], [470, 262, 1.4], [484, 280, 1.5], [452, 340, 1.5], [418, 262, 1.45], [413, 256, 1.6]] as const).map(([x, z, size]): Planted => [x, z, size, 'palm'])
-  // Live oaks spread behind the fence of the hairpin and past the wall of the first corner.
-  const oaks = ([[-268, -33, 1.5], [-288, -27, 1.2], [-303, -38, 1.4], [-274, -14, 1.1], [-296, -8, 0.95], [496, 284, 1.1], [516, 282, 1.2], [537, 284, 1.05], [556, 282, 1.15]] as const).map(([x, z, size]): Planted => [x, z, size, 'oak'])
+  // Clumps of tall royal palms beside the pits and along the first bends.
+  const royal = ([[128, 10, 1.5], [138, 18, 1.65], [120, 20, 1.4], [372, 128, 1.5], [364, 136, 1.6], [357, 128, 1.4], [470, 262, 1.4], [484, 280, 1.5], [452, 340, 1.5], [418, 262, 1.45], [413, 256, 1.6]] as const).map(([x, z, size]): Planted => [x, z, size, 'palm'])
+  // Live oaks spread past the wall of the first corner, and further back at the hairpin.
+  const oaks = ([[-276, -8, 0.95], [-298, -10, 0.9], [496, 284, 1.1], [516, 282, 1.2], [537, 284, 1.05], [556, 282, 1.15]] as const).map(([x, z, size]): Planted => [x, z, size, 'oak'])
   // The suburbs are full of trees, between low houses all the way to the horizon.
   const streets = ([[-1500, -1500, 2400, -190, 1950], [-1500, 560, -300, 1500, 700], [250, 820, 2400, 1700, 750], [1140, -180, 2400, 800, 750], [-1700, -200, -520, 560, 800]] as const)
     .flatMap(([x0, z0, x1, z1, n], i) => sown(x0, z0, x1, z1, n, 140 + i).map(([x, z], j): Planted => [x, z, 0.55 + ((j * 7) % 10) * 0.05, j % 9 ? 'broadleaf' : 'palm']))
