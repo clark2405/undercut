@@ -508,8 +508,32 @@ export class Course {
       const turn = Math.max(-0.25, Math.min(0.25, (b.aside - a.aside) / Math.max(b.along - a.along, 4)))
       const len = Math.hypot(1, turn)
       const [dx, dz] = [(road.dx - road.dz * turn) / len, (road.dz + road.dx * turn) / len]
-      return { ...this.inPit(car, at, { ...road, dx, dz }), lap, across }
+      return { ...this.inPit(car, at, this.stand({ ...road, dx, dz }, lap)), lap, across }
     })
+  }
+
+  /**
+   * Puts a car on the road just where it is. In a tight bend its line runs beside another part of the centre line than its
+   * place on the lap says, and on a steep one that part lies higher or lower.
+   */
+  private stand(car: Pose, lap: number): Pose {
+    let foot = lap
+    let [road, off, turn] = [this.at(foot), 0, 1]
+    for (let k = 0; k < 4; k++) {
+      const [x, z] = [car.x - road.x, car.z - road.z]
+      off = x * -road.dz + z * road.dx
+      // Metres across the road for each metre along its middle: fewer inside a bend.
+      turn = Math.max(0.35, 1 - this.bend(foot) * off)
+      const on = (x * road.dx + z * road.dz) / turn
+      foot += Math.max(-8, Math.min(8, on)) / this.length
+      road = this.at(foot)
+      if (Math.abs(on) < 0.02) break
+    }
+    const side = road.tilt ?? 0
+    // Measured where the car is, as a bank that begins or ends lifts one side more than the other.
+    const rise = (this.at(foot + 1 / this.length, off).y - this.at(foot - 1 / this.length, off).y) / 2 / turn
+    const [ahead, askew] = [car.dx * road.dx + car.dz * road.dz, car.dz * road.dx - car.dx * road.dz]
+    return { ...car, y: this.at(foot, off).y, slope: rise * ahead + side * askew, tilt: side * ahead - rise * askew }
   }
 
   /** 1 for a car still on its place on the grid, down to 0 once it has driven 250 m. */

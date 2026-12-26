@@ -1487,26 +1487,38 @@ function numberTexture(numbers: string[], across: number, rows: number): THREE.T
 }
 
 /**
- * The soft dark patch that ties a car to the road, even without shadow maps. It is darkest under the
- * floor and round each tyre, and it reaches back under the rear wing, so the wing's own shadow joins on.
+ * The soft dark patch that ties a car to the road, in the shade of a house as well, where nothing throws a shadow. It is
+ * darkest under the floor and where the tyres meet the road. Around the car it fades out over more than a metre, as the
+ * tyres and the body hide a part of the sky from the road beside them.
  */
 function groundShade(generation: Generation, count: number): THREE.InstancedMesh {
-  const { wheelbase, width, floor } = GENERATIONS[generation]
+  const { wheelbase, width, floor, tyreRadius } = GENERATIONS[generation]
   const { hubs } = carDimensions(generation)
-  const [wide, long] = [width + 1, wheelbase + 2.9]
+  const [wide, long] = [width + 3, wheelbase + 5]
   const plane = new THREE.PlaneGeometry(wide, long).rotateX(-Math.PI / 2).translate(0, 0.022, 0)
   const f = (v: number) => v.toFixed(4)
-  const box = (x: number, z: number, w: number, l: number, soft: number, dark: number) => `box(p - vec2(${f(x)}, ${f(z)}), vec2(${f(w)}, ${f(l)}), ${f(soft)}) * ${f(dark)}`
+  const size = (x: number, z: number, w: number, l: number) => `p - vec2(${f(x)}, ${f(z)}), vec2(${f(w)}, ${f(l)})`
+  const under = (x: number, z: number, w: number, l: number, soft: number, dark: number) => `light *= 1.0 - under(${size(x, z, w, l)}, ${f(soft)}) * ${f(dark)};`
+  const beside = (x: number, z: number, w: number, l: number, high: number, dark: number) => `light *= 1.0 - beside(${size(x, z, w, l)}, ${f(high)}) * ${f(dark)};`
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     vertexShader: 'varying vec2 p; void main() { p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
     fragmentShader: `varying vec2 p;
-      float box(vec2 at, vec2 size, float soft) { vec2 d = abs(at) - size; return 1.0 - smoothstep(-soft * 0.4, soft, length(max(d, 0.0)) + min(max(d.x, d.y), 0.0)); }
+      float off(vec2 at, vec2 size) { vec2 d = abs(at) - size; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+      float under(vec2 at, vec2 size, float soft) { return 1.0 - smoothstep(-soft * 0.4, soft, off(at, size)); }
+      // The part of the sky that a wall of some height hides from a spot in front of it.
+      float beside(vec2 at, vec2 size, float high) { float d = max(off(at, size), 0.0); return 0.5 - 0.5 * d / sqrt(d * d + high * high); }
       void main() {
-        float light = 1.0 - ${box(0, -0.25, floor / 2 - 0.05, wheelbase / 2 - 0.35, 0.34, 0.82)};
-        light *= 1.0 - ${box(0, -wheelbase / 2 - 0.2, 0.44, 0.36, 0.45, 0.72)};
-        light *= 1.0 - ${box(0, wheelbase / 2 + 0.72, width / 2 - 0.15, 0.2, 0.28, 0.5)};
-        ${hubs.map((h) => `light *= 1.0 - ${box(h.x, h.z, h.width / 2, 0.1, 0.24, 0.75)};`).join('\n        ')}
+        float light = 1.0;
+        ${beside(0, -0.35, floor / 2 - 0.1, wheelbase / 2 + 0.3, 0.6, 0.8)}
+        ${hubs.map((h) => beside(h.x, h.z, h.width / 2, tyreRadius * 0.6, tyreRadius * 2, 0.7)).join('\n        ')}
+        // Nothing is left of it at the edge of the patch.
+        vec2 rim = vec2(${f(wide / 2)}, ${f(long / 2)}) - abs(p);
+        light = mix(1.0, light, smoothstep(0.0, 0.8, min(rim.x, rim.y)));
+        ${under(0, -0.25, floor / 2 - 0.05, wheelbase / 2 - 0.35, 0.34, 0.82)}
+        ${under(0, -wheelbase / 2 - 0.2, 0.44, 0.36, 0.45, 0.72)}
+        ${under(0, wheelbase / 2 + 0.72, width / 2 - 0.15, 0.2, 0.28, 0.5)}
+        ${hubs.map((h) => under(h.x, h.z, h.width / 2, 0.16, 0.26, 0.85)).join('\n        ')}
         gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - light);
       }`,
   })
