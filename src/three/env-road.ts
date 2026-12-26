@@ -372,8 +372,12 @@ export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]
   g.setAttribute('away', new THREE.Float32BufferAttribute(verge.away, 1))
   g.setAttribute('brink', new THREE.Float32BufferAttribute(verge.brink, 1))
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(verge.position.length).fill(1), 3))
-  g.setIndex(verge.index)
+  // Shaded without its last quarter, which drops below the open land: with it the ground would darken towards its edge.
+  g.setIndex(verge.index.filter((_, i) => i % 24 < 18))
   g.computeVertexNormals()
+  g.setIndex(verge.index)
+  const normal = g.getAttribute('normal')
+  for (let i = 4; i < normal.count; i += 5) normal.setXYZ(i, normal.getX(i - 1), normal.getY(i - 1), normal.getZ(i - 1))
   for (const i of level) g.getAttribute('normal').setXYZ(i, 0, 1, 0)
   return { road: road.build(), verge: g }
 }
