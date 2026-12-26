@@ -192,7 +192,8 @@ export class PitLane implements LooseWheels {
     // One camera ahead of the team's own box, and others along the lane for the rest of the way.
     const box = stop.box?.at ?? null
     const spot = box !== null && Math.abs(u - box) < 26 ? box + 8.5 : Math.floor(u / 40) * 40 + 34
-    const p = layout.at(spot, layout.wall + 0.4)
+    // Just in front of the teams' stands on the wall, so that their roofs never come between it and the car.
+    const p = layout.at(spot, layout.wall + 1.8)
     return new THREE.Vector3(p.x, p.y + 3.6, p.z)
   }
 

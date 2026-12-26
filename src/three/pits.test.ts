@@ -99,6 +99,22 @@ describe.each(['2024-belgian', '2025-monaco', '2025-singapore', '2026-malaysian'
     expect(shot([t + 40, t - 3])).toBe(shot([0, t + 0.7]))
   })
 
+  it('films a car in the lane past the stands on the pit wall, not through them', () => {
+    const { layout } = motion
+    let seen = 0
+    for (const s of served(motion)) for (let t = s.stop.enter; t < (s.stop.exit ?? s.to + 15); t += 0.5) {
+      const p = states(t)[s.car]
+      const eye = lane.viewpoint(s.car, t, p)
+      if (!eye) continue
+      const [from, to] = [layout.locate(eye.x, eye.z), layout.locate(p.x, p.z)]
+      if (to.u < layout.from || to.u > layout.to) continue
+      seen++
+      // A stand reaches a metre and a half from the wall.
+      expect(Math.min(from.out, to.out)).toBeGreaterThan(layout.wall + 1.5)
+    }
+    expect(seen).toBeGreaterThan(50)
+  })
+
   it('moves a helicopter away from the garages for a car at its box, without jumps', () => {
     const { layout } = motion
     for (const s of served(motion).slice(0, 6)) {
