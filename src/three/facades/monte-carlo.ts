@@ -29,20 +29,20 @@ const belle: Look = {
 }
 /** Flats from the sixties to the eighties: a balcony along every floor. */
 const flats: Look = {
-  bay: 3.8, wall: WHITE, trim: '#f8f6ef', frame: '#55606a', finish: 'render', cornice: 0.3, top: 'plain', topHigh: 1, back: 'wide', roof: { form: 'flat' },
+  bay: 3.8, wall: WHITE, trim: '#f8f6ef', frame: '#55606a', finish: 'render', cornice: 0.3, top: 'plain', topHigh: 1, back: 'wide', roof: { form: 'flat', color: '#c9b48f' },
   rows: [r('shop', 4.6), r('wide', 3.1, slab()), r('wide', 3.1, long)],
 }
 /** The same with the balconies set back between walls. */
-const loggias: Look = { ...flats, wall: CREAM, rows: [r('shop', 4.6), r('porch', 3.1), r('porch', 3.1), r('wide', 3.1, slab(1))] }
+const loggias: Look = { ...flats, roof: { form: 'flat', color: '#bd8763' }, wall: CREAM, rows: [r('shop', 4.6), r('porch', 3.1), r('porch', 3.1), r('wide', 3.1, slab(1))] }
 /** Older houses of the harbour quarter, with shutters and tiled roofs. */
 const old: Look = {
   bay: 3.2, wall: BUTTER, trim: '#f5ecd6', frame: '#6f8f86', finish: 'render', cornice: 0.6, back: 'bare', roof: { form: 'hip', h: 2.4, color: TERRACOTTA, finish: 'tiles', lean: 6 },
   rows: [r('shop', 4.2), r('rect', 3.4, iron(3)), r('rect', 3.3, iron(4)), r('small', 2.8)],
 }
 /** Slabs and towers up the slope. */
-const tower: Look = { ...flats, bay: 4, wall: '#e6dccb', rows: [r('shop', 4.6), r('porch', 3.05), r('wide', 3.05, slab(1)), r('porch', 3.05)] }
+const tower: Look = { ...flats, roof: { form: 'flat', color: '#c4ac88' }, bay: 4, wall: '#e6dccb', rows: [r('shop', 4.6), r('porch', 3.05), r('wide', 3.05, slab(1)), r('porch', 3.05)] }
 /** Glass between white floors that bend with the street, as in the new blocks beside the casino. */
-const modern: Look = { ...flats, bay: 3.6, wall: '#e4d8c2', trim: '#f3eee2', frame: '#8a7a5e', rows: [r('shop', 5), r('band', 3.4, slab(1.6)), r('curtain', 3.4, slab(1.6))], topHigh: 0.6 }
+const modern: Look = { ...flats, roof: { form: 'flat', color: '#7d8a5a' }, bay: 3.6, wall: '#e4d8c2', trim: '#f3eee2', frame: '#8a7a5e', rows: [r('shop', 5), r('band', 3.4, slab(1.6)), r('curtain', 3.4, slab(1.6))], topHigh: 0.6 }
 
 /** Houses of the coast in strong colours: pairs of shuttered windows under hoods, bands between the floors, a tiled roof that hangs over. */
 const riviera: Look = {
@@ -51,13 +51,13 @@ const riviera: Look = {
 }
 /** Grand flats of the twenties: glazed bays that stand out, round windows on top and arches at the foot. */
 const deco: Look = {
-  bay: 3.8, wall: OCHRE, trim: '#f8ecd0', frame: '#7a5a3c', finish: 'ashlar', cornice: 1.1, top: 'posts', topHigh: 1, back: 'bare', roof: { form: 'flat' },
+  bay: 3.8, wall: OCHRE, trim: '#f8ecd0', frame: '#7a5a3c', finish: 'ashlar', cornice: 1.1, top: 'posts', topHigh: 1, back: 'bare', roof: { form: 'flat', color: '#b87f5c' },
   rows: [r('shopArch', 5, rustic), r('arch', 4.2, { balcony: { sort: 'stone', out: 0.9, every: 3 }, course: true }), r('triple', 3.7, { balcony: { sort: 'glazed', every: 4, wide: 1 } }), r('triple', 3.6, { balcony: { sort: 'glazed', every: 4, wide: 1 } }), r('bull', 3, { course: true })],
 }
 /** Flats in brown and brick red with deep white balconies, as they went up in the seventies. */
-const terra: Look = { ...flats, wall: BRICK, trim: '#f4eadb', frame: '#3f3a35', topHigh: 1.1, rows: [r('shop', 4.8), r('porch', 3.1, slab(1.5)), r('wide', 3.1, slab(1.5))] }
+const terra: Look = { ...flats, roof: { form: 'flat', color: '#a8623f' }, wall: BRICK, trim: '#f4eadb', frame: '#3f3a35', topHigh: 1.1, rows: [r('shop', 4.8), r('porch', 3.1, slab(1.5)), r('wide', 3.1, slab(1.5))] }
 /** New flats of glass and pale stone with fins from floor to floor. */
-const fins: Look = { ...flats, bay: 3, wall: '#dfe0da', trim: '#ffffff', frame: '#6c7d86', rows: [r('shop', 5), r('fins', 3.3, { balcony: { sort: 'glazed', out: 1.3 } }), r('curtain', 3.3, slab(1.2))], topHigh: 0.7 }
+const fins: Look = { ...flats, roof: { form: 'flat', color: '#cfc6b4' }, bay: 3, wall: '#dfe0da', trim: '#ffffff', frame: '#6c7d86', rows: [r('shop', 5), r('fins', 3.3, { balcony: { sort: 'glazed', out: 1.3 } }), r('curtain', 3.3, slab(1.2))], topHigh: 0.7 }
 
 const looks: Record<string, Look> = {
   belle, flats, loggias, old, tower, modern, riviera, deco, terra, fins,
@@ -70,7 +70,7 @@ const looks: Record<string, Look> = {
 
 /** The hotel on the casino square: cream stone, seven floors, dormers. Its wings are separate outlines on the map. */
 const paris: Partial<Look> & { like: string } = { like: 'belle', wall: '#ecdcb8', trim: '#f8efd9', bay: 3.6, cornice: 1.1, rows: [r('shopArch', 5.6, rustic), r('arch', 4.6, { ...iron(3), course: true }), r('hood', 4, iron(2)), r('rect', 3.8, iron(2)), r('rect', 3.7, { ...iron(3), course: true }), r('round', 3.5)] }
-const parisInside: typeof paris = { ...paris, roof: { form: 'flat', color: '#8f938f' }, cornice: 0.3 }
+const parisInside: typeof paris = { ...paris, roof: { form: 'flat', color: '#c8b592' }, cornice: 0.3 }
 
 const casino = { stone: '#e2cd9e', trim: '#ecdcb6', roof: COPPER }
 
@@ -171,9 +171,17 @@ const bank = (high: number, line: number[]): Wall => ({ path: Array.from({ lengt
 /** Along the inside of the road by the harbour, from the chicane to the bend. */
 const HARBOUR = [-461, 451, -475, 450, -487, 451, -498, 453, -509, 454, -519, 456, -530, 458, -541, 459, -552, 460, -563, 462, -574, 463, -584, 464, -595, 465, -606, 466, -617, 467, -627, 468, -639, 469, -650, 469, -661, 471, -674, 475, -685, 481]
 
+/** What flat roofs are laid with, seen from above: tiles for a terrace, pale slabs, and red clay. */
+const FLOORS = ['#b98462', '#cdb48e', '#a8623f', '#c9bfa9', '#b5704c', '#d6c4a0']
+/** The same buildings, with a floor on every flat roof that has no colour of its own. */
+const laid = buildings.map((b, i): Building => {
+  const roof = b.roof ?? looks[b.like].roof
+  return roof.form === 'flat' && !b.roof?.color ? { ...b, roof: { ...roof, color: FLOORS[i % FLOORS.length] } } : b
+})
+
 export const monteCarlo: Town = {
   looks,
-  buildings,
+  buildings: laid,
   walls: [
     // The terraces below the casino, one above another down to the road by the harbour.
     bank(4.4, [-272, 393, -261, 388, -250, 383, -240, 378, -230, 372]),

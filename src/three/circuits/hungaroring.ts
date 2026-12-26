@@ -7,6 +7,7 @@ import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
 import { at, band, bed, block, flags, front, gantry, grandstand, groundName, kitAt, L, lane, lay, lattice, marquee, type Pair, patches, picnic, planting, plot, R, ribbon, ring, screenTruck, shed, type Spot } from './parts'
+import { parked } from './pieces'
 import type { Tier } from './terrace'
 
 /**
@@ -17,7 +18,7 @@ import type { Tier } from './terrace'
 const old = (course: Course) => course.replay.meta.date < '2025'
 
 const [TEAL, GREEN, YELLOW, MAROON, WHITE] = ['#2f9c93', '#159457', '#e6c52c', '#6b1f42', '#e9e8e2']
-const [TAR, PALE, SLAB, DUST] = ['#8b8781', '#a39c8e', '#d2c8b6', '#a18f6c']
+const [TAR, PALE, SLAB, DUST] = ['#5d5b58', '#8d8779', '#a09c94', '#a18f6c']
 
 const PAINT: Paint[] = [
   // Straw where the July sun burns longest, and bare earth by the motocross course.
@@ -28,19 +29,34 @@ const PAINT: Paint[] = [
   { color: '#a3935c', strength: 0.4, area: [310, -900, 420, -760, 480, -640, 430, -560, 380, -700, 320, -800] },
   // The yards behind the main stand and the paddocks.
   { color: '#aaa294', area: [-392, -118, -370, -108, -216, 25, -160, 70, -100, 118, -120, 142, -250, 68, -400, -76] },
-  { color: '#99958f', area: [-330, -172, -118, 4, -60, 40, 20, 50, -10, -30, -150, -160, -268, -262, -340, -230] },
-  { color: '#99958f', area: [-470, -330, -420, -330, -330, -240, -345, -205, -400, -230, -470, -290] },
-  { color: '#99958f', area: [-60, -190, 40, -120, 76, -150, 0, -230, -30, -240] },
-  // The driving centre inside the fifth and the sixth corner: pale concrete lanes, a skid disc and a small loop.
-  lane(TAR, 10, 10, -966, 10, -1003, 35, -1024, 76, -1020, 135, -979, 185, -929, 219, -871, 211, -820, 152, -803, 52, -807),
-  lane(TAR, 9, -6, -970, 24, -900, 66, -850, 120, -830, 170, -826),
-  { color: '#b7ae9f', area: ring(56, -980, 30) },
-  { color: SLAB, area: ring(56, -980, 23) },
-  { color: '#8d877f', area: ring(56, -980, 14) },
-  { color: SLAB, area: [58, -937, 73, -940, 120, -866, 107, -858] },
-  { color: SLAB, area: [129, -922, 139, -925, 162, -869, 152, -864] },
-  lane(TAR, 9, 78, -665, 7, -686, -6, -665, 3, -644, 53, -644, 119, -665, 153, -695, 136, -716, 86, -711, 11, -698),
-  lane(SLAB, 11, 60, -650, 20, -640, 0, -652, -4, -672, 8, -688),
+  { color: TAR, area: [-330, -172, -118, 4, -60, 40, -8, 78, 8, 60, -10, 40, 30, 14, -10, -30, -150, -160, -268, -262, -300, -245, -320, -226] },
+  // The yard for lorries inside the first corner: tarmac worn pale in the middle, with trees and grass round it.
+  { color: TAR, area: [-502, -340, -480, -372, -440, -364, -398, -325, -345, -281, -302, -243, -310, -224, -332, -234, -372, -237, -382, -244, -386, -254, -398, -260, -412, -262, -434, -282, -432, -297, -454, -300] },
+  { color: '#74716c', strength: 0.55, area: [-400, -314, -376, -306, -340, -272, -322, -246, -350, -256, -384, -262, -396, -290] },
+  { color: TAR, area: [-60, -190, -100, -150, -112, -160, -118, -196, -66, -256, -10, -208, 16, -190, 26, -166, 0, -152, -20, -160, -34, -172] },
+  // Two landing places for helicopters by the medical centre.
+  ...([[32, 51], [54, 68]] as const).flatMap(([x, z]): Paint[] => [
+    { color: '#8f8b85', area: ring(x, z, 7.6) }, { color: '#6d7040', area: ring(x, z, 6.4) },
+    { color: '#f0eee8', wide: 2.6, path: [x - 4, z - 1, x + 4, z + 1] }, { color: '#f0eee8', wide: 2.6, path: [x + 1, z - 4, x - 1, z + 4] },
+  ]),
+  // The driving centre inside the fifth and the sixth corner: tarmac lanes round a skid disc and two long skid pads.
+  lane(TAR, 8, 74, -858, 40, -915, 10, -966, 4, -984, 8, -1006, 24, -1022, 46, -1029, 78, -1022, 118, -992, 158, -944, 176, -926, 188, -872, 198, -822, 212, -772),
+  lane(TAR, 9, 82, -862, 82, -848, 62, -834, 50, -818, 30, -800, 8, -768, 8, -744, 18, -704),
+  lane(TAR, 9, 50, -818, 90, -816, 124, -811, 156, -806, 184, -812, 197, -820),
+  lane(TAR, 9, 14, -994, 16, -1006, 40, -1007, 60, -1010),
+  { color: TAR, area: ring(56, -980, 31) },
+  { color: TAR, area: [46, -954, 60, -946, 74, -950, 88, -938, 106, -910, 156, -824, 148, -810, 122, -814, 100, -850, 58, -920] },
+  { color: TAR, area: [98, -962, 110, -978, 124, -968, 142, -928, 172, -858, 184, -826, 168, -832, 152, -842, 126, -900] },
+  lane(TAR, 9, 90, -952, 104, -930, 140, -864, 160, -836),
+  { color: '#7d7a75', area: ring(56, -980, 23) },
+  { color: SLAB, wide: 7, path: Array.from({ length: 13 }, (_, i) => [56 + Math.cos(-1.9 + i * 0.235) * 19.5, -980 + Math.sin(-1.9 + i * 0.235) * 19.5]).flat() },
+  { color: '#625f5c', area: ring(56, -980, 15) },
+  { color: SLAB, area: [58, -935, 67, -939, 114, -861, 106, -857] },
+  { color: SLAB, area: [130, -920, 136, -922, 162, -866, 154, -863] },
+  // Its car park, and the small loop to the south of it.
+  { color: TAR, area: [48, -811, 100, -804, 159, -799, 159, -789, 96, -794, 50, -801] },
+  lane(TAR, 11, 100, -662, 50, -644, 18, -640, -4, -648, -10, -664, -4, -684, 14, -698, 50, -697, 100, -705, 136, -712, 152, -708, 158, -696, 148, -680, 118, -668, 100, -662),
+  { color: SLAB, wide: 5.5, path: [98, -667, 60, -652, 28, -643, 12, -642, -1, -650, -6, -664, -2, -678, 9, -688] },
   // Roads round the circuit.
   ...[
     [-282, -873, -232, -835, -182, -823, -40, -804], [160, -1146, 235, -1071, 319, -988, 386, -930, 436, -863, 487, -796, 546, -713, 554, -680],
@@ -129,6 +145,8 @@ function slab(k: Kit, x: number, wide: number, line: readonly (readonly [z: numb
   })
 }
 
+const TURF = ['#5d5a36', '#625c39', '#58582f', '#665d3c', '#5f6034']
+
 /**
  * The stand of 2025: one great plate, 272 by 33 metres, that rises towards the road from a valley above the
  * last rows, on leaning slabs of concrete and thin struts behind.
@@ -165,10 +183,26 @@ function newStand(site: Site): Span[] {
   k.box(0, 20, -35.4, half * 2 - 8, 2.2, 2, '#46535c', 'glass')
   k.box(0, 0, -38, half * 2 - 6, 11.5, 2.4, raw, 'concrete')
   // Grass runs up to the wall at both ends.
+  const turf = random(29)
   for (const s of [-1, 1]) {
-    const [a, b] = [half + 1.2, half + 20]
-    k.quad([s * a, 1, -4], [s * b, -2, -4], [s * b, -2, -40], [s * a, 12, -36], '#8f8a55')
-    k.quad([s * a, -3, -4], [s * a, 1, -4], [s * a, 12, -36], [s * a, -3, -36], raw)
+    const a = half + 1.2
+    // The older stand by the last corner begins a few metres on, and the grass ends before it.
+    const [ex, , ez] = k.at([s * half, 0, 0])
+    const out = Math.min(5, Math.hypot(ex - LAST[3][0], ez - LAST[3][1]) - 8)
+    const [rows, cells] = [22, 4]
+    const p = (i: number, j: number): P3 => {
+      const [f, t] = [j / cells, i / rows]
+      const [x, z] = [s * (a + out * f), -4 - 32 * t]
+      const [px, , pz] = k.at([x, 0, z])
+      const y = (1 + 11 * t) * (1 - f * 0.34) + (j && j < cells ? (turf() - 0.5) * 0.4 : 0)
+      return [x, Math.max(y, site.level(px, pz) - k.s.y), z]
+    }
+    const net = Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: cells + 1 }, (_, j) => p(i, j)))
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cells; j++) k.quad(net[i][j], net[i][j + 1], net[i + 1][j + 1], net[i + 1][j], TURF[Math.floor(turf() * TURF.length)])
+    k.quad([s * a, -3, -4], [s * a, 1.4, -4], [s * a, 12.4, -36], [s * a, -3, -36], raw)
+    // A sloping parapet of concrete holds it on the far side.
+    for (const x of [a + out - 0.2, a + out + 0.3]) k.quad([s * x, -3, -3], [s * x, 1.2, -3], [s * x, 8.8, -36], [s * x, -3, -36], '#a19d95')
+    k.quad([s * (a + out - 0.2), 1.2, -3], [s * (a + out + 0.3), 1.2, -3], [s * (a + out + 0.3), 8.8, -36], [s * (a + out - 0.2), 8.8, -36], '#b9b5ac')
   }
   const [p, q] = [k.at([-half, 0, -22]), k.at([half, 0, -22])]
   return [{ a: new THREE.Vector2(p[0], p[2]), b: new THREE.Vector2(q[0], q[2]), wide: 38, low: y + 20, high: y + 29 }]
@@ -211,6 +245,57 @@ function pylon(k: Kit, tall: number) {
 }
 
 const PYLONS: Pair[] = [[430, 250], [190, 336], [-60, 424], [-320, 512]]
+
+/** A lorry with its trailer, along the x of its kit. */
+function lorry(k: Kit, long: number, color: string) {
+  k.box(0, 1, 0, long, 2.9, 2.5, color)
+  k.box(long / 2 + 1.5, 0.5, 0, 2.2, 2.9, 2.4, '#d9dcde')
+  k.box(long / 2 + 2.62, 1.9, 0, 0.06, 1.1, 2.1, '#20272c')
+  k.box(0, 0.05, 0, long * 0.86, 0.95, 2, '#25272a')
+}
+
+/** What stands in the yards: lorries, vans and tents where the picture shows them, and rows of cars. */
+function yards(site: Site) {
+  const next = random(41)
+  const cars = (ax: number, az: number, bx: number, bz: number, full = 0.85) => parked(site, (ax + bx) / 2, (az + bz) / 2, (Math.atan2(az - bz, bx - ax) * 180) / Math.PI, Math.hypot(bx - ax, bz - az), 5.3, full, Math.round(ax + bz * 3))
+  /** `turn` counts from east towards south. */
+  const kit = (x: number, z: number, turn: number) => kitAt(site, x, z, -Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180))
+  // Inside the first corner.
+  for (const [x, z, long, color] of [[-411, -290, 14, '#f1f1ee'], [-398, -279, 14, '#e9ebee'], [-493, -334, 13, '#eceae4'], [-480, -325, 11, '#f1f1ee'], [-450, -323, 17, '#d9d2dc'], [-392, -307, 11, '#f1f1ee'], [-389, -304, 11, '#c9ced4'], [-392, -282, 9, '#f1f1ee'], [-362, -291, 6, '#f1f1ee'], [-355, -286, 7, '#f1f1ee'], [-398, -260, 9, '#e6e2d8']] as const) if (site.free(x, z)) lorry(kit(x, z, 40), long, color)
+  for (const [x, z, w, d, color] of [[-417, -326, 19, 17, '#f4f3ef'], [-441, -337, 9, 8, '#f4f3ef'], [-434, -331, 7, 7, '#f4f3ef'], [-463, -353, 9, 7, '#c8402c'], [-454, -345, 8, 6, '#d9562f'], [-480, -347, 10, 7, '#f4f3ef']] as const) if (site.free(x, z)) marquee(kit(x, z, 40), w, d, color)
+  cars(-370, -251, -319, -240)
+  cars(-376, -242, -340, -236)
+  cars(-340, -236, -312, -222)
+  cars(-470, -326, -448, -310, 0.6)
+  cars(-447, -362, -424, -345, 0.7)
+  cars(-420, -274, -402, -262, 0.6)
+  // Beside the hairpin before the last corner: vans, trailers and tents of the smaller series.
+  for (const [ax, az, bx, bz] of [[-104, -178, -64, -232], [-84, -168, -40, -226], [-66, -160, -30, -202]] as const) for (let t = 0.05; t < 1; t += 0.13) {
+    const [x, z] = [ax + (bx - ax) * t, az + (bz - az) * t]
+    if (!site.free(x, z)) continue
+    if (next() < 0.34) marquee(kit(x, z, -48), 9 + next() * 3, 7)
+    else lorry(kit(x, z, 38 + next() * 8), 8 + next() * 3, ['#f1f1ee', '#e4e7ea', '#c9402f', '#e9ebee', '#5a78a8'][Math.floor(next() * 5)])
+  }
+  cars(-62, -224, -40, -240)
+  cars(-18, -172, 14, -190)
+  // The end of the paddock.
+  cars(-32, -31, 24, 10)
+  cars(-48, 34, -15, 61)
+  cars(-34, 14, -18, 24)
+  // The driving centre: its car park, small blue huts by the skid pads, and rows of cones.
+  cars(54, -806, 98, -799, 0.4)
+  cars(104, -799, 156, -794, 0.3)
+  for (const [x, z] of [[72, -952], [123, -866], [146, -858], [97, -682]] as const) {
+    const k = kit(x, z, 60)
+    k.box(0, 0, 0, 5, 2.8, 4, '#dfe3e2', 'office')
+    k.box(0, 2.8, 0, 7, 0.35, 6, '#4f9aa6')
+  }
+  for (const [ax, az, bx, bz] of [[56, -932, 104, -854], [69, -940, 116, -862], [128, -918, 152, -862], [138, -923, 164, -867]] as const) for (let i = 0; i <= 12; i++) {
+    const [x, z] = [ax + ((bx - ax) * i) / 12, az + ((bz - az) * i) / 12]
+    kitAt(site, x, z).prism(rect(0, 0, 0.6, 0.6), 0, 0.8, '#e8662a', 'plain', '#f4f1ea', rect(0, 0, 0.1, 0.1))
+  }
+  for (const [x, z] of [[70, -900], [142, -880], [40, -648]] as const) parked(site, x, z, 0, 3, 5.3, 1, x)
+}
 
 function house(site: Site, b: Block): boolean {
   const { x, y: z } = b.box.getCenter(new THREE.Vector2())
@@ -272,6 +357,8 @@ function build(site: Site): Span[] {
   // The red and white mast beside them.
   const mast = kitAt(site, 40, 350)
   for (let i = 0; i < 6; i++) lattice(mast, 0, 0, 2.4 - i * 0.3, 2.1 - i * 0.3, i * 8.5, i * 8.5 + 8.5, i % 2 ? '#e6e4df' : '#b8433a', 0.2, 2)
+
+  yards(site)
 
   // People on the slopes: behind the last stands, over the climb and round the back of the circuit.
   const next = random(83)

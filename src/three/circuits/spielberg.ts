@@ -9,6 +9,7 @@ import { random } from '../textures'
 import { themeOf } from '../theme'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
 import { at, band, bed, beside, block, flags, frame, front, gabled, gantry, grandstand, groundName, kitAt, L, lane, lay, marquee, type Pair, patches, picnic, planting, plot, R, ranges, ribbon, ring, screenTruck, shed, type Spot, woods, write } from './parts'
+import { parked } from './pieces'
 import type { Tier } from './terrace'
 
 /**
@@ -17,7 +18,7 @@ import type { Tier } from './terrace'
  */
 
 const [RED, NAVY, GREEN] = ['#d4232f', '#14234f', '#1d9e5a']
-const [TAR, PALE, LOT, GRIT, MEADOW] = ['#7f7d7b', '#a19b90', '#8d877c', '#b59a70', '#7f8f3e']
+const [TAR, PALE, LOT, GRIT, MEADOW] = ['#7f7d7b', '#a19b90', '#6b6863', '#b59a70', '#7f8f3e']
 
 const FLAG = [RED, '#f4f4f4', RED]
 
@@ -33,10 +34,10 @@ const PATHS = [
 const PAINT: Paint[] = [
   // The meadows are mown for hay about now, some earlier than others.
   { color: MEADOW, strength: 0.4, area: [-700, -545, -440, -524, -160, -478, -60, -450, -120, -372, -260, -356, -500, -400, -560, -410] },
-  { color: '#a59a55', strength: 0.55, area: [236, -88, 300, -110, 400, -100, 384, -10, 330, 38, 230, 52, 200, 6] },
-  { color: '#a59a55', strength: 0.45, area: [80, -140, 180, -150, 200, -60, 150, -20, 90, -30] },
-  { color: '#a9a45c', strength: 0.5, area: [390, -650, 430, -684, 640, -690, 690, -600, 480, -520, 420, -560] },
-  { color: '#b7a55c', strength: 0.5, area: [-560, -640, -470, -655, -420, -610, -520, -590] },
+  { color: '#8b8f48', strength: 0.4, loose: 14, area: [236, -88, 300, -110, 400, -100, 384, -10, 330, 38, 230, 52, 200, 6] },
+  { color: '#8b8f48', strength: 0.36, loose: 14, area: [80, -140, 180, -150, 200, -60, 150, -20, 90, -30] },
+  { color: '#a9a45c', strength: 0.42, loose: 14, area: [390, -650, 430, -684, 640, -690, 690, -600, 480, -520, 420, -560] },
+  { color: '#b7a55c', strength: 0.42, loose: 14, area: [-560, -640, -470, -655, -420, -610, -520, -590] },
   // Tarmac of the driving centre, with grass between its bends and two wet black discs.
   { color: TAR, area: [-218, -145, -160, -174, -93, -170, -60, -128, -60, -20, -93, 22, -193, 35, -235, 90, -302, 82, -335, 56, -318, -2, -260, -78] },
   { color: '#5f7a35', soft: true, area: [-176, -140, -150, -152, -132, -134, -128, -104, -168, -96, -186, -78, -196, -96] },
@@ -47,14 +48,14 @@ const PAINT: Paint[] = [
   { color: '#2b2b2d', area: ring(-301, 48, 26) },
   { color: '#3a3a3d', area: [-262, 8, -246, -36, -238, -32, -254, 14] },
   // The paddock, the yards beside it and the car parks behind the main stand.
-  { color: '#8a8785', area: [-160, 74, 42, -2, 148, 24, 166, 56, -142, 154, -236, 180, -210, 112] },
+  { color: '#66635f', area: [-160, 74, 42, -2, 148, 24, 166, 56, -142, 154, -236, 180, -210, 112] },
   { color: LOT, area: [32, 186, 124, 172, 166, 300, 158, 416, 74, 416, 56, 326] },
   { color: TAR, area: [60, 200, 180, 150, 300, 118, 306, 132, 240, 168, 150, 196] },
   // Tarmac beyond the first corner, where the old circuit went on, and beyond the third.
-  { color: '#84817c', area: [-436, 248, -318, 226, -252, 234, -402, 306, -570, 290, -611, 246, -560, 204, -502, 246] },
-  { color: '#8a8681', area: [-926, -602, -834, -594, -760, -582, -814, -548, -826, -514, -834, -493, -897, -569] },
+  { color: '#66635f', area: [-436, 248, -318, 226, -252, 234, -402, 306, -570, 290, -611, 246, -560, 204, -502, 246] },
+  { color: '#6b6864', area: [-926, -602, -834, -594, -760, -582, -814, -548, -826, -514, -834, -493, -897, -569] },
   // The motocross course.
-  { color: GRIT, soft: true, area: [-610, -730, -501, -764, -501, -788, -401, -788, -368, -755, -401, -714, -484, -697, -534, -655, -609, -651] },
+  { color: GRIT, soft: true, loose: 9, area: [-610, -730, -501, -764, -501, -788, -401, -788, -368, -755, -401, -714, -484, -697, -534, -655, -609, -651] },
   ...[[-590, -720, -540, -700, -580, -680, -540, -668], [-490, -760, -440, -740, -400, -764], [-520, -730, -470, -712, -430, -730]].map((p) => lane('#8d7348', 5, ...p)),
   ...PATHS.map((p) => lane(PALE, 5, ...p)),
 ]
@@ -361,6 +362,8 @@ function build(site: Site): Span[] {
   const k = kitAt(site, BULL.x, BULL.z, Math.sin(a), -Math.cos(a), site.bright, foot)
   bull(k)
   chapel(site)
+  // The car park behind the main stand fills up from the road.
+  parked(site, 116, 356, 0, 78, 104, 0.42, 5)
   for (const [lap, text, color] of [[17.7, 'BARNAQUAY', '#17191d'], [25.4, 'HALVERIC', '#17191d'], [35.3, 'TORMELUND', '#17191d'], [48.1, 'CHRONAVEL', '#17191d'], [57.1, 'PELLUNE', '#17191d'], [80.1, 'MERIDAXA', '#17191d']] as const) spans.push(gantry(site, lap, text, color))
   const p = at(course, 10.75, -20)
   groundName(site, 'TORMELUND', p.x, p.z, 7, 62, '#f2f3f4')

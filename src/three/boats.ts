@@ -15,7 +15,8 @@ const TEAK = '#d3b98c'
 
 /** A hull with a pointed bow that rises `sheer` metres towards it, and its deck. */
 function hull(k: Kit, long: number, beam: number, side: number, color: string, deck = TEAK, sheer = 0) {
-  const spots = [[0, 0.43], [0.34, 0.5], [0.68, 0.42], [0.88, 0.2], [1, 0]]
+  // Nobody sees the bend halfway along a small one.
+  const spots = long < 30 ? [[0, 0.44], [0.5, 0.48], [0.84, 0.25], [1, 0]] : [[0, 0.43], [0.34, 0.5], [0.68, 0.42], [0.88, 0.2], [1, 0]]
   const ring = (f: number, y: number, rise: number) => spots.map(([z, x]): [P3, P3] => [-1, 1].map((s): P3 => [s * x * beam * f, y + rise * z * z, -z * long * (0.92 + 0.08 * f)]) as [P3, P3])
   const [low, top] = [ring(0.78, -0.5, 0), ring(1, side, sheer)]
   for (let i = 0; i + 1 < spots.length; i++) {
@@ -57,8 +58,8 @@ function sail(k: Kit, long: number, color: string): Rail[] {
   k.beam([0, side, -foot], [0, top, -foot], 0.1 + long * 0.006, '#e9ebec')
   k.beam([0, side + 1.7, -foot], [0, side + 1.6, -long * 0.18], 0.3, ['#27436b', '#e8e4d8', '#7c2a2f'][Math.round(long * 7) % 3])
   k.beam([-beam * 0.36, side + tall * 0.6, -foot], [beam * 0.36, side + tall * 0.6, -foot], 0.07, '#e9ebec')
-  k.beam([0, top, -foot], [0, side + long * 0.02, -long * 0.98], 0.05, '#c9cdd0')
-  k.beam([0, top, -foot], [0, side, -0.3], 0.05, '#c9cdd0')
+  // Too thin for anyone to see that they are flat.
+  for (const [y, z] of [[side + long * 0.02, -long * 0.98], [side, -0.3]]) k.quad([-0.03, top, -foot], [0.03, top, -foot], [0.03, y, z], [-0.03, y, z], '#c9cdd0')
   return [[beam * 0.3, long * 0.12, side]]
 }
 

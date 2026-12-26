@@ -65,35 +65,56 @@ export function shades(site: Site, x: number, z: number, { colors, share = 0.5, 
   }
 }
 
-/** What stands on flat roofs by the road: lift houses, machines, boxes with green, and sails over a terrace. */
-export function rooftops(site: Site, near = 60, seed = 23) {
+/** What lies and stands on flat roofs by the road: other paving, beds, small pools, lift houses, machines and sails. */
+export function rooftops(site: Site, near = 150, seed = 23) {
   const next = random(seed)
   const done = new Set<Ledge['house']>()
   const c = (hex: string) => new THREE.Color(hex).multiplyScalar(site.bright)
+  const [clay, slabs, pale, green, hedge, rim, water, wall, lid, metal, sail] = ['#a8603f', '#d8c9a8', '#e6dfcf', '#5d7a3c', '#456531', '#ddd3bd', '#5fb7c4', '#e9e0cc', '#b3aa98', '#b4babd', '#f4efe2'].map(c)
+  site.out.kind = 0
   for (const l of site.ledges ?? []) {
-    if (!l.roof || done.has(l.house) || longOf(l) < 9 || faces(site, l).away > near) continue
+    if (!l.roof || done.has(l.house) || longOf(l) < 7 || faces(site, l).away > near) continue
     done.add(l.house)
+    const house = [...l.house]
     const y = l.a[1]
-    const n = Math.min(4, Math.round(longOf(l) / 9))
-    for (let i = 0; i < n; i++) {
-      const [f, half, back] = [(i + 0.3 + next() * 0.4) / n, 1.4 + next() * 1.8, 3.4 + next() * 3]
-      const foot = (s: number, out: number, up = 0): Point => {
-        const p = onLedge(l, f, up, -out)
-        const q = onLedge(l, f + 0.01, up, -out)
-        const long = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1
-        return [p[0] + ((q[0] - p[0]) / long) * s, y + up, p[2] + ((q[2] - p[2]) / long) * s]
-      }
-      const deep = 1.2 + next() * 1.6
-      if ([[-half, back], [half, back], [half, back + deep], [-half, back + deep]].some(([s, o]) => !inside([...l.house], foot(s, o)[0], foot(s, o)[2]))) continue
-      const kind = next()
-      const [high, color, lid] = kind < 0.35 ? [2.7, '#e4ddcc', '#b9b3a6'] : kind < 0.65 ? [0.9, '#cfc5b2', '#4f7238'] : [1.3, '#b9bec0', '#a9aeb0']
-      const ring = [[-half, back], [half, back], [half, back + deep], [-half, back + deep]]
-      site.out.kind = 0
+    // Along the edge of the roof, and back from it.
+    const long = longOf(l)
+    const [ux, uz] = [(l.b[0] - l.a[0]) / long, (l.b[2] - l.a[2]) / long]
+    const spot = (s: number, back: number, up: number): Point => [l.a[0] + ux * s + uz * back, y + up, l.a[2] + uz * s - ux * back]
+    const [ss, os] = [house.map((p) => (p.x - l.a[0]) * ux + (p.y - l.a[2]) * uz), house.map((p) => (p.x - l.a[0]) * uz - (p.y - l.a[2]) * ux)]
+    const [s0, s1, o1] = [Math.min(...ss), Math.max(...ss), Math.max(...os)]
+    const fits = (a: number, b: number, d: number, e: number) => [[a, d], [b, d], [b, e], [a, e], [(a + b) / 2, d], [(a + b) / 2, e]].every(([s, o]) => {
+      const p = spot(s, o, 0)
+      return inside(house, p[0], p[2])
+    })
+    const flat = (a: number, b: number, d: number, e: number, up: number, color: THREE.Color) => site.out.quad(spot(a, d, up), spot(b, d, up), spot(b, e, up), spot(a, e, up), color)
+    const box = (a: number, b: number, d: number, e: number, high: number, side: THREE.Color, top: THREE.Color) => {
+      const ring = [[a, d], [b, d], [b, e], [a, e]]
       ring.forEach(([s, o], k) => {
         const [t, p] = ring[(k + 1) % 4]
-        site.out.quad(foot(s, o), foot(t, p), foot(t, p, high), foot(s, o, high), c(color))
+        site.out.quad(spot(s, o, 0), spot(t, p, 0), spot(t, p, high), spot(s, o, high), side)
       })
-      site.out.quad(foot(-half, back, high), foot(half, back, high), foot(half, back + deep, high), foot(-half, back + deep, high), c(lid))
+      flat(a, b, d, e, high, top)
+    }
+    for (let s = s0 + 1; s < s1 - 4; ) {
+      const wide = 5 + next() * 5
+      for (let o = 1.2; o < o1 - 3; ) {
+        const deep = 4 + next() * 4
+        const [a, b, d, e, roll] = [s, s + wide - 0.5, o, o + deep - 0.5, next()]
+        o += deep
+        if (!fits(a - 0.4, b + 0.4, d - 0.4, e + 0.4)) continue
+        if (roll < 0.52) flat(a, b, d, e, 0.05, [clay, slabs, pale, slabs][Math.floor(roll * 31) % 4])
+        if (roll < 0.12) flat(a + 0.8, b - 0.8, d + 0.6, d + 2.6, 2.4, sail)
+        else if (roll < 0.2) box(a + 0.3, b - 0.3, d + 0.2, d + 1.1, 0.8, rim, hedge)
+        else if (roll < 0.52) continue
+        else if (roll < 0.66) flat(a, b, d, e, 0.06, green)
+        else if (roll < 0.7) {
+          flat(a, b, d, e, 0.06, pale)
+          flat(a + 0.8, b - 0.8, d + 0.7, e - 0.7, 0.12, water)
+        } else if (roll < 0.78) box(a, a + Math.min(3.6, wide - 1), d, d + 3, 2.7, wall, lid)
+        else if (roll < 0.88) box(a + 0.5, a + 2.6, d + 0.5, d + 1.9, 1.2, metal, metal)
+      }
+      s += wide
     }
   }
 }

@@ -115,7 +115,14 @@ function stepped(site: Site, pts: THREE.Vector2[], base: number, steps: readonly
       })
     }
   })
-  return base + steps.length * storey
+  // A garden on the topmost roof, with a pool in it.
+  const top = base + steps.length * storey
+  const garden = ring.inset(steps[steps.length - 1] + 4.5)
+  if (garden !== ring.pts) for (const t of THREE.ShapeUtils.triangulateShape(garden, [])) {
+    const [a, b, d] = t.map((v): Point => [garden[v].x, top + 0.05, garden[v].y])
+    site.out.triangle(d, b, a, green)
+  }
+  return top
 }
 
 type KitOf = ReturnType<typeof kitAt>
@@ -134,12 +141,14 @@ const STEPS = [0, 0, 0.6, 0.6, 1.2, 1.2, 4.2, 7.2, 10.2, 13.2]
 export function hotel(site: Site) {
   const pts = Array.from({ length: HOTEL.length / 2 }, (_, i) => new THREE.Vector2(HOTEL[i * 2], HOTEL[i * 2 + 1]))
   const top = stepped(site, pts, 6.5, STEPS)
-  // Its name in white on a dark board, towards the bend before the tunnel and out to sea.
-  for (const [x, z, fx, fz, y] of [[-49, 124, 0.75, -0.66, top - 6.6], [-52, 178, 0.96, 0.2, top - 1]] as const) {
-    const k = kitAt(site, x, z, fx, fz, y)
-    k.box(0, 0, 0, 23, 3.4, 0.5, '#20252b')
-    for (const u of [-8, 8]) k.beam([u, 0, -0.2], [u, -3, -2.6], 0.25, '#8d9296')
-    sign(site, k, 'MIRAVELLE', 2.1, '#f6f2ea', 0, 0.65, 0.3)
+  // Its name on a dark board on the roof, out to sea. From the bends behind it one sees the steel that holds it.
+  const board = kitAt(site, -52, 178, 0.96, 0.2, top - 1)
+  board.box(0, 0.5, 0, 19, 2.9, 0.3, '#20252b')
+  sign(site, board, 'MIRAVELLE', 1.9, '#f6f2ea', 0, 1, 0.2)
+  board.quad([9.3, 0.6, -0.2], [-9.3, 0.6, -0.2], [-9.3, 3.3, -0.2], [9.3, 3.3, -0.2], '#b9bfc3')
+  for (const u of [-9, -4.5, 0, 4.5, 9]) {
+    board.beam([u, 0, -0.35], [u, 3.4, -0.35], 0.16, '#80878c')
+    board.beam([u, -1, -2.2], [u, 2.6, -0.35], 0.12, '#80878c')
   }
   // More floors over the mouth of the tunnel, each further back than the last.
   const p = site.course.at(0.4325)

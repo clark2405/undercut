@@ -163,7 +163,18 @@ export function gantry(site: Site, lap: number, { reach = [3, 3], low = 6.2, hig
   const [a, b] = [-left - reach[0], right + reach[1]]
   const wide = b - a
   for (const x of [a, b]) for (const z of [-deep / 2 + 0.2, deep / 2 - 0.2]) k.box(x, 0, z, 0.35, low + high, 0.35, color)
-  k.box((a + b) / 2, low, 0, wide, 0.3, deep, color)
+  // An open frame: two beams along it, bars across and from corner to corner, below and on top.
+  const bays = Math.max(3, Math.round(wide / 2.6))
+  for (const y of [low + 0.12, low + high - 0.06]) {
+    for (const z of [-deep / 2, deep / 2]) k.box((a + b) / 2, y - 0.12, z, wide, 0.24, 0.24, color)
+    for (let i = 0; i <= bays; i++) {
+      const [u, v] = [a + (wide * i) / bays, a + (wide * Math.min(bays, i + 1)) / bays]
+      k.quad([u - 0.07, y, -deep / 2], [u + 0.07, y, -deep / 2], [u + 0.07, y, deep / 2], [u - 0.07, y, deep / 2], color)
+      if (i < bays) k.quad([u - 0.05, y, -deep / 2], [u + 0.05, y, -deep / 2], [v + 0.05, y, deep / 2], [v - 0.05, y, deep / 2], color)
+    }
+  }
+  // A grating to walk on, half as wide as the frame.
+  k.quad([a, low + 0.26, deep * 0.24], [b, low + 0.26, deep * 0.24], [b, low + 0.26, -deep * 0.24], [a, low + 0.26, -deep * 0.24], '#c9cdcf')
   if (truss) {
     const n = Math.max(3, Math.round(wide / 2.4))
     for (const z of [-deep / 2, deep / 2]) {

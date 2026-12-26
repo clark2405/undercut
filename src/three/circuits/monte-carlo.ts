@@ -82,6 +82,11 @@ const PAINT: Paint[] = [
   // The ravine behind the first corner, and the steep bank between the two arms of the hairpin.
   { color: '#4a6a2f', soft: true, area: [-850, 440, -840, 350, -760, 350, -740, 372, -748, 408, -762, 430, -784, 446, -812, 448] },
   { color: '#3f5a2a', soft: true, area: [-106, 90, -112, 74, -118, 57, -121, 42, -112, 33, -104, 36, -104, 50, -102, 66, -97, 80, -95, 90] },
+  // Small squares and front gardens between the houses, the yard inside the last bend, and the walk along the quay.
+  { color: '#857b6c', area: [-430, 250, -350, 262, -338, 300, -352, 342, -420, 344, -446, 300] }, { color: '#4f6d34', area: [-404, 286, -384, 288, -380, 312, -400, 316] },
+  { color: '#7b6455', area: [-658, 936, -642, 921, -610, 924, -588, 945, -590, 972, -615, 984, -646, 973] }, { color: '#4d6a33', area: [-641, 936, -622, 934, -616, 946, -630, 954, -642, 950] },
+  { color: '#8f8a80', path: [-299, 486, -283, 606], wide: 9 }, { color: '#7c6a55', path: [-308, 490, -292, 604], wide: 1.6 }, { color: '#7c6a55', path: [-290, 486, -274, 600], wide: 1.6 },
+  { color: '#4f6d34', area: [-960, 1050, -905, 1040, -880, 1064, -905, 1100, -960, 1110] },
   // Pale paving before the church.
   { color: '#b3a68e', area: [-778, 420, -764, 412, -742, 452, -760, 466] },
 ]
@@ -368,7 +373,7 @@ function build(site: Site): Span[] {
   spans.push(gantry(site, 7.6, { text: TYRES, board: '#f2c200', high: 2.6 }))
   spans.push(gantry(site, 84.9, { text: TYRES, board: '#f2c200', high: 2.4 }))
   spans.push(gantry(site, 90.9, { truss: true, color: '#e8e9e6', board: '#f4f4f0', low: 5.6, high: 3 }))
-  spans.push(gantry(site, 70.2, { text: 'TORMELUND', board: '#14244a', ink: '#ffffff', high: 2 }))
+  spans.push(gantry(site, 70.2, { text: 'TORMELUND', board: '#1d3f86', ink: '#ffffff', high: 2.2, truss: true, color: '#c3c8cb' }))
   spans.push(gantry(site, 78.3, { text: TYRES, board: '#f2c200', high: 2 }))
   // The yellow line along the way out of the pits, arrows on the lanes, and the crossing before the bend.
   roadLine(site, 0.6, 6.7, 2.7, '#d9b21c', 0, 0, 0.16)
