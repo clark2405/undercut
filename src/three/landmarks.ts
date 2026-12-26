@@ -112,7 +112,7 @@ const SIGHTS: Record<string, Sights> = {
     ],
     over: [72],
   },
-  'spa-francorchamps': { items: [by('chalet', 14.6, R, 30, 18, 10, 11, undefined, 40)] },
+  'spa-francorchamps': { items: [] },
   suzuka: {
     items: [free('wheel', 98.5, L, 180, 45, 10, 50, ['#f4f4f2', '#d1383a', '#e8a63c']), by('discs', 6, R, 40, 30, 25, 20, ['#f2f3f1', '#3d4a54'], 0)],
     // The map has the main grandstand as halls. The real one is in race-stands.ts.

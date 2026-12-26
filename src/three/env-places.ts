@@ -120,8 +120,8 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   'spa-francorchamps': {
     like: PARK, ground: '#465a29', verge: '#4b612d', kerb: ['#c4231f', '#e8b90e'], trees: [['conifer', 0.6], ['broadleaf', 0.4]],
     hills: [[0, 360, 60], [150, 150, 110], [330, 90, 80]], far: '#2f4228', tiles: '#4b4f55',
-    // People watch from grass banks at Raidillon, along Kemmel and above Pouhon.
-    wooded: 0.9, banks: [[4, 5], [10, 11, 'outside']],
+    // The ridges on the horizon and the people on the slopes are drawn with the circuit.
+    wooded: 0.9, slopes: '#7f9a7c',
   },
   // A valley floor at 660 m with the Seckau Alps to the north and the Seetal Alps to the south west.
   spielberg: {
