@@ -58,6 +58,8 @@ export interface Site {
   /** Height of the land at a place, and whether anything stands there already. */
   level: (x: number, z: number) => number
   free: (x: number, z: number) => boolean
+  /** Whether a place lies in a gravel trap, where nobody may sit. */
+  gravel?: (x: number, z: number) => boolean
   /** Balconies and roofs of the houses with real fronts, for people to stand on. */
   ledges?: readonly Ledge[]
   /** The same for something small, which may stand right beside a wall. */

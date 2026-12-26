@@ -373,7 +373,7 @@ export function hillside(site: Site, hills: readonly Hill[], seed: number, cloth
         const [a, b, c, e] = [node(i, j), node(i + 1, j), node(i, j + 1), node(i + 1, j + 1)]
         const mix = (k: 'x' | 'y' | 'z' | 'away') => (a[k] * (1 - u + i) + b[k] * (u - i)) * (1 - v + j) + (c[k] * (1 - u + i) + e[k] * (u - i)) * (v - j)
         const [x, z] = [mix('x'), mix('z')]
-        if (mix('away') < near - 2 || !clear(x, z) || !site.free(x, z)) continue
+        if (mix('away') < near - 2 || !clear(x, z) || !site.free(x, z) || site.gravel?.(x, z)) continue
         // They look at the road, each group a little to one side or the other.
         const turn = (next() - 0.5) * 0.9
         const wide = Math.hypot(b.x - a.x, b.z - a.z)

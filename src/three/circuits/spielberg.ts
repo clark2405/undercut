@@ -391,7 +391,7 @@ function build(site: Site): Span[] {
     const list: Spot[] = []
     for (const [from, to, , near, far, full] of HILL) for (let i = 0; i < count * (to - from) * full; i++) {
       const { x, z, dx, dz } = at(course, from + (to - from) * next(), -(near + (far - near) * next()))
-      if (course.survey(x, z).away > near - 3 && site.free(x, z) && free(x, z) && !list.some((s) => Math.hypot(s.x - x, s.z - z) < apart)) list.push({ x, z, fx: -dz, fz: dx })
+      if (course.survey(x, z).away > near - 3 && site.free(x, z) && !site.gravel?.(x, z) && free(x, z) && !list.some((s) => Math.hypot(s.x - x, s.z - z) < apart)) list.push({ x, z, fx: -dz, fz: dx })
     }
     return list
   }

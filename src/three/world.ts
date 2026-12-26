@@ -225,7 +225,13 @@ export class World {
 
     const next = random(9)
     const names: Paint[] = []
-    const plot = { course, out: town, lamps, seats, marks: names, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
+    const traps = scenery.sand.map((ring) => {
+      const pts = outline(ring)
+      return { pts, box: new THREE.Box2().setFromPoints(pts) }
+    })
+    const spot = new THREE.Vector2()
+    const gravel = (x: number, z: number) => traps.some((t) => t.box.containsPoint(spot.set(x, z)) && inside(t.pts, x, z))
+    const plot = { course, gravel, out: town, lamps, seats, marks: names, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
     let landmark: THREE.Mesh | null = null
     for (const house of houses) {
       if (slug === 'las-vegas' && house.h === 112 && fit(house.pts).long > 150) landmark = sphereMesh(house, this.clock)

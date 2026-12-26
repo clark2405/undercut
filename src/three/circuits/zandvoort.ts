@@ -392,7 +392,7 @@ function build(site: Site): Span[] {
   const spots: Spot[] = []
   for (const [from, to, side, near, far, full] of DUNE) for (let i = 0; i < 8 * (to - from) * full; i++) {
     const { x, z, dx, dz } = at(course, from + (to - from) * next(), side * (near + (far - near) * next()))
-    if (course.survey(x, z).away > near - 3 && site.free(x, z) && !spots.some((s) => Math.hypot(s.x - x, s.z - z) < 6)) spots.push({ x, z, fx: dz * side, fz: -dx * side })
+    if (course.survey(x, z).away > near - 3 && site.free(x, z) && !site.gravel?.(x, z) && !spots.some((s) => Math.hypot(s.x - x, s.z - z) < 6)) spots.push({ x, z, fx: dz * side, fz: -dx * side })
   }
   shades(site, spots, 79, ['#ff7a12', '#ff7a12', '#ff8f2a', '#c9202a', '#f1efe9', '#2f4f9f'])
   return spans

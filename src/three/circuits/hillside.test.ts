@@ -24,6 +24,15 @@ it('covers a slope with people who stay behind the fence and out of what is kept
   }
 })
 
+it('keeps people out of gravel traps', () => {
+  const { x: half } = course.at(0.375)
+  const s: Site = { ...site(), gravel: (x) => x > half }
+  hillside(s, HILL, 5, ['#ff6a13'])
+  const people = seated(s.seats.build()!)
+  expect(people.length).toBeGreaterThan(100)
+  for (const p of people) expect(p.x).toBeLessThan(half + 3)
+})
+
 it('leaves room on a slope that is half full', () => {
   const [full, half] = [1, 0.3].map((share) => {
     const s = site()
