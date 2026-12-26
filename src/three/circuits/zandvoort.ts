@@ -7,7 +7,7 @@ import { type P3, rect } from '../landmark-kit'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
-import { at, band, bed, below, beside, block, flags, front, gantry, grandstand, kitAt, L, lattice, lay, lit, marquee, type Pair, patches, picnic, plot, R, ribbon, ring, screenTruck, shed, type Spot, write, UNDER } from './parts'
+import { at, band, bed, beside, block, flags, front, gantry, grandstand, kitAt, L, lattice, lay, mark, marquee, type Pair, patches, picnic, plot, R, ribbon, ring, screenTruck, shed, type Spot } from './parts'
 import type { Tier } from './terrace'
 
 /**
@@ -59,7 +59,6 @@ const GRAVEL = [
   band(R, [57.2, 8, 10], [57.8, 8, 22], [59.4, 8, 26], [61, 8, 18], [62, 8, 10]),
 ]
 
-const SHIRTS = ['#ff8a1e', '#ff7a12', '#ff8f2a', '#ff7a12', '#ff9a3c', '#ff6a10', '#ffffff', '#3a4a7a', '#ffb060', '#8c93b0']
 const deck = (lift: number, deep: number, rise: number): Tier[] => [{ lift, walk: 1, deep, rise }]
 
 /** Smaller stands: their front rows, with the seats to the left of that way. */
@@ -94,7 +93,7 @@ function planned(course: Course): Planned[] {
 }
 
 const stands = (course: Course): Grandstand[] => planned(course).map(({ run, tiers, color }, i) =>
-  grandstand(course, run, { tiers, seats: patches(['#d8621c', color, '#d8621c'], 31 + i, 6), full: 0.3, packed: 0.92, folk: ['fans'], shirts: SHIRTS, seed: 41 + i, scaffold: true, concrete: '#cfd3d5', more: i === 2 ? 6 : 1, level: i > 8 }))
+  grandstand(course, run, { tiers, seats: patches(['#d8621c', color, '#d8621c'], 31 + i, 6), full: 0.94, seed: 41 + i, scaffold: true, concrete: '#cfd3d5', more: i === 2 ? 6 : 1, level: i > 8 }))
 
 /** Walls of printed cloth along the front of the stands, which fade from purple to orange and back. */
 function skirts(site: Site, { run, tiers }: Planned) {
@@ -128,7 +127,6 @@ function skirts(site: Site, { run, tiers }: Planned) {
 function canopies(site: Site): Span[] {
   const run = beside(site.course, 100, 103.6, -15.5, 27, 17)
   const k = kitAt(site, 0, 0, 0, 1, site.bright, 0)
-  const under = kitAt(site, 0, 0, 0, 1, UNDER, 0)
   const y = run.reduce((sum, s) => sum + site.course.survey(s.near.x, s.near.y).y, 0) / run.length
   const [low, high] = [y + 9.4, y + 14.6]
   for (let i = 0; i + 1 < run.length; i++) {
@@ -141,7 +139,7 @@ function canopies(site: Site): Span[] {
     const [f0, f1] = [0.03, 0.97]
     k.quad(p(f0, 0, low), p(f1, 0, low), p(f1, 1, high), p(f0, 1, high), '#e9e2d0')
     k.quad(p(f0, 0, low - 0.9), p(f1, 0, low - 0.9), p(f1, 0, low), p(f0, 0, low), '#f5f1e6')
-    under.quad(p(f0, 0, low - 0.15), p(f1, 0, low - 0.15), p(f1, 1, high - 0.15), p(f0, 1, high - 0.15), below('#d8d2c4'))
+    k.quad(p(f0, 0, low - 0.15), p(f1, 0, low - 0.15), p(f1, 1, high - 0.15), p(f0, 1, high - 0.15), '#d8d2c4')
     for (const g of [0.02, 0.98]) k.beam(p(0, g, y), p(0, g, g < 0.5 ? low : high), 0.3, '#dadcdc')
   }
   const [a, b] = [run[0], run[run.length - 1]]
@@ -267,9 +265,9 @@ function build(site: Site): Span[] {
   }
   // White names on the bands above the banked corners.
   for (const [lap, side, text] of [[19.7, R, 'BARNAQUAY'], [87, L, 'CHRONAVEL'], [89.6, L, 'BARNAQUAY']] as const) {
-    write(site, text, 2.4, WHITE, (u, v) => {
+    mark(site, text, 2.4, WHITE, (u, v) => {
       const p = at(course, lap - (side * u * 1.7 * 100) / course.length, side * (8.6 + v))
-      return [p.x, (site.top ?? site.level)(p.x, p.z) + 0.16, p.z]
+      return [p.x, p.z]
     })
   }
   // Tall flags in purple and orange stand close together along the back rows.
@@ -378,10 +376,10 @@ function pits({ layout, shell, glass, rail, sweep }: PitTools) {
   const [white, dark, soft] = ['#eeeeea', '#2f373d', '#ecece8']
   const eave = face - 1.6
   const [one, top] = [FLOOR + 0.6, FLOOR + 4.4]
-  sweep(shell, layout, from, to, [[[eave, FLOOR], [face, FLOOR], lit('#a5a6a3', 0.6)], [[eave, one], [eave, FLOOR], ORANGE], [[back, one], [eave, one], '#a9a69d']], 6)
+  sweep(shell, layout, from, to, [[[eave, FLOOR], [face, FLOOR], '#a5a6a3'], [[eave, one], [eave, FLOOR], ORANGE], [[back, one], [eave, one], '#a9a69d']], 6)
   sweep(rail, layout, from, to, [[[eave + 0.1, one + 1.1], [eave + 0.1, one], '#c4cfd2']], 6)
   sweep(glass, layout, from, to, [[[face + 1.6, top - 0.3], [face + 1.6, one], dark], [[back, one], [back, top - 0.3], dark]], 6)
-  sweep(shell, layout, from, to, [[[eave - 0.6, top + 0.5], [eave - 0.6, top], white], [[back + 0.8, top + 0.5], [eave - 0.6, top + 0.5], '#f4f4f1'], [[eave - 0.6, top], [back + 0.8, top], lit('#c9cac6', 0.7)], [[back + 0.8, top], [back + 0.8, top + 0.5], white], [[back, -1.5], [back, one], white]], 6)
+  sweep(shell, layout, from, to, [[[eave - 0.6, top + 0.5], [eave - 0.6, top], white], [[back + 0.8, top + 0.5], [eave - 0.6, top + 0.5], '#f4f4f1'], [[eave - 0.6, top], [back + 0.8, top], '#c9cac6'], [[back + 0.8, top], [back + 0.8, top + 0.5], white], [[back, -1.5], [back, one], white]], 6)
   for (const p of layout.plots) shell.in(frameAt(layout, p.at - p.width / 2, face - 0.3, 0)).box([0, FLOOR / 2, 0], [0.7, FLOOR, 0.6], white)
   for (let u = from; u <= to; u += 7.5) shell.in(frameAt(layout, u, eave - 0.2, one)).box([0, 1.9, 0], [0.18, 3.8, 0.18], white)
   // Race control: a taller white block at the end towards the last corner.

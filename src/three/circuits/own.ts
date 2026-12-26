@@ -26,10 +26,12 @@ export interface Band {
 }
 
 /**
- * Colour laid over the land, as a strip beside the road, as a path of `wide` metres, or as an outline, both in metres on the map.
- * A `loose` outline or strip has no edge of its own: it frays over that many metres, with tufts of grass in it, as blown sand does.
+ * Colour laid over the land, as a strip beside the road, as a path of `wide` metres, or as an outline, both in metres on
+ * the map. Near the road it has sharp edges and hides what is under it. With a `strength` below 1, far from the road, or where
+ * `soft` says so, it goes into a picture of the land instead, as fields and distant car parks should. A `loose` outline or
+ * strip is always soft and has no edge of its own: it frays over that many metres, with tufts of grass in it, as blown sand does.
  */
-export type Paint = { color: string; strength?: number; loose?: number } & ({ band: Band } | { path: readonly number[]; wide: number } | { area: readonly number[] })
+export type Paint = { color: string; strength?: number; soft?: boolean; loose?: number } & ({ band: Band } | { path: readonly number[]; wide: number } | { area: readonly number[] })
 
 /**
  * A tree: where, how big, what kind, and the colour its leaves are tinted with, which also makes them brighter.
@@ -48,12 +50,12 @@ export interface Site {
   out: Builder
   lamps: Builder
   seats: Builder
+  /** Paint that `build` adds to the land, such as names. */
+  marks?: Paint[]
   bright: number
   night: boolean
   /** Height of the land at a place, and whether anything stands there already. */
   level: (x: number, z: number) => number
-  /** Height of the ground close to the road, which lies higher beside a banked corner. */
-  top?: (x: number, z: number) => number
   free: (x: number, z: number) => boolean
   /** Balconies and roofs of the houses with real fronts, for people to stand on. */
   ledges?: readonly Ledge[]
@@ -111,15 +113,19 @@ export const ownOf = (slug: string): Own | undefined => OWN[slug]
 
 const AT = 0.15
 
-/** The outline of a strip beside the road. */
-export function bandRing(course: Course, { side, rows }: Band): THREE.Vector2[] {
+/** The outline of a strip beside the road. With `cuts` it has its corners at as many even places round the lap, and at its rows. */
+export function bandRing(course: Course, { side, rows }: Band, cuts = 0): THREE.Vector2[] {
   const near: THREE.Vector2[] = []
   const far: THREE.Vector2[] = []
   for (let i = 0; i + 1 < rows.length; i++) {
     const [[a, n0, f0], [b, n1, f1]] = [rows[i], rows[i + 1]]
     const n = Math.max(1, Math.ceil((b - a) / AT))
-    for (let k = i ? 1 : 0; k <= n; k++) {
-      const f = k / n
+    const steps = cuts ? [0] : Array.from({ length: n + 1 }, (_, k) => k / n)
+    if (cuts) {
+      for (let k = Math.floor((a / 100) * cuts + 0.02) + 1; k < (b / 100) * cuts - 0.02; k++) steps.push(((k / cuts) * 100 - a) / (b - a))
+      steps.push(1)
+    }
+    for (const f of i ? steps.slice(1) : steps) {
       const lap = (((a + (b - a) * f) / 100) % 1 + 1) % 1
       for (const [list, d] of [[near, n0 + (n1 - n0) * f], [far, f0 + (f1 - f0) * f]] as const) {
         const p = course.at(lap, d * side)

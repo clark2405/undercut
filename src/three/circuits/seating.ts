@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import type { Course } from '../../engine/course'
+import { addDeck } from '../crowd'
 import type { Block } from '../env-buildings'
 import type { Point } from '../env-road'
-import type { P3 } from '../landmark-kit'
 import type { Slice } from '../env-stands'
-import { CROWD, type Layer, layerOf } from '../env-textures'
+import { type Layer, layerOf } from '../env-textures'
 import type { Builder } from '../mesh'
 import { random } from '../textures'
 import type { Grandstand } from './own'
@@ -14,7 +14,7 @@ import { depthOf, type Tier, topOf } from './terrace'
 export interface Roof {
   shape: readonly (readonly [back: number, up: number])[]
   color: string
-  /** What it looks like from below, where little light gets. */
+  /** Its colour from below. */
   under: string
   /** The edge towards the track. */
   edge?: string
@@ -32,6 +32,7 @@ export interface Seating {
   tiers: Tier[]
   /** One colour, or the colour at a place: metres along, row from 0 to 1, deck. */
   seats: string | ((along: number, row: number, tier: number) => string)
+  /** How many of the seats are taken, from 0 to 1. */
   full: number
   steps?: string
   /** The wall in front of the first row, and the two ends. */
@@ -40,22 +41,12 @@ export interface Seating {
   back?: [color: string, layer: Layer]
   stairs?: string
   pitch?: number
+  /** Colours that a share of the people here wear, on top of what the whole circuit wears (`fans` in env-places.ts). */
   shirts?: readonly string[]
+  share?: number
   roof?: Roof
   /** Flags along the back row: their colours and metres between them. */
   flags?: [gap: number, ...colors: string[]]
-}
-
-const SHIRTS = ['#ffd9b0', '#ffb98a', '#ff9d94', '#ffffff', '#ffffff', '#ffffff', '#b9c4d6', '#a5a3aa', '#ffe08a', '#a8d0cc']
-/**
- * Paint for a face that looks down, through three of its corners, so that it looks like `color`. Only light off
- * the ground gets there, which is dim and short of blue. The more it leans, the more of the sky it sees.
- */
-export function shaded(color: THREE.ColorRepresentation, a: P3, b: P3, c: P3) {
-  const [u, v] = [new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), new THREE.Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2])]
-  const lean = 1 - Math.abs(u.cross(v).normalize().y)
-  const paint = new THREE.Color(color)
-  return paint.setRGB((paint.r * 17) / (1 + lean * 4.4), (paint.g * 10.7) / (1 + lean * 2.7), (paint.b * 35) / (1 + lean * 8.4))
 }
 
 export function block(course: Course, pts: THREE.Vector2[], h: number): Block {
@@ -87,20 +78,26 @@ export function beside(course: Course, from: number, to: number, off: number, de
 const build = (run: Slice[], base: number, s: Seating, seed: number) => (out: Builder, crowd: Builder, bright: number) => {
   const next = random(seed)
   const c = (hex: string, by = 1) => new THREE.Color(hex).multiplyScalar(bright * by)
-  const { tiers, full, roof, pitch = 1.05 } = s
+  const { tiers, full, roof, pitch = 1.05, share = 0.35 } = s
   const [step, front, ends, stairs] = [c(s.steps ?? '#8f8a80'), c(s.front ?? '#b9bbb8'), c(s.ends ?? '#8d9290'), c(s.stairs ?? '#a5a198')]
   const [back, layer] = s.back ?? ['#8b9094', 'truss']
-  const shirts = (s.shirts ?? SHIRTS).map((hex) => new THREE.Color(hex))
+  const hollow = c(s.steps ?? '#8f8a80', 0.35)
+  const fans = s.shirts?.map((hex) => new THREE.Color(hex))
   const deep = depthOf(tiers)
-  /** `d` metres back from the front row and `h` up, on the slice `i`. */
+  /** `d` metres back from the front row and `h` up, on the slice `i`, which may lie between two. */
   const at = (i: number, d: number, h: number): Point => {
-    const { near, far } = run[i]
+    const [j, g] = [Math.floor(i), i % 1]
+    const { near, far } = run[j]
     const long = near.distanceTo(far)
-    return [near.x + ((far.x - near.x) * d) / long, base + h, near.y + ((far.y - near.y) * d) / long]
+    const [x, y, z] = [near.x + ((far.x - near.x) * d) / long, base + h, near.y + ((far.y - near.y) * d) / long]
+    if (g < 1e-6) return [x, y, z]
+    const [p, , q] = at(j + 1, d, h)
+    return [x + (p - x) * g, y, z + (q - z) * g]
   }
   const paints = new Map<string, THREE.Color>()
   const paint = (hex: string, by: number) => paints.get(hex + by) ?? paints.set(hex + by, c(hex, by)).get(hex + by)!
   let u = 0
+  const ways = [0]
   for (let i = 0; i + 1 < run.length; i++) {
     const long = (run[i].near.distanceTo(run[i + 1].near) + run[i].far.distanceTo(run[i + 1].far)) / 2
     let [d, h] = [0, 0]
@@ -110,27 +107,6 @@ const build = (run: Slice[], base: number, s: Seating, seed: number) => (out: Bu
       h += t.lift
       if (t.walk) out.quad(at(i, d, h), at(i + 1, d, h), at(i + 1, d + t.walk, h), at(i, d + t.walk, h), step)
       d += t.walk
-      const rows = Math.max(3, Math.round(t.deep / pitch))
-      const [run0, up0] = [t.deep / rows, t.rise / rows]
-      for (let r = 0; r < rows; r++) {
-        const [f, y] = [d + r * run0, h + r * up0]
-        const color = typeof s.seats === 'string' ? s.seats : s.seats(u + long / 2, r / rows, k)
-        // Seats take up half of the step they stand on, seen from above.
-        out.quad(at(i, f, y), at(i + 1, f, y), at(i + 1, f + run0, y), at(i, f + run0, y), r % 2 ? step : paint(color, 0.8))
-        out.quad(at(i, f + run0, y), at(i + 1, f + run0, y), at(i + 1, f + run0, y + up0), at(i, f + run0, y + up0), paint(color, 1.15))
-        if (next() > full) continue
-        const row = Math.floor(next() * CROWD.rows)
-        const v = u / CROWD.metres + (r % 2) * 0.5
-        const [v0, v1] = [1 - (row + 1) / CROWD.rows, 1 - row / CROWD.rows - 0.004]
-        const m = f + run0 * 0.55
-        crowd.quad(at(i, m, y), at(i + 1, m, y), at(i + 1, m, y + CROWD.tall), at(i, m, y + CROWD.tall), shirts[Math.floor(next() * shirts.length)], [v, v0, v + long / CROWD.metres, v0, v + long / CROWD.metres, v1, v, v1])
-      }
-      if (i % 3 === 0) {
-        const g = Math.min(0.5, 0.5 / long)
-        const mix = (a: Point, b: Point): Point => [a[0] + (b[0] - a[0]) * g * 2, a[1] + (b[1] - a[1]) * g * 2, a[2] + (b[2] - a[2]) * g * 2]
-        const [a, b, e, f] = [at(i, d, h + 0.42), at(i + 1, d, h + 0.42), at(i, d + t.deep, h + t.rise + 0.42), at(i + 1, d + t.deep, h + t.rise + 0.42)]
-        out.quad(a, mix(a, b), mix(e, f), e, stairs)
-      }
       d += t.deep
       h += t.rise
     })
@@ -141,7 +117,24 @@ const build = (run: Slice[], base: number, s: Seating, seed: number) => (out: Bu
     const tall = Math.max(1, Math.round(h / 3.3)) / 2
     out.quad(at(i + 1, d + 0.1, -1.5), at(i, d + 0.1, -1.5), at(i, d + 0.1, h + 1.1), at(i + 1, d + 0.1, h + 1.1), c(back), [(u + long) / 12, 0, u / 12, 0, u / 12, tall, (u + long) / 12, tall])
     u += long
+    ways.push(u)
   }
+  const way = (i: number) => ways[Math.floor(i)] + (i % 1 ? (ways[Math.floor(i) + 1] - ways[Math.floor(i)]) * (i % 1) : 0)
+  let [d0, h0] = [0, 0]
+  tiers.forEach((t, k) => {
+    const [first, floor] = [d0 + t.walk, h0 + t.lift]
+    const rows = Math.max(3, Math.round(t.deep / pitch))
+    addDeck(out, crowd, {
+      slices: run.length - 1, along: way, rows, step: t.deep / rows, stairs: 3, stair: stairs, next,
+      at: (i, back, up) => at(i, first + back, floor + up),
+      rise: (r) => (r * t.rise) / rows,
+      seat: (m, row) => paint(typeof s.seats === 'string' ? s.seats : s.seats(m, row, k), 1.1),
+      floor: hollow,
+      people: () => ({ full, ...(fans?.length && { fans: fans[Math.floor(next() * fans.length)], share }) }),
+    })
+    d0 = first + t.deep
+    h0 = floor + t.rise
+  })
   out.kind = layerOf('plain')
   for (const i of [0, run.length - 1]) {
     let [d, h] = [0, 0]
@@ -167,7 +160,7 @@ const build = (run: Slice[], base: number, s: Seating, seed: number) => (out: Bu
   }
   if (roof) {
     const { shape, thick = 0.3 } = roof
-    const [top, edge, steel] = [c(roof.color), c(roof.edge ?? roof.color), c(roof.post ?? '#8b9196')]
+    const [top, under, edge, steel] = [c(roof.color), c(roof.under), c(roof.edge ?? roof.color), c(roof.post ?? '#8b9196')]
     const heightAt = (d: number) => {
       const j = Math.max(1, shape.findIndex(([x]) => x >= d))
       const [[x0, y0], [x1, y1]] = [shape[j - 1], shape[j]]
@@ -178,8 +171,7 @@ const build = (run: Slice[], base: number, s: Seating, seed: number) => (out: Bu
       for (let j = 0; j + 1 < shape.length; j++) {
         const [[x0, y0], [x1, y1]] = [shape[j], shape[j + 1]]
         out.quad(at(i, x0, y0), at(i + 1, x0, y0), at(i + 1, x1, y1), at(i, x1, y1), top)
-        const low = [at(i, x0, y0 - thick), at(i + 1, x0, y0 - thick), at(i + 1, x1, y1 - thick), at(i, x1, y1 - thick)] as const
-        out.quad(...low, shaded(roof.under, low[0], low[1], low[2]).multiplyScalar(bright))
+        out.quad(at(i, x0, y0 - thick), at(i + 1, x0, y0 - thick), at(i + 1, x1, y1 - thick), at(i, x1, y1 - thick), under)
       }
       for (const [x, y] of [first, last]) out.quad(at(i, x, y - thick - 0.15), at(i + 1, x, y - thick - 0.15), at(i + 1, x, y + 0.03), at(i, x, y + 0.03), edge)
     }
@@ -191,7 +183,7 @@ const build = (run: Slice[], base: number, s: Seating, seed: number) => (out: Bu
     mark(roof.gap ?? 6, (i) => {
       for (const d of roof.posts ?? []) bar(at(i, d, -0.5), at(i, d, heightAt(d) - thick), wide, steel)
       if (!roof.girders) return
-      const g = c(roof.girders, 2)
+      const g = c(roof.girders)
       const low = Math.min(first[1], last[1]) - thick - 0.25
       bar(at(i, first[0] + 0.1, low), at(i, last[0] - 0.1, low), 0.14, g)
       for (let j = 1; j + 1 < shape.length; j++) {

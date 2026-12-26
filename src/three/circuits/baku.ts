@@ -3,6 +3,7 @@ import { guests as watchers } from './balconies'
 import type { Course } from '../../engine/course'
 import type { Span } from '../env-far'
 import type { Slice } from '../env-stands'
+import { addRow } from '../crowd'
 import { AD, CROWD, layerOf } from '../env-textures'
 import { Kit, type P3 } from '../landmark-kit'
 import { type Builder, inside } from '../mesh'
@@ -84,11 +85,11 @@ const PAINT: Paint[] = [
   // The paving of the city, over everything between its houses.
   { color: '#5d5d5e', strength: 0.9, area: [-1960, 200, -1500, 60, -1100, 20, -800, -260, -500, -420, 200, -640, 640, -560, 620, -60, 480, 40, 360, 180, -300, 440, -900, 780, -1130, 1060, -1160, 1260, -1960, 1260] },
   // The seafront: pavement first, then the wide walk along the sea wall, then the lawns.
-  { color: STONE, band: strip(R, ...SHORE.map(([lap, far]): Row => [lap, 8, far - 1])) },
-  { color: '#9b958a', band: strip(R, ...SHORE.map(([lap, far]): Row => [lap, far - WALK, far - 1])) },
-  { color: PATH, band: strip(R, ...SHORE.map(([lap, far]): Row => [lap, EDGE - 3, far - WALK - 2])) },
-  ...beds.map(({ from, to, near, far, paved, i, k }): Paint => ({ color: paved ? '#8d897f' : LAWNS[(i * 5 + k * 3) % 4], band: strip(R, [from, near(from), far(from)], [to, near(to), far(to)]) })),
-  ...GARDENS.map(([, ...area]): Paint => ({ color: '#55733a', area })),
+  { color: STONE, soft: true, band: strip(R, ...SHORE.map(([lap, far]): Row => [lap, 8, far - 1])) },
+  { color: '#9b958a', soft: true, band: strip(R, ...SHORE.map(([lap, far]): Row => [lap, far - WALK, far - 1])) },
+  { color: PATH, soft: true, band: strip(R, ...SHORE.map(([lap, far]): Row => [lap, EDGE - 3, far - WALK - 2])) },
+  ...beds.map(({ from, to, near, far, paved, i, k }): Paint => ({ color: paved ? '#8d897f' : LAWNS[(i * 5 + k * 3) % 4], soft: true, band: strip(R, [from, near(from), far(from)], [to, near(to), far(to)]) })),
+  ...GARDENS.map(([, ...area]): Paint => ({ color: '#55733a', soft: true, area })),
   // The run-off at the lowest corner is painted in a band that follows the way out, and the one below the old wall is dark blue.
   { color: '#d9482b', band: strip(R, [66.95, 7.4, 7.6], [67.3, 7.6, 11.6], [68.6, 7.6, 11.6], [69.05, 7.4, 7.6]) },
   { color: '#1e2f55', band: strip(L, [47.3, 6.2, 6.6], [47.52, 6.6, 14.6], [48.04, 6.6, 14.6], [48.3, 6.2, 6.6]) },
@@ -104,8 +105,8 @@ function scaffold(out: Builder, crowd: Builder, bright: number, run: Slice[], ba
   const paint = (hex: string, by = 1) => new THREE.Color(hex).multiplyScalar(bright * by)
   const [deck, steel, rail] = [paint('#8b9094'), paint('#b4babd'), paint('#d5d8d8')]
   const seats = PASTELS.map((hex) => paint(hex, 1.25))
-  const shirts = ['#ffffff', '#ffffff', '#ffb3a6', '#8f8d94', '#a8d0cc', '#ffc890'].map((hex) => new THREE.Color(hex))
   const rows = 11
+  const seeds = Array.from({ length: rows }, () => Math.floor(next() * 4096))
   const low = 1.7
   const at2 = (s: Slice, f: number, h: number): P3 => [s.near.x + (s.far.x - s.near.x) * f, base + h, s.near.y + (s.far.y - s.near.y) * f]
   const mix = (a: P3, b: P3, f: number): P3 => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
@@ -134,12 +135,9 @@ function scaffold(out: Builder, crowd: Builder, bright: number, run: Slice[], ba
       const n = Math.max(1, Math.round(long / (taken ? 2 : 1)))
       const [p, q, s, t] = [at2(a, g - 0.02, y + 0.1), at2(b, g - 0.02, y + 0.1), at2(b, g - 0.02, y + rise + 0.22), at2(a, g - 0.02, y + rise + 0.22)]
       for (let k = 0; k < n; k++) out.quad(mix(p, q, (k + 0.06) / n), mix(p, q, (k + 0.94) / n), mix(t, s, (k + 0.94) / n), mix(t, s, (k + 0.06) / n), seats[Math.floor(next() * seats.length)])
-      if (!taken) continue
-      const row = Math.floor(next() * CROWD.rows)
-      const u = along / CROWD.metres + (r % 2) * 0.5
-      const [v0, v1] = [1 - (row + 1) / CROWD.rows, 1 - row / CROWD.rows - 0.004]
-      const m = f + (g - f) * 0.55
-      crowd.quad(at2(a, m, y), at2(b, m, y), at2(b, m, y + CROWD.tall), at2(a, m, y + CROWD.tall), shirts[Math.floor(next() * shirts.length)], [u, v0, u + long / CROWD.metres, v0, u + long / CROWD.metres, v1, u, v1])
+      const m = f + (g - f) * 0.2
+      const e = f + (g - f) * 0.7
+      addRow(crowd, at2(a, m, y), at2(b, m, y), at2(b, e, y + CROWD.tall), at2(a, e, y + CROWD.tall), along, long, seeds[r], { full: 0.7 })
     }
     along += long
   }
@@ -482,15 +480,11 @@ function pits(tools: PitTools) {
 /** How far the front row on the terrace over the garages stands from the road, and where along the lap. */
 const GUESTS = { from: 100.5, to: 104.5, off: -23.7 }
 function guests({ course, seats }: Site) {
-  const white = new THREE.Color('#ffffff')
   const step = (3 / course.length) * 100
   for (let lap = GUESTS.from, i = 0; lap < GUESTS.to; lap += step, i++) for (const row of [0, 1]) {
-    if ((i * 7 + row * 3) % 5 === 0) continue
     const [a, b] = [at(course, lap, GUESTS.off - row * 1.1), at(course, lap + step, GUESTS.off - row * 1.1)]
     const y = a.y + terrace() + 0.02
-    const v = 1 - ((i * 5 + row * 2) % CROWD.rows) / CROWD.rows
-    const u = (i * 3) / CROWD.metres
-    seats.quad([b.x, y, b.z], [a.x, y, a.z], [a.x, y + CROWD.tall, a.z], [b.x, y + CROWD.tall, b.z], white, [u, v - 1 / CROWD.rows, u + 3 / CROWD.metres, v - 1 / CROWD.rows, u + 3 / CROWD.metres, v - 0.004, u, v - 0.004])
+    addRow(seats, [b.x, y, b.z], [a.x, y, a.z], [a.x, y + 1.7, a.z], [b.x, y + 1.7, b.z], i * -3, 3, 3 + row * 5, { full: 0.7 })
   }
 }
 

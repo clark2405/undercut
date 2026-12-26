@@ -171,7 +171,7 @@ export function groundTextures() {
 
 /** What each layer of the building texture is. The order matches PAINT below. */
 export const LAYERS = [
-  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'planks', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5', 'ads6', 'ads7', 'people', 'fans',
+  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'seats', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5', 'ads6', 'ads7',
 ] as const
 export type Layer = (typeof LAYERS)[number]
 export const layerOf = (l: Layer) => LAYERS.indexOf(l)
@@ -465,14 +465,20 @@ const PAINT: Record<Layer, (ctx: CanvasRenderingContext2D, pane: Pane, next: () 
     box(ctx, 'rgba(0,0,0,.35)', 0, 145, 256, 3)
   },
   ads7: ads(14),
-  people: (ctx, pane, next) => audience(ctx, pane, next, CLOTHES),
-  // The same where nearly all wear orange.
-  fans: (ctx, pane, next) => audience(ctx, pane, next, ORANGES, 0.7),
-  // Steps of a stand: concrete with a dark edge under each seat row.
-  planks: (ctx) => {
-    fill(ctx, '#c9ccce')
-    grime(ctx, 12)
-    for (let x = 0; x < 256; x += 11) box(ctx, 'rgba(20,45,90,.4)', x, 60, 8, 90)
+  // One row of seats, four in two metres, each as wide as the texture's quarter. White takes the colour of the seats.
+  seats: (ctx) => {
+    fill(ctx, '#3a3b3d')
+    for (let i = 0; i < 4; i++) {
+      const x = i * (TILE / 4) + 5
+      ctx.fillStyle = '#f4f4f4'
+      ctx.beginPath()
+      ctx.roundRect(x, 4, TILE / 4 - 10, 150, 14)
+      ctx.fill()
+      ctx.fillStyle = '#c9c9c9'
+      ctx.fillRect(x + 4, 120, TILE / 4 - 18, 30)
+      ctx.fillStyle = '#8f9092'
+      ctx.fillRect(x + 6, 160, TILE / 4 - 22, 24)
+    }
   },
 }
 
@@ -532,84 +538,104 @@ export function facadeTexture() {
   return texture
 }
 
-const SKIN = ['#e6bd95', '#d3a077', '#a8734b', '#7a4c31', '#efcfae']
-/** What people wear on race day, seen from across the track. */
-const CLOTHES = ['#c4282e', '#c4282e', '#cf4a40', '#1f2226', '#1f2226', '#1f2226', '#2b2e34', '#3a3d44', '#f4f2ee', '#f4f2ee', '#f4f2ee', '#e2dfd8', '#a3a5a8', '#d97a35', '#3a527a', '#b59a5c', '#6b4a45']
-const ORANGES = ['#ff6a08', '#ff6a08', '#fb7414', '#f05e08', '#ff6a08', '#fa8020', '#ff6a08', '#f05e08', '#f4f2ee', '#22305c', '#2b2e34']
+/** People in rows: how many different rows there are, metres along until they repeat, and metres from the floor to over their heads. */
+export const CROWD = { rows: 4, metres: 12, tall: 1.5 }
 
-/** A full block of seats from the front: 6 m of people side by side and as much of the slope. What is not a person takes the colour of the seats. */
-function audience(ctx: CanvasRenderingContext2D, pane: Pane, next: () => number, clothes: string[], hats = 0.4) {
-  fill(ctx, '#6e6a66')
-  const pick = (list: string[]) => list[Math.floor(next() * list.length)]
-  const [wide, tall] = [TILE / 12, TILE / 7]
-  for (let r = 0; r < 7; r++) for (let i = 0; i < 12; i++) {
-    const [x, y] = [i * wide + 2 + next() * 3, r * tall + 3 + next() * 5]
-    if (next() < 0.13) {
-      box(ctx, '#ffffff', x, y + 8, 16, 17)
-      box(ctx, '#c9c5c0', x, y + 25, 16, 7)
-      continue
-    }
-    pane(x + 1, y + 11, 16, 20, pick(clothes))
-    box(ctx, 'rgba(0,0,0,.3)', x + 1, y + 24, 16, 7)
-    pane(x + 5, y + 2, 9, 10, pick(SKIN))
-    box(ctx, next() < hats ? pick(clothes) : pick(HAIR), x + 4, y, 11, 5)
-  }
-}
-const HAIR = ['#2a211b', '#4b3524', '#15120f', '#8a6a42', '#9b9b98']
-const SHIRTS = ['#e8e8e6', '#e8e8e6', '#23272c', '#23272c', '#b5262b', '#2b4a86', '#d97a25', '#8f969b', '#2f6b57', '#d9b93f', '#6fa3c4', '#7b2f3c']
-
-export const CROWD = { rows: 4, metres: 12, tall: 1.25 }
-
-/** Four rows of seated people, each 12 m long, with a gap for the stairs at the end. */
+/**
+ * Four rows of people side by side, two to a metre, some of them standing. The colours say what a part is and not how
+ * it looks: red is clothes, green is skin and blue is hair, trousers and shoes. crowd.ts gives everybody colours of their own.
+ */
 export function crowdTexture() {
   const texture = canvasTexture(2048, 1024, (ctx) => {
     const next = random(17)
-    const pick = (list: string[]) => list[Math.floor(next() * list.length)]
-    const seat = 2048 / 24
+    const seat = 2048 / (CROWD.metres * 2)
+    const M = 256 / CROWD.tall
+    const part = (channel: 0 | 1 | 2, light: number) => `rgb(${[0, 1, 2].map((c) => (c === channel ? Math.round(255 * light) : 0)).join()})`
+    const [cloth, skin, dark] = ([0, 1, 2] as const).map((c) => (light: number) => part(c, light))
+    const round = (x: number, y: number, rx: number, ry: number, from = 0, to = 7) => {
+      ctx.beginPath()
+      ctx.ellipse(x, y, rx, ry, 0, from, to)
+      ctx.fill()
+    }
+    const limb = (color: string, wide: number, ...pts: number[]) => {
+      ctx.strokeStyle = color
+      ctx.lineWidth = wide
+      ctx.beginPath()
+      for (let i = 0; i < pts.length; i += 2) ctx[i ? 'lineTo' : 'moveTo'](pts[i], pts[i + 1])
+      ctx.stroke()
+    }
+    ctx.lineCap = ctx.lineJoin = 'round'
     for (let r = 0; r < CROWD.rows; r++) {
       const floor = (r + 1) * 256
-      for (let i = 0; i < 22; i++) {
-        if (next() < 0.07) continue
-        const x = i * seat + seat / 2 + (next() - 0.5) * 14
-        const up = next() < 0.12 ? 60 : 0
-        const head = floor - 158 - next() * 16 - up
-        const shirt = pick(SHIRTS)
-        const skin = pick(SKIN)
-        // Legs, then the body, arms, neck and head.
-        ctx.fillStyle = pick(['#20252d', '#3c4653', '#5a5147', '#8b8474'])
-        ctx.beginPath()
-        ctx.roundRect(x - 24, floor - 62 - up * 0.5, 21, 62 + up * 0.5, 7)
-        ctx.roundRect(x + 3, floor - 62 - up * 0.5, 21, 62 + up * 0.5, 7)
-        ctx.fill()
-        ctx.fillStyle = shirt
-        ctx.beginPath()
-        ctx.roundRect(x - 27, head + 26, 54, 86 + up * 0.4, 15)
-        ctx.fill()
-        const waving = next() < 0.12
-        ctx.strokeStyle = shirt
-        ctx.lineWidth = 15
-        ctx.lineCap = 'round'
+      for (let i = 0; i < CROWD.metres * 2; i++) {
+        const x = (i + 0.5) * seat + (next() - 0.5) * 9
+        const stands = next() < 0.16
+        const size = 0.93 + next() * 0.1
+        // From the feet up, in metres. Whoever stands is taller, and the row in front hides the difference.
+        const head = floor - (stands ? 1.36 : 1.12) * size * M
+        const hip = floor - (stands ? 0.7 : 0.42) * M
+        const half = (0.2 + next() * 0.035) * M
+        const shoulder = head + 0.2 * M
+        const pale = 0.75 + next() * 0.25
+        // Seats and the legs of the people behind show between them as something dark.
+        ctx.fillStyle = dark(0.5)
+        ctx.fillRect(i * seat - 1, floor - 0.62 * M, seat + 2, 0.62 * M)
+        ctx.fillStyle = dark(0.9)
         for (const s of [-1, 1]) {
           ctx.beginPath()
-          ctx.moveTo(x + s * 24, head + 40)
-          if (waving) ctx.lineTo(x + s * 34, head - 12)
-          else ctx.lineTo(x + s * 29, head + 78)
-          ctx.stroke()
+          ctx.roundRect(x + s * half * 0.5 - half * 0.42, hip - 4, half * 0.84, floor - hip + 4, 8)
+          ctx.fill()
         }
-        ctx.fillStyle = 'rgba(0,0,0,.22)'
-        ctx.fillRect(x - 27, head + 84 + up * 0.4, 54, 26)
-        ctx.fillStyle = skin
-        ctx.beginPath()
-        ctx.ellipse(x, head + 8, 14, 18, 0, 0, 7)
-        ctx.fill()
-        ctx.fillStyle = next() < 0.45 ? pick(SHIRTS) : pick(HAIR)
-        ctx.beginPath()
-        ctx.ellipse(x, head - 1, 15.5, 13, 0, Math.PI, 0)
-        ctx.fill()
+        if (!stands && next() < 0.5) for (const s of [-1, 1]) {
+          ctx.fillStyle = skin(0.8)
+          ctx.fillRect(x + s * half * 0.5 - half * 0.3, hip + 0.1 * M, half * 0.6, 0.2 * M)
+        }
+        // The body, a little darker to its sides and at the waist.
+        for (const [k, light] of [[1, 0.72], [0.8, 0.9], [0.52, 1]] as const) {
+          ctx.fillStyle = cloth(light * pale)
+          ctx.beginPath()
+          ctx.roundRect(x - half * k, shoulder, half * 2 * k, hip - shoulder, 14 * k)
+          ctx.fill()
+        }
+        ctx.fillStyle = cloth(0.6 * pale)
+        ctx.fillRect(x - half * 0.9, hip - 0.08 * M, half * 1.8, 0.06 * M)
+        const pose = next()
+        const bare = next() < 0.6
+        for (const s of [-1, 1]) {
+          const [sx, sy] = [x + s * half * 0.86, shoulder + 0.07 * M]
+          const [ex, ey, hx, hy] = pose < 0.12 ? [x + s * half * 1.1, shoulder - 0.04 * M, x + s * half * 0.95, head - 0.16 * M]
+            : pose < 0.26 ? [x + s * half * 1.02, shoulder + 0.26 * M, x + s * half * 0.22, head + 0.03 * M]
+            : pose < 0.4 ? [x + s * half * 1.05, shoulder + 0.28 * M, x + s * half * 0.1, shoulder + 0.22 * M]
+            : [x + s * half * 1.05, shoulder + 0.3 * M, x + s * half * 0.6, hip + 2]
+          limb(cloth(0.8 * pale), 0.1 * M, sx, sy, (sx + ex) / 2, (sy + ey) / 2)
+          limb(bare ? skin(0.9) : cloth(0.75 * pale), 0.075 * M, (sx + ex) / 2, (sy + ey) / 2, ex, ey, hx, hy)
+          ctx.fillStyle = skin(1)
+          round(hx, hy, 0.042 * M, 0.045 * M)
+        }
+        if (pose >= 0.26 && pose < 0.34) {
+          // A telephone or a paper cup.
+          ctx.fillStyle = dark(0.8)
+          ctx.fillRect(x - 0.05 * M, shoulder + 0.13 * M, 0.1 * M, 0.12 * M)
+        }
+        ctx.fillStyle = skin(0.8)
+        ctx.fillRect(x - 0.045 * M, head + 0.06 * M, 0.09 * M, 0.15 * M)
+        ctx.fillStyle = skin(1)
+        round(x, head, 0.085 * M, 0.115 * M)
+        if (next() < 0.4) {
+          ctx.fillStyle = dark(0.5)
+          ctx.fillRect(x - 0.075 * M, head - 0.03 * M, 0.15 * M, 0.035 * M)
+        }
+        const hat = next()
+        ctx.fillStyle = hat < 0.42 ? cloth(1) : dark(1)
+        round(x, head - 0.03 * M, 0.098 * M, 0.1 * M, Math.PI, 0)
+        if (hat < 0.42) ctx.fillRect(x - 0.1 * M, head - 0.045 * M, 0.2 * M, 0.035 * M)
+        else if (hat > 0.78) for (const s of [-1, 1]) ctx.fillRect(x + s * 0.085 * M - 4, head - 0.03 * M, 8, 0.17 * M)
       }
     }
   })
   texture.wrapS = THREE.RepeatWrapping
+  // Shares of a colour and not colours, so they are taken as they are.
+  texture.colorSpace = THREE.NoColorSpace
   return texture
 }
 

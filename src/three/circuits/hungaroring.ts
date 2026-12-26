@@ -6,7 +6,7 @@ import { type Kit, type P3, rect } from '../landmark-kit'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
-import { at, band, bed, below, block, flags, front, gantry, grandstand, groundName, kitAt, L, lane, lay, lit, lattice, marquee, type Pair, patches, picnic, planting, plot, R, ribbon, ring, screenTruck, shed, type Spot, UNDER } from './parts'
+import { at, band, bed, block, flags, front, gantry, grandstand, groundName, kitAt, L, lane, lay, lattice, marquee, type Pair, patches, picnic, planting, plot, R, ribbon, ring, screenTruck, shed, type Spot } from './parts'
 import type { Tier } from './terrace'
 
 /**
@@ -48,7 +48,7 @@ const PAINT: Paint[] = [
     [-680, -200, -640, -330, -620, -420, -640, -560], [-460, 120, -340, 30, -300, 26, -120, 150, 60, 262, 150, 240, 230, 180],
   ].map((p) => lane(PALE, 5, ...p)),
   // Terraces mown into the slope behind the stands.
-  ...[0, 1, 2, 3, 4].map((i) => lane('#5f7034', 3.5, -200 - i * 9, 128 + i * 12, -60 - i * 8, 208 + i * 12, 10 - i * 4, 246 + i * 11)),
+  ...[0, 1, 2, 3, 4].map((i): Paint => ({ ...lane('#5f7034', 3.5, -200 - i * 9, 128 + i * 12, -60 - i * 8, 208 + i * 12, 10 - i * 4, 246 + i * 11), soft: true })),
   // Green behind the kerbs inside the corners.
   ...([[13, 15.6, R], [25, 27.2, L], [30.2, 31.6, R], [41, 42.6, L], [46, 49, R], [71, 73, R], [80.4, 82, R], [85.8, 88, L], [92, 95.4, R]] as const).map(([a, b, side]): Paint => ({ color: GREEN, band: band(side, [a, 5.8, 6.2], [a + 0.3, 5.6, 8.2], [b - 0.3, 5.6, 8.2], [b, 5.8, 6.2]) })),
 ]
@@ -80,7 +80,6 @@ const TARMAC = [
   band(L, [91, 5, 9], [92, 5, 18], [93, 5, 18], [94, 5, 17], [95, 5, 16], [96.4, 5, 9]),
 ]
 
-const SHIRTS = ['#ff9436', '#ff8628', '#ff5a48', '#ff6f62', '#ff5a48', '#ff7040', '#ffffff', '#ffffff', '#e8e4dc', '#9b98a4', '#8c93b0', '#ffd27a']
 const deck = (lift: number, deep: number, rise: number): Tier[] => [{ lift, walk: 1, deep, rise }]
 
 /** Front rows, in the direction the cars go. */
@@ -93,7 +92,7 @@ const CLIMB: Pair[][] = [[[139, -1023], [183, -979]], [[233, -923], [303, -848]]
 const BACK: Pair[] = [[391, -112], [331, -50]]
 
 function stands(course: Course): Grandstand[] {
-  const some = { full: 0.3, packed: 0.9, folk: ['fans', 'people'] as const, shirts: SHIRTS }
+  const some = { full: 0.9 }
   const [blue, teal] = [patches(['#2f6fae', '#2f6fae', '#8d9095'], 3, 6), patches(['#3f93a8', '#3f93a8', '#8d9095'], 5, 6)]
   const main = old(course)
     ? grandstand(course, front(MAIN, 25, L), { ...some, tiers: deck(2, 23, 9.5), seats: patches(['#9a9d98', '#9a9d98', '#7d3c30'], 9, 6), seed: 5, more: 6, level: true, concrete: '#a7a49b' })
@@ -136,7 +135,6 @@ function slab(k: Kit, x: number, wide: number, line: readonly (readonly [z: numb
  */
 function newStand(site: Site): Span[] {
   const { k, half, y } = mainFrame(site)
-  const under = mainFrame(site, UNDER).k
   const [grey, white, dark, raw] = ['#b9bdc0', '#f0f1f0', '#3a3d41', '#a9a59c']
   const edge: [z: number, y: number][] = [[-5, 28.5], [-30, 22], [-39, 25]]
   // The ends run slantwise, so that the front is longer than the back.
@@ -148,7 +146,7 @@ function newStand(site: Site): Span[] {
       const x = (e: number, i: number) => (i / n * 2 - 1) * ends[e]
       k.quad([x(j, i), y0, z0], [x(j, i + 1), y0, z0], [x(j + 1, i + 1), y1, z1], [x(j + 1, i), y1, z1], i % 2 ? grey : '#adb1b4')
     }
-    under.quad([-ends[j], y0 - 1.5, z0 - 0.3], [ends[j], y0 - 1.5, z0 - 0.3], [ends[j + 1], y1 - 1.5, z1], [-ends[j + 1], y1 - 1.5, z1], below(dark))
+    k.quad([-ends[j], y0 - 1.5, z0 - 0.3], [ends[j], y0 - 1.5, z0 - 0.3], [ends[j + 1], y1 - 1.5, z1], [-ends[j + 1], y1 - 1.5, z1], dark)
     for (const s of [-1, 1]) k.quad([s * ends[j], y0 - 1.5, z0], [s * ends[j + 1], y1 - 1.5, z1], [s * ends[j + 1], y1 + 0.25, z1], [s * ends[j], y0 + 0.25, z0], white)
   }
   k.quad([-ends[0], edge[0][1] - 1.5, edge[0][0]], [ends[0], edge[0][1] - 1.5, edge[0][0]], [ends[0], edge[0][1] + 0.25, edge[0][0] + 0.3], [-ends[0], edge[0][1] + 0.25, edge[0][0] + 0.3], white)
@@ -179,7 +177,6 @@ function newStand(site: Site): Span[] {
 /** The stand of 1986: a white skin over arches, on green posts. */
 function oldStand(site: Site): Span[] {
   const { k, half, y } = mainFrame(site)
-  const under = mainFrame(site, UNDER).k
   const green = '#234b37'
   // It covered all but the last blocks.
   const [from, to] = [-half + 46, half]
@@ -190,7 +187,7 @@ function oldStand(site: Site): Span[] {
     const p = (f: number, z: number, up = 0): P3 => [x + f * wide, (z > -12 ? 14.6 : 16.2) + Math.sin(f * Math.PI) * 1.5 + up, z]
     for (let j = 0; j < 5; j++) {
       k.quad(p(j / 5, 1.5), p((j + 1) / 5, 1.5), p((j + 1) / 5, -26), p(j / 5, -26), '#e9e8e3')
-      under.quad(p(j / 5, 1.5, -0.15), p((j + 1) / 5, 1.5, -0.15), p((j + 1) / 5, -26, -0.15), p(j / 5, -26, -0.15), below('#c9c8c2'))
+      k.quad(p(j / 5, 1.5, -0.15), p((j + 1) / 5, 1.5, -0.15), p((j + 1) / 5, -26, -0.15), p(j / 5, -26, -0.15), '#c9c8c2')
     }
     for (const z of [-1.5, -25]) k.box(x, 0, z, 0.4, z > -12 ? 14.6 : 16.2, 0.4, green)
     k.beam([x, 14.2, 1.5], [x, 15.8, -26], 0.35, green)
@@ -308,7 +305,7 @@ function newPits({ layout, shell, glass, rail, sweep }: PitTools) {
   const eave = face - 2.2
   /** A deck between two places along the lane, with its underside, its white edge and its floor. */
   const plate = (a: number, b: number, up: number, out: number, thick = 1) => sweep(shell, layout, a, b, [
-    [[out, up], [back + 1, up], lit('#c4c7c6', 0.7)], [[out - 0.25, up + thick], [out, up], white], [[back + 1, up + thick], [out - 0.25, up + thick], '#a9aaa7'], [[back + 1, up], [back + 1, up + thick], white],
+    [[out, up], [back + 1, up], '#c4c7c6'], [[out - 0.25, up + thick], [out, up], white], [[back + 1, up + thick], [out - 0.25, up + thick], '#a9aaa7'], [[back + 1, up], [back + 1, up + thick], white],
   ], 6)
   const fence = (a: number, b: number, up: number, out: number) => sweep(rail, layout, a, b, [[[out + 0.1, up + 1.15], [out + 0.1, up], '#b4c8cc']], 6)
   plate(from, to, FLOOR, eave)
@@ -331,7 +328,7 @@ function newPits({ layout, shell, glass, rail, sweep }: PitTools) {
   plate(a + 1, b - 3, top, eave + 0.5, 0.7)
   sweep(shell, layout, a + 9, a + 24, [[[eave - 1.6, four + 0.2], [eave - 1.2, one + 0.6], red], [[face + 2, four + 0.2], [eave - 1.6, four + 0.2], red]], 5)
   // A roof of thin blades over the middle of the terrace.
-  for (let u = b + 16; u < to - 8; u += 9) shell.in(spot(u, face + 7, two + 1)).box([0, 1.4, 0], [0.14, 2.8, 0.14], white).box([0, 2.9, 0], [6.5, 0.14, 6], white).box([0, 2.81, 0], [6.4, 0.02, 5.9], lit('#c4c7c6', 0.7))
+  for (let u = b + 16; u < to - 8; u += 9) shell.in(spot(u, face + 7, two + 1)).box([0, 1.4, 0], [0.14, 2.8, 0.14], white).box([0, 2.9, 0], [6.5, 0.14, 6], white).box([0, 2.81, 0], [6.4, 0.02, 5.9], '#c4c7c6')
   shell.in(new THREE.Matrix4())
   glass.in(new THREE.Matrix4())
   const p = (u: number, out: number, up: number): P3 => {
@@ -359,7 +356,7 @@ function oldPits({ layout, shell, glass, rail, sweep }: PitTools) {
   const spot = (u: number, out: number, up: number) => frameAt(layout, u, out, up)
   const eave = face - 1.2
   const deck = FLOOR + 0.9
-  sweep(shell, layout, from, to, [[[eave, FLOOR - 0.05], [face, FLOOR - 0.05], lit('#a9aaa7', 0.6)], [[eave, deck + 0.3], [eave, FLOOR - 0.05], white], [[back, deck], [eave, deck], '#a9a69d'], [[back, -1.5], [back, deck], white]], 6)
+  sweep(shell, layout, from, to, [[[eave, FLOOR - 0.05], [face, FLOOR - 0.05], '#a9aaa7'], [[eave, deck + 0.3], [eave, FLOOR - 0.05], white], [[back, deck], [eave, deck], '#a9a69d'], [[back, -1.5], [back, deck], white]], 6)
   sweep(rail, layout, from, to, [[[eave + 0.1, deck + 1.4], [eave + 0.1, deck + 0.3], '#cfd6d6']], 6)
   for (const p of layout.plots) shell.in(spot(p.at - p.width / 2, face - 0.25, 0)).box([0, FLOOR / 2, 0], [0.8, FLOOR, 0.6], white)
   // A closed block with a dark band of windows, then the open terrace.
@@ -402,7 +399,7 @@ function oldPits({ layout, shell, glass, rail, sweep }: PitTools) {
       return [q.x, q.y + y, q.z]
     }
     const four: [P3, P3, P3, P3] = [p(u0, eave, rise(j / 4)), p(u1, eave, rise((j + 1) / 4)), p(u1, back, rise((j + 1) / 4)), p(u0, back, rise(j / 4))]
-    shell.in(new THREE.Matrix4()).patch(four, layout.side < 0 ? '#f1f1ed' : lit('#c9cac6', 0.7)).patch([...four].reverse() as [P3, P3, P3, P3], layout.side < 0 ? lit('#c9cac6', 0.7) : '#f1f1ed')
+    shell.in(new THREE.Matrix4()).patch(four, layout.side < 0 ? '#f1f1ed' : '#c9cac6').patch([...four].reverse() as [P3, P3, P3, P3], layout.side < 0 ? '#c9cac6' : '#f1f1ed')
   }
   for (const u of [from, to]) {
     const p = (out: number, up: number): P3 => {

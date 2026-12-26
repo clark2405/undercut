@@ -21,7 +21,7 @@ function metres(text: string, from: number): number[] {
   return out
 }
 
-export const areasOf = ({ areas, colors }: Land): Paint[] => areas.split(' ').map((a) => ({ color: colors[LETTERS.indexOf(a[0])], area: metres(a, 1) }))
+export const areasOf = ({ areas, colors }: Land): Paint[] => areas.split(' ').map((a) => ({ color: colors[LETTERS.indexOf(a[0])], soft: true, area: metres(a, 1) }))
 
 /** Single trees, whose size and kind `grow` decides. */
 export function treesOf({ trees }: Land, grow: (x: number, z: number, i: number) => Planted): Planted[] {

@@ -2,13 +2,14 @@ import * as THREE from 'three'
 import type { Course } from '../../engine/course'
 import { type Block, fit } from '../env-buildings'
 import type { Span } from '../env-far'
+import type { Point } from '../env-road'
 import { type Layer, layerOf } from '../env-textures'
 import { Kit, type P3, rect } from '../landmark-kit'
 import { inside } from '../mesh'
+import { people as row } from '../people'
 import { random } from '../textures'
 import { type Flat, lettering } from './lettering'
 import type { Band, Paint, Row, Site } from './own'
-import { shaded } from './seating'
 
 /** Small things that several circuits build with. */
 
@@ -37,11 +38,11 @@ export function kitOf(site: Site, b: Block) {
   return { k: new Kit(site.out, site.lamps, { x: f.x, y: b.base, z: f.z, fx, fz, w: f.long, d: f.wide, h: b.h }, site.bright, site.night), w: f.long, d: f.wide }
 }
 
-/** A flat ceiling `y` metres up, `w` by `d` around a spot, that looks like `color` from below. */
+/** A flat ceiling `y` metres up, `w` by `d` around a spot. */
 export function ceiling({ out, bright }: Site, k: Kit, x: number, y: number, z: number, w: number, d: number, color: string) {
   const [a, b, c, e] = [[x - w / 2, y, z + d / 2], [x + w / 2, y, z + d / 2], [x + w / 2, y, z - d / 2], [x - w / 2, y, z - d / 2]].map(([u, v, w]) => k.at([u, v, w]))
   out.kind = layerOf('plain')
-  out.quad(a, b, c, e, shaded(color, a, b, c).multiplyScalar(bright))
+  out.quad(a, b, c, e, new THREE.Color(color).multiplyScalar(bright))
 }
 
 /** Whether a building on the map is the one that stands here. */
@@ -55,20 +56,6 @@ export function sign(k: Kit, text: string, x: number, y: number, z: number, tall
   const { shapes, wide } = lettering(text, tall)
   const p = ([u, v]: Flat): P3 => [x + (u - wide / 2) * turn, y + v, z]
   for (const [a, b, c, d] of shapes) k.quad(p(a), p(b), p(c), p(d), color)
-}
-
-/** Letters on the ground, read by someone who looks along `turn` degrees from north. */
-export function groundName(site: Site, text: string, x: number, z: number, tall: number, turn: number, color: string) {
-  const { shapes, wide } = lettering(text, tall)
-  const a = THREE.MathUtils.degToRad(turn)
-  const paint = new THREE.Color(color).multiplyScalar(site.bright)
-  site.out.kind = 0
-  const p = ([f, v]: Flat): P3 => {
-    const u = f - wide / 2
-    const [px, pz] = [x + Math.cos(a) * u + Math.sin(a) * v, z + Math.sin(a) * u - Math.cos(a) * v]
-    return [px, site.level(px, pz) + 0.09, pz]
-  }
-  for (const [b, c, d, e] of shapes) site.out.quad(p(b), p(c), p(d), p(e), paint)
 }
 
 export interface Crossing {
@@ -177,16 +164,14 @@ export const ring = (...p: number[]) => Array.from({ length: p.length / 2 }, (_,
 /** Rows of people standing along a line, `up` metres above the ground. */
 export function people({ seats, level }: Site, [x0, z0, x1, z1]: readonly number[], up: number, { rows = 2, gap = 1.1, full = 0.8, seed = 5 } = {}) {
   const next = random(seed)
-  const white = new THREE.Color('#ffffff')
   const long = Math.hypot(x1 - x0, z1 - z0)
   const [ux, uz] = [(x1 - x0) / long, (z1 - z0) / long]
   // The height every six metres will do for all rows.
   const land = Array.from({ length: Math.floor(long / 6) + 1 }, (_, i) => level(x0 + ux * i * 6, z0 + uz * i * 6) + up)
   for (let r = 0; r < rows; r++) for (let m = 0; m + 6 <= long; m += 6) {
     if (next() > full) continue
-    const p = (d: number, h: number): P3 => [x0 + ux * d - uz * r * gap, land[Math.round(d / 6)] + h, z0 + uz * d + ux * r * gap]
-    const [u, v] = [Math.floor(next() * 2) / 2, (Math.floor(next() * 4) + 1) / 4]
-    seats.quad(p(m, 0), p(m + 6, 0), p(m + 6, 1.7), p(m, 1.7), white, [u, 1 - v, u + 0.5, 1 - v, u + 0.5, 1.246 - v, u, 1.246 - v])
+    const p = (d: number, h: number): Point => [x0 + ux * d - uz * r * gap, land[Math.round(d / 6)] + h, z0 + uz * d + ux * r * gap]
+    row(seats, p(m, 0), p(m + 6, 0), next())
   }
 }
 
@@ -201,19 +186,14 @@ export function blocks(site: Site, from: number, to: number, off: number, colors
 }
 
 /** Flat blocks of two colours along the edge of the road, from `a` to `b` metres outside it. */
-export function dashes({ course, out, bright }: Site, side: -1 | 1, from: number, to: number, a: number, b: number, colors: readonly string[]) {
+export function dashes({ course, marks }: Site, side: -1 | 1, from: number, to: number, a: number, b: number, colors: readonly string[]) {
   const step = (4.4 / course.length) * 100
-  const paint = colors.map((c) => new THREE.Color(c).multiplyScalar(bright))
-  out.kind = layerOf('plain')
-  const p = (lap: number, m: number): P3 => {
-    const e = course.edges(((lap / 100) % 1 + 1) % 1)
-    const q = at(course, lap, side * ((side < 0 ? e.left : e.right) + m))
-    return [q.x, q.y + 0.05, q.z]
+  const spot = (lap: number): Row => {
+    const e = course.edges((((lap / 100) % 1) + 1) % 1)
+    const edge = side < 0 ? e.left : e.right
+    return [lap, edge + a, edge + b]
   }
-  for (let lap = from, i = 0; lap + step <= to; lap += step, i++) {
-    const [near, far] = side < 0 ? [b, a] : [a, b]
-    out.quad(p(lap, near), p(lap, far), p(lap + step, far), p(lap + step, near), paint[i % paint.length])
-  }
+  for (let lap = from, i = 0; lap + step <= to; lap += step, i++) marks?.push({ color: colors[i % colors.length], soft: false, band: band(side, spot(lap), spot(lap + step)) })
 }
 
 /** Stripes left by the mower: bands `wide` metres apart across an outline, at `turn` degrees. */

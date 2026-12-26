@@ -13,8 +13,6 @@ import type { Tier } from './terrace'
 /** Abu Dhabi. Places come from the map and a satellite picture, colours and heights from photographs of race weeks. */
 
 const [TEAL, DEEP, RED, TAR] = ['#1f9d9a', '#187f80', '#c23a48', '#4a4b4e']
-/** What cloth looks like from below, over sand. */
-const [LINING, GLOW] = ['#e9e6e2', 4.6]
 const [LAWN, SAND, STONE, FABRIC] = ['#55803a', '#c9b28a', '#d8cdb8', '#f1ebde']
 
 /** Wide run-off of tarmac, with broad stripes of teal along the way of the road. */
@@ -52,19 +50,20 @@ const swirl = (x: number, z: number, r: number, color: string): Paint[] => {
 
 const PAINT: Paint[] = [
   { color: SAND, area: [-60, -455, 330, -470, 372, -280, 340, -300, -40, -262] },
-  { color: LAWN, area: [20, -690, 60, -700, 130, -640, 210, -480, 180, -482, 110, -500, 40, -580] },
-  { color: LAWN, area: [252, -842, 300, -850, 332, -800, 330, -640, 300, -612, 250, -640, 240, -700] },
-  { color: LAWN, area: [440, -655, 505, -655, 512, -330, 470, -330] },
-  { color: LAWN, area: [168, -1075, 218, -1078, 222, -960, 160, -920, 150, -990] },
-  { color: LAWN, area: [316, 392, 380, 384, 500, 392, 542, 420, 552, 470, 530, 505, 440, 480, 350, 440] },
-  { color: LAWN, area: [16, 90, 48, 96, 100, 178, 60, 190] },
-  { color: LAWN, area: [-60, -780, 0, -790, -20, -640, -70, -640] },
+  { color: LAWN, soft: true, area: [20, -690, 60, -700, 130, -640, 210, -480, 180, -482, 110, -500, 40, -580] },
+  { color: LAWN, soft: true, area: [252, -842, 300, -850, 332, -800, 330, -640, 300, -612, 250, -640, 240, -700] },
+  { color: LAWN, soft: true, area: [440, -655, 505, -655, 512, -330, 470, -330] },
+  { color: LAWN, soft: true, area: [168, -1075, 218, -1078, 222, -960, 160, -920, 150, -990] },
+  { color: LAWN, soft: true, area: [316, 392, 380, 384, 500, 392, 542, 420, 552, 470, 530, 505, 440, 480, 350, 440] },
+  { color: LAWN, soft: true, area: [16, 90, 48, 96, 100, 178, 60, 190] },
+  { color: LAWN, soft: true, area: [-60, -780, 0, -790, -20, -640, -70, -640] },
   ...swirl(466, 440, 34, '#a5784f'), ...swirl(100, -598, 44, '#ded5c2'), ...swirl(290, -735, 28, '#ded5c2'),
   // Paddock and quays of pale paving.
   { color: '#b7ae9e', area: [-60, -196, 400, -170, 400, -156, 470, -50, 612, -10, 612, -290, 560, -290, 500, -120, 290, -34, 120, -14, 0, 0, -60, -60] },
   { color: '#b7ae9e', area: [452, 262, 545, 256, 540, 60, 615, 50, 660, 300, 640, 330, 460, 330] },
-  ...([[0, 47.6], [52.6, 85.2], [88, 100]] as const).flatMap(([a, b]) => [L, R].map((side): Paint => ({ color: TAR, band: band(side, [a, 6, 13], [b, 6, 13]) }))),
-  ...BEDS.map((b): Paint => ({ color: TAR, band: b })),
+  // Tarmac under it all. Its edges lie under paint or behind the walls, so they may be soft.
+  ...([[0, 47.6], [52.6, 85.2], [88, 100]] as const).flatMap(([a, b]) => [L, R].map((side): Paint => ({ color: TAR, soft: true, band: band(side, [a, 6, 13], [b, 6, 13]) }))),
+  ...BEDS.map((b): Paint => ({ color: TAR, soft: true, band: b })),
   ...ZONES.flatMap(({ side, rows }) => STRIPES.flatMap(([a, b], i): Paint[] => {
     const wide = rows.filter(([, far]) => far > a + 1.5)
     return wide.length < 2 ? [] : [{ color: i % 2 ? DEEP : TEAL, band: band(side, ...wide.map(([lap, far]) => [lap, a, Math.min(b, far)] as [number, number, number])) }]
@@ -99,13 +98,12 @@ const two = (deep: number, lift: number): Tier[] => {
 }
 const high = (deep: number, lift: number) => lift + 3.2 + ((deep - 4.4) / 2) * 1.06
 const SEATS = ['#dcdad2', '#d6d3ca', '#e2e0d8']
-const CLOTHES = ['#ffffff', '#ffffff', '#f2f0ea', '#dcd9d0', '#2b2d33', '#8f9299', '#c65a3c', '#d98d3f', '#4a6a94', '#b33f3f']
 
 /** Slices of a stand cut into bays of equal width for its roofs. */
 const runOf = (t: { line: readonly Pair[]; deep: number; side: -1 | 1 }, step = 6) => front(t.line, t.deep, t.side, step)
 
 function stands(course: Course): Grandstand[] {
-  const look = { shirts: CLOTHES, concrete: '#c9c4b8' }
+  const look = { concrete: '#c9c4b8' }
   return [
     grandstand(course, runOf({ line: MAIN, deep: 27, side: L }), { ...look, tiers: two(27, 3.4), seats: patches(SEATS, 3), full: 0.88, seed: 3, more: 9 }),
     ...TENTED.map((t) => grandstand(course, runOf(t), { ...look, tiers: two(t.deep, t.lift), seats: patches(SEATS, t.seed), full: t.full, seed: t.seed, more: 9 })),
@@ -118,7 +116,7 @@ function tents(site: Site, t: (typeof TENTED)[number]): Span[] {
   const bay = 5
   const bays = Math.floor((run.length - 1) / bay)
   const base = low(site, run)
-  const [k, under] = [kitAt(site, 0, 0, 0, 1, site.bright * 1.12, 0), kitAt(site, 0, 0, 0, 1, site.bright * GLOW, 0)]
+  const k = kitAt(site, 0, 0, 0, 1, site.bright * 1.12, 0)
   const top = high(t.deep, t.lift)
   const spot = (a: number, f: number, up: number): P3 => {
     const x = Math.max(0, Math.min(run.length - 1, a * bay))
@@ -129,7 +127,7 @@ function tents(site: Site, t: (typeof TENTED)[number]): Span[] {
     const [[px, pz], [qx, qz]] = [e(p), e(q)]
     return [px + (qx - px) * (x - i), base + top + 4.4 + up, pz + (qz - pz) * (x - i)]
   }
-  peaks(k, under, bays, spot, { color: FABRIC, lining: LINING, rise: 6.4, top: 0.55 })
+  peaks(k, bays, spot, { color: FABRIC, rise: 6.4, top: 0.55 })
   const steel = '#c9cccb'
   for (let a = 0; a <= bays; a++) {
     // A bent arm holds each corner from the back of the stand.
@@ -153,7 +151,7 @@ function tents(site: Site, t: (typeof TENTED)[number]): Span[] {
 function wings(site: Site): Span[] {
   const run = runOf({ line: MAIN, deep: 27, side: L }, 3)
   const base = low(site, run)
-  const [k, under] = [kitAt(site, 0, 0, 0, 1, site.bright * 1.12, 0), kitAt(site, 0, 0, 0, 1, site.bright * GLOW, 0)]
+  const k = kitAt(site, 0, 0, 0, 1, site.bright * 1.12, 0)
   const top = base + high(27, 3.4)
   const p = (i: number, f: number, up: number): P3 => {
     const j = Math.max(0, Math.min(run.length - 1, i))
@@ -167,11 +165,7 @@ function wings(site: Site): Span[] {
     const [a, b, m] = [i + 0.25, i + bay - 0.25, i + bay / 2]
     // Each wing: a ridge from the back mast out to a pointed tip over the front rows.
     const [tip, tail, l0, r0, l1, r1] = [p(m, -0.3, 8.6), p(m, 1.06, 7.2), p(a, -0.02, 5.4), p(b, -0.02, 5.4), p(a, 1.04, 3.6), p(b, 1.04, 3.6)]
-    for (const [q, s, t, u] of [[l0, tip, tail, l1], [tip, r0, r1, tail]] as const) {
-      sheet(k, [q, s, t, u], FABRIC)
-      const d = ([x, y, z]: P3): P3 => [x, y - 0.12, z]
-      sheet(under, [d(s), d(q), d(u), d(t)], LINING, false)
-    }
+    for (const [q, s, t, u] of [[l0, tip, tail, l1], [tip, r0, r1, tail]] as const) sheet(k, [q, s, t, u], FABRIC)
     const mast = p(m, 1.0, 0)
     k.beam([mast[0], site.level(mast[0], mast[2]), mast[2]], p(m, 1.0, 9.6), 0.7, '#dfe1e0')
     k.beam(p(m, 1.0, 1.4), p(m, 0.3, 5.6), 0.5, '#e6e8e7')
@@ -419,7 +413,7 @@ function pits(tools: PitTools) {
     return [v.x, v.y, v.z]
   }
   shell.in(new THREE.Matrix4())
-  peaks(kit, null, bays, place, { color: FABRIC, rise: 5.6 })
+  peaks(kit, bays, place, { color: FABRIC, rise: 5.6 })
   for (let i = 0; i <= bays; i++) for (const f of [0.34, 0.98]) shell.in(frameAt(l, l.from + ((l.to - l.from) * i) / bays, l.front - 6 + f * 17, top)).box([0, 2.1, 0], [0.35, 4.3, 0.35], '#e4e4df')
 }
 

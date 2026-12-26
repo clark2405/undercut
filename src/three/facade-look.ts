@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { GroundLook } from './env-ground'
 import { random } from './textures'
 import type { Theme } from './theme'
+import { undersides } from './underside'
 
 /**
  * What the fronts in `facades.ts` are painted with. Every picture is one bay wide and one storey
@@ -725,7 +726,7 @@ export function frontMaterials(theme: Theme, wet: { value: number }, used: Itera
           varying vec2 vCell;
           varying vec3 vSpot;`)
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind;\nvCell = uv;\nvSpot = spot;')
-      shader.fragmentShader = shader.fragmentShader
+      shader.fragmentShader = undersides(shader.fragmentShader, 0.55)
         .replace('#include <common>', `#include <common>
           flat varying vec3 vKind;
           varying vec2 vCell;

@@ -6,7 +6,7 @@ import { type Kit, type P3, rect } from '../landmark-kit'
 import { frameAt, type PitTools } from '../pit-building'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
 import { at, band, beside, front, gabled, grandstand, groundName, kitAt, L, lane, type Pair, patches, planting, plot, R, ring, shed, write } from './parts'
-import { behind, below, canopy, crossing, facing, hall, parked, people, pitHouse, screen, solid, sown, suite, towers, yacht } from './pieces'
+import { behind, canopy, crossing, facing, hall, parked, people, pitHouse, screen, solid, sown, suite, towers, yacht } from './pieces'
 import type { Tier } from './terrace'
 
 /**
@@ -20,18 +20,18 @@ const [WHITE, TEAL, PINK] = ['#f3f4f2', '#1f9aa5', '#e6b0c6']
 
 /** Painted run-off, from the road outwards. */
 const AQUA_BANDS = [
-  band(L, [6, 6, 9], [6.6, 6, 19], [7, 6, 25], [7.3, 6, 48], [7.6, 6, 74], [8, 6, 62], [8.5, 6, 34], [9, 6, 15], [9.6, 6, 9]),
-  band(R, [5.4, 6, 8], [6.2, 6, 14], [6.8, 6, 24], [7.2, 6, 28], [7.6, 6, 24], [8.2, 6, 14], [8.8, 6, 9]),
-  band(R, [20.2, 6, 8], [21, 6, 15], [22, 6, 24], [23, 6, 26], [24, 6, 20], [24.8, 6, 9]),
-  band(L, [23.2, 6, 8], [23.9, 6, 20], [24.4, 6, 42], [25, 6, 45], [25.6, 6, 34], [26.2, 6, 16], [26.8, 6, 8]),
-  band(R, [25.6, 6, 8], [26.6, 6, 14], [27.3, 6, 24], [28, 6, 39], [28.8, 6, 45], [29.5, 6, 42], [30.2, 6, 38], [31, 6, 34], [31.6, 6, 20], [32.3, 6, 8]),
-  band(L, [26.6, 6, 8], [27.4, 6, 11], [28.6, 6, 12], [30.6, 6, 11], [31.6, 6, 8]),
-  band(R, [57, 6, 8], [57.5, 6, 14], [57.9, 6, 36], [58.3, 6, 70], [58.8, 6, 58], [59.2, 6, 22], [59.7, 6, 8]),
-  band(L, [57.8, 6, 8], [58.4, 6, 14], [58.9, 6, 22], [59.3, 6, 13], [59.8, 6, 8]),
-  band(R, [63.2, 6, 8], [63.8, 6, 12], [64.4, 6, 12], [65, 6, 8]),
-  band(L, [63.2, 6, 8], [63.8, 6, 11], [64.4, 6, 12], [65, 6, 8]),
-  band(R, [89.2, 6, 8], [89.8, 6, 14], [90.2, 6, 40], [90.55, 6, 74], [90.9, 6, 48], [91.3, 6, 20], [91.8, 6, 8]),
-  band(R, [92.4, 6, 8], [93, 6, 14], [94, 6, 24], [95, 6, 25], [96, 6, 25], [97, 6, 31], [97.6, 6, 28], [98.2, 6, 10]),
+  band(L, [6, 5.5, 9], [6.6, 5.5, 19], [7, 5.5, 25], [7.3, 5.5, 48], [7.6, 5.5, 74], [8, 5.5, 62], [8.5, 5.5, 34], [9, 5.5, 15], [9.6, 5.5, 9]),
+  band(R, [5.4, 5.5, 8], [6.2, 5.5, 14], [6.8, 5.5, 24], [7.2, 5.5, 28], [7.6, 5.5, 24], [8.2, 5.5, 14], [8.8, 5.5, 9]),
+  band(R, [20.2, 5.5, 8], [21, 5.5, 15], [22, 5.5, 24], [23, 5.5, 26], [24, 5.5, 20], [24.8, 5.5, 9]),
+  band(L, [23.2, 5.5, 8], [23.9, 5.5, 20], [24.4, 5.5, 42], [25, 5.5, 45], [25.6, 5.5, 34], [26.2, 5.5, 16], [26.8, 5.5, 8]),
+  band(R, [25.6, 5.5, 8], [26.6, 5.5, 14], [27.3, 5.5, 24], [28, 5.5, 39], [28.8, 5.5, 45], [29.5, 5.5, 42], [30.2, 5.5, 38], [31, 5.5, 34], [31.6, 5.5, 20], [32.3, 5.5, 8]),
+  band(L, [26.6, 5.5, 8], [27.4, 5.5, 11], [28.6, 5.5, 12], [30.6, 5.5, 11], [31.6, 5.5, 8]),
+  band(R, [57, 5.5, 8], [57.5, 5.5, 14], [57.9, 5.5, 36], [58.3, 5.5, 70], [58.8, 5.5, 58], [59.2, 5.5, 22], [59.7, 5.5, 8]),
+  band(L, [57.8, 5.5, 8], [58.4, 5.5, 14], [58.9, 5.5, 22], [59.3, 5.5, 13], [59.8, 5.5, 8]),
+  band(R, [63.2, 5.5, 8], [63.8, 5.5, 12], [64.4, 5.5, 12], [65, 5.5, 8]),
+  band(L, [63.2, 5.5, 8], [63.8, 5.5, 11], [64.4, 5.5, 12], [65, 5.5, 8]),
+  band(R, [89.2, 5.5, 8], [89.8, 5.5, 14], [90.2, 5.5, 40], [90.55, 5.5, 74], [90.9, 5.5, 48], [91.3, 5.5, 20], [91.8, 5.5, 8]),
+  band(R, [92.4, 5.5, 8], [93, 5.5, 14], [94, 5.5, 24], [95, 5.5, 25], [96, 5.5, 25], [97, 5.5, 31], [97.6, 5.5, 28], [98.2, 5.5, 10]),
 ]
 /** Tarmac behind the kerbs that nobody painted. */
 const APRONS = [
@@ -39,7 +39,12 @@ const APRONS = [
   band(R, [65.5, 6, 8], [66.2, 6, 20], [66.7, 6, 15], [67.3, 6, 8]),
 ]
 /** A strip of aqua runs beside the road for most of the lap. */
-const EDGES = ([[0, 20.2], [32.3, 58], [59.8, 66], [98.2, 100]] as const).flatMap(([a, b]) => [L, R].map((side) => band(side, [a, 5.5, 8.6], [b, 5.5, 8.6])))
+const EDGES = ([[0, 20.2], [32.3, 58], [59.8, 66], [98.2, 100]] as const).flatMap(([a, b]) => [L, R].flatMap((side) => {
+  // Not where a wider field of the same colour takes its place.
+  const fields = AQUA_BANDS.filter((f) => f.side === side).map(({ rows }) => [rows[0][0], rows[rows.length - 1][0]] as const).filter(([from, to]) => to > a && from < b).sort((p, q) => p[0] - q[0])
+  const cuts: number[] = [a, ...fields.flat(), b]
+  return Array.from({ length: cuts.length / 2 }, (_, i) => [cuts[i * 2], cuts[i * 2 + 1]]).filter(([from, to]) => to > from).map(([from, to]) => band(side, [from, 5.5, 8.6], [to, 5.5, 8.6]))
+}))
 
 /** The shadow of a palm leaf, as it is painted on the aqua: a bent rib with narrow leaflets. */
 function frond(x: number, z: number, long: number, turn: number): Paint[] {
@@ -69,11 +74,11 @@ const PAINT: Paint[] = [
   { color: PAVING, area: [380, 130, 460, 180, 440, 260, 420, 370, 330, 412, 240, 402, 330, 250] },
   { color: '#8a7360', area: [420, -50, 610, -44, 610, 100, 470, 110, 400, 60] },
   { color: '#7b7466', area: [500, 260, 620, 210, 640, 420, 470, 460, 440, 400] },
-  { color: LAWN, area: [-112, 300, -46, 288, 60, 330, 120, 372, 60, 398, -112, 398] },
-  { color: LAWN, area: [-228, -88, -60, -82, -62, -60, -120, -34, -170, -24, -214, -46, -240, -74] },
-  { color: '#3a6a33', area: FIELD.flat() },
+  { color: LAWN, soft: true, area: [-112, 300, -46, 288, 60, 330, 120, 372, 60, 398, -112, 398] },
+  { color: LAWN, soft: true, area: [-228, -88, -60, -82, -62, -60, -120, -34, -170, -24, -214, -46, -240, -74] },
+  { color: '#3a6a33', soft: true, area: FIELD.flat() },
   ...Array.from({ length: 9 }, (_, i): Paint => lane('#e9efe6', 0.7, -307 - 13.3 * (i + 1), 22, -307 - 13.3 * (i + 1), 145)),
-  { color: '#45803c', area: [-440, 152, -307, 152, -307, 154, -440, 154] },
+  { color: '#45803c', soft: true, area: [-440, 152, -307, 152, -307, 154, -440, 154] },
   // South of the last straight: a car park, the tennis stadium and gardens.
   { color: '#3a3b3e', area: [-245, 418, -100, 418, -100, 474, -245, 474] },
   { color: PAVING, area: [-96, 418, 60, 420, 190, 455, 190, 540, -96, 540] },
@@ -100,9 +105,7 @@ const PAINT: Paint[] = [
   { color: INK, band: band(L, [58.1, 7, 9], [58.4, 7, 13], [58.9, 7, 16], [59.2, 7, 11]) },
 ]
 
-const CLOTHES = ['#ffffff', '#ffffff', '#c9cdd2', '#8f8d94', '#ff9d94', '#ffb27a', '#ff9a4d', '#9fd6dc', '#8fa7d0', '#f3c6d6']
 const SEATS = ['#1c8fb0', '#1a86a6', '#2090b4']
-const PACKED = ['#1b7f9c', '#b9b0a6', '#a3634a', '#d8d2c8', '#5f6670', '#c98a5a', '#2c5f78']
 const deck = (lift: number, deep: number, rise: number): Tier[] => [{ lift, walk: 1.4, deep, rise }]
 
 /** Stands: laps, metres from the middle of the road to the front row, and depth. */
@@ -114,13 +117,13 @@ const FIRST: Pair[] = [[462, 116], [578, 186]]
 const run = (course: Course, s: { from: number; to: number; off: number; deep: number }, side: -1 | 1) => beside(course, s.from, s.to, s.off * side, s.deep)
 
 function stands(course: Course): Grandstand[] {
-  const all = { full: 0.95, shirts: CLOTHES, concrete: '#c7cbcc', scaffold: true }
-  const mixed = (seed: number, list = PACKED) => patches(list, seed, 3)
+  const all = { full: 0.95, concrete: '#c7cbcc', scaffold: true }
+  const mixed = (seed: number) => patches(SEATS, seed, 12)
   return [
     grandstand(course, run(course, MAIN, L), { ...all, tiers: deck(2.4, MAIN.deep - 1.4, 14), seats: mixed(3), seed: 5, more: 6 }),
-    grandstand(course, front(FIRST, 27, L), { ...all, full: 0.85, tiers: deck(2.2, 25.6, 14.5), seats: mixed(7, [...SEATS, ...SEATS, ...PACKED]), seed: 11 }),
+    grandstand(course, front(FIRST, 27, L), { ...all, full: 0.85, tiers: deck(2.2, 25.6, 14.5), seats: mixed(7), seed: 11 }),
     ...LAST.map((s, i) => grandstand(course, run(course, s, R), { ...all, tiers: deck(3, s.deep - 1.4, 10), seats: mixed(13 + i), seed: 17 + i, more: 5 })),
-    ...MARINA.map((s, i) => grandstand(course, run(course, s, R), { ...all, full: 0.7, tiers: deck(3.4, s.deep - 1.4, 7.5), seats: mixed(23 + i, [...SEATS, ...SEATS, '#b9b0a6']), seed: 29 + i, more: 4 })),
+    ...MARINA.map((s, i) => grandstand(course, run(course, s, R), { ...all, full: 0.7, tiers: deck(3.4, s.deep - 1.4, 7.5), seats: mixed(23 + i), seed: 29 + i, more: 4 })),
     grandstand(course, run(course, SHORE, L), { ...all, tiers: deck(2.6, SHORE.deep - 1.4, 8.5), seats: mixed(37), seed: 41, more: 5 }),
   ]
 }
@@ -154,7 +157,6 @@ function stadium(site: Site): Span[] {
   const { x, z, w, d, fx, fz } = STADIUM
   const y = site.level(x + fx * 100, z + fz * 100)
   const k = kitAt(site, x, z, fx, fz, site.bright * 1.16, y)
-  const under = kitAt(site, x, z, fx, fz, below(site), y)
   const [RIM, EYE] = [46, 42.5]
   const [hx, hz, ix, iz] = [w / 2, d / 2, 70, 42]
   const outer: Pair[] = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]]
@@ -166,7 +168,7 @@ function stadium(site: Site): Span[] {
     for (let j = 0; j < n; j++) {
       const [p, q, s, t] = [mix(a, b, j / n), mix(a, b, (j + 1) / n), mix(e, c, (j + 1) / n), mix(e, c, j / n)]
       k.quad([p[0], RIM, p[1]], [q[0], RIM, q[1]], [s[0], EYE, s[1]], [t[0], EYE, t[1]], j % 2 ? '#f0f2f1' : '#eaecec')
-      under.quad([p[0] * 0.985, RIM - 1, p[1] * 0.985], [q[0] * 0.985, RIM - 1, q[1] * 0.985], [s[0], EYE - 3.4, s[1]], [t[0], EYE - 3.4, t[1]], j % 2 ? '#cbb6f2' : '#c1ace8')
+      k.quad([p[0] * 0.985, RIM - 1, p[1] * 0.985], [q[0] * 0.985, RIM - 1, q[1] * 0.985], [s[0], EYE - 3.4, s[1]], [t[0], EYE - 3.4, t[1]], j % 2 ? '#dfe1e1' : '#d3d6d7')
       // Ribs on the underside, as thick as beams.
       k.beam([p[0] * 0.97, RIM - 1.6, p[1] * 0.97], [t[0], EYE - 4, t[1]], 1.4, '#c3c8ca')
     }

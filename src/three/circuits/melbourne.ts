@@ -6,7 +6,7 @@ import { AD, adCell } from '../env-textures'
 import { Kit, type P3 } from '../landmark-kit'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
-import { themeOf } from '../theme'
+
 import type { Band, Grandstand, Own, Paint, Planted, Site } from './own'
 import { alongRoad, block, chequers, gantry, kitOn, type Look, onGround, onlookers, outlineOf, overpass, type Plot, plotOn, roadLine, type Roof, screen, seated, sliced, tent, type Tent, type XZ } from './temporary'
 
@@ -25,16 +25,16 @@ const SEA = '#23746f'
 /* ---------- Grandstands ---------- */
 
 /** White above, and flushed with the red of the seats below, on two rows of steel trees that reach out four ways. */
-const flat = (from: number, posts: number[], between = 2): Roof => ({ from, to: 1.03, up: 3.1, lift: 0.9, thick: 0.3, top: WHITE, under: '#ecc0bd', edge: '#ecebe9', posts: { at: posts, every: 1, between, color: '#e2d3d3', wide: 0.2, fork: true } })
-const common = { steps: '#868b8f', first: 1.1, skirt: '#2f9d6b', back: '#6c7479', ground: themeOf('melbourne').ground, full: 0.22, packed: 0.78 }
-const ORANGE = ['#ffffff', '#ffffff', '#ffa45c', '#ffa45c', '#ff9440', '#b9c4b4', '#ff9d94', '#9a98a4']
+const flat = (from: number, posts: number[], between = 2): Roof => ({ from, to: 1.03, up: 3.1, lift: 0.9, thick: 0.3, top: WHITE, under: '#eab8bf', edge: '#ecebe9', posts: { at: posts, every: 1, between, color: '#e2d3d3', wide: 0.2, fork: true } })
+const common = { steps: '#868b8f', first: 1.1, skirt: '#2f9d6b', back: '#6c7479', full: 0.94 }
+const ORANGE = ['#e8701a', '#f0842a']
 /** Blue seats below and red ones above, with a white roof on two rows of posts over the red. */
-const MAIN: Look = { ...common, rise: 10.4, full: 0.3, packed: 0.95, folk: ['fans', 'people', 'fans'], shirts: ORANGE, seats: (_, row) => (row < 0.5 ? BLUE : RED), roof: flat(0.33, [0.47, 0.89]) }
+const MAIN: Look = { ...common, rise: 10.4, shirts: ORANGE, seats: (_, row) => (row < 0.5 ? BLUE : RED), roof: flat(0.33, [0.47, 0.89]) }
 const OPEN: Look = { ...common, rise: 6.2, seats: () => BLUE }
 const open = (color: string, rise: number, more: Partial<Look> = {}): Look => ({ ...OPEN, rise, seats: () => color, ...more })
 
 /** Where most of the seats can be seen. */
-const SPARSE = { packed: 0.4, full: 0.3 }
+const SPARSE = { full: 0.58 }
 /** The other stands: the line through their middle, metres deep. */
 const PLACED: [from: XZ, to: XZ, deep: number, look: Look][] = [
   [[-426, -115], [-332, -28], 17, open(BLUE, 7)],
@@ -345,7 +345,7 @@ const verge = (side: -1 | 1, from: number, to: number, wide: number): Paint => (
 const TURF = [[6.6, 9.4], [19.6, 23.8], [26.2, 27.8], [34.4, 37.4], [38, 41.6], [61.6, 66], [77.4, 79], [82.4, 84.8], [87.4, 91.6]].flatMap(([a, b]) => ([L, R] as const).map((side): Paint => ({ color: '#2c8a55', band: { side, rows: [[a, 6.6, 8.4], [b, 6.6, 8.4]] } })))
 /** Paths and service roads of the park, which pale gravel or tarmac covers. */
 const path = (wide: number, ...line: number[]): Paint => ({ color: '#b3a88f', strength: 0.85, path: line, wide })
-const road = (wide: number, ...line: number[]): Paint => ({ color: '#6b6a66', strength: 0.95, path: line, wide })
+const road = (wide: number, ...line: number[]): Paint => ({ color: '#6b6a66', strength: 0.95, soft: true, path: line, wide })
 const PAINT: Paint[] = [
   // Shade and fallen leaves under the trees.
   ...BELTS.map(([, wide, , , ...line]): Paint => ({ color: '#2f3a1f', strength: 0.85, path: line, wide: wide * 1.7 })),
@@ -360,7 +360,7 @@ const PAINT: Paint[] = [
   green(60, 480, 150, 440, 220, 500, 230, 580, 130, 590, 60, 540), green(300, 500, 410, 490, 425, 610, 310, 625), green(270, 660, 400, 640, 420, 740, 290, 760), green(520, 600, 660, 580, 700, 680, 560, 700),
   green(-560, -330, -500, -330, -470, -250, -520, -200, -590, -250), green(290, 330, 372, 392, 330, 420, 285, 424),
   verge(L, 91, 107, 13), verge(R, 90, 104, 13), verge(R, 40, 62, 12), verge(L, 40, 62, 12), verge(R, 65.8, 78, 13), verge(L, 69, 77, 13), verge(L, 23, 34, 13), verge(R, 9, 34, 13), verge(L, 10, 19, 13), verge(R, 79, 90, 15), verge(L, 86, 91, 20),
-  { color: '#333d22', strength: 0.95, area: Array.from({ length: 20 }, (_, i) => [ISLAND[0] + Math.cos(i * 0.314) * ISLAND[2] * 1.2, ISLAND[1] + Math.sin(i * 0.314) * ISLAND[3] * 1.15]).flat() },
+  { color: '#333d22', strength: 0.95, soft: true, area: Array.from({ length: 20 }, (_, i) => [ISLAND[0] + Math.cos(i * 0.314) * ISLAND[2] * 1.2, ISLAND[1] + Math.sin(i * 0.314) * ISLAND[3] * 1.15]).flat() },
   // Round the lake, across the golf course, and through the paddock and the crowds behind the stands.
   path(4, -420, -440, -300, -385, -190, -300, -90, -215, 20, -110, 120, -20, 230, 80, 330, 170, 420, 250, 520, 330),
   path(3.5, 130, -930, 145, -800, 128, -690, 90, -590, 60, -470, 75, -360, 140, -250, 230, -170),

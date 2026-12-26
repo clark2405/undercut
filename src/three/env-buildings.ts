@@ -6,6 +6,7 @@ import { AD_COUNT, adCell, BAY, facadeTexture, layerOf, STOREY } from './env-tex
 import { Builder, inside } from './mesh'
 import { random } from './textures'
 import type { Theme } from './theme'
+import { undersides } from './underside'
 
 export interface Block {
   pts: THREE.Vector2[]
@@ -18,9 +19,6 @@ export interface Block {
   from?: number
 }
 
-/** The layer of the people in a full stand comes after the advertising boards. */
-const PEOPLE = (layerOf('people') - 0.5).toFixed(1)
-
 /** One material for everything that is built. `kind` picks the surface, and glass reflects or lights up. */
 export function builtMaterial(theme: Theme, wet: { value: number }) {
   const layers = { value: facadeTexture() }
@@ -31,7 +29,7 @@ export function builtMaterial(theme: Theme, wet: { value: number }) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float kind;\nvarying float vLayer;\nvarying vec2 vWall;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = kind;\nvWall = uv;')
-    shader.fragmentShader = shader.fragmentShader
+    shader.fragmentShader = undersides(shader.fragmentShader)
       .replace('#include <common>', `#include <common>
         varying float vLayer;
         varying vec2 vWall;
@@ -47,15 +45,11 @@ export function builtMaterial(theme: Theme, wet: { value: number }) {
         float homes = step(0.5, which) * max(step(which, 7.5), step(15.5, which) * step(which, 17.5));
         // Paint colours the walls and not the glass, and walls are darker near the ground.
         diffuseColor.rgb = wall.rgb * mix(vColor.rgb, vec3(1.0), pane * homes);
-        // It colours the seats of a full stand too, and not the people in them.
-        float folk = step(${PEOPLE}, which);
-        diffuseColor.rgb = mix(diffuseColor.rgb, wall.rgb * 1.2, pane * folk);
-        pane *= 1.0 - folk;
         diffuseColor.rgb *= mix(1.0, 0.6 + 0.4 * smoothstep(-0.05, 0.4, vWall.y), homes);
         // From behind, a board is bare metal and not a name in mirror writing.
         vec2 across = dFdx(vWall), upward = dFdy(vWall);
-        float board = step(17.5, which) * (1.0 - folk) * step(0.0, across.x * upward.y - across.y * upward.x);
-        if (which > 17.5 && which < ${PEOPLE}) diffuseColor.rgb = mix(vec3(0.2, 0.21, 0.22), diffuseColor.rgb, board);
+        float board = step(17.5, which) * step(0.0, across.x * upward.y - across.y * upward.x);
+        if (which > 17.5) diffuseColor.rgb = mix(vec3(0.2, 0.21, 0.22), diffuseColor.rgb, board);
         diffuseColor.rgb *= 1.0 - 0.22 * wet;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.86, 0.5, wet), 0.09, pane);\nif (which == 8.0) roughnessFactor = 0.46;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pane * homes * 0.55;\nif (which == 8.0) metalnessFactor = 0.55;')

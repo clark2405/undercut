@@ -8,7 +8,7 @@ import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
 import { themeOf } from '../theme'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
-import { at, band, bed, below, beside, block, flags, frame, front, gabled, gantry, grandstand, groundName, kitAt, L, lane, lay, lit, marquee, type Pair, patches, picnic, planting, plot, R, ranges, ribbon, ring, screenTruck, shed, type Spot, woods, write, UNDER } from './parts'
+import { at, band, bed, beside, block, flags, frame, front, gabled, gantry, grandstand, groundName, kitAt, L, lane, lay, marquee, type Pair, patches, picnic, planting, plot, R, ranges, ribbon, ring, screenTruck, shed, type Spot, woods, write } from './parts'
 import type { Tier } from './terrace'
 
 /**
@@ -16,7 +16,7 @@ import type { Tier } from './terrace'
  * and shapes taken from photographs.
  */
 
-const [RED, NAVY, GREEN] = ['#d4232f', '#171c4a', '#1d9e5a']
+const [RED, NAVY, GREEN] = ['#d4232f', '#14234f', '#1d9e5a']
 const [TAR, PALE, LOT, GRIT, MEADOW] = ['#7f7d7b', '#a19b90', '#8d877c', '#b59a70', '#7f8f3e']
 
 const FLAG = [RED, '#f4f4f4', RED]
@@ -39,9 +39,9 @@ const PAINT: Paint[] = [
   { color: '#b7a55c', strength: 0.5, area: [-560, -640, -470, -655, -420, -610, -520, -590] },
   // Tarmac of the driving centre, with grass between its bends and two wet black discs.
   { color: TAR, area: [-218, -145, -160, -174, -93, -170, -60, -128, -60, -20, -93, 22, -193, 35, -235, 90, -302, 82, -335, 56, -318, -2, -260, -78] },
-  { color: '#5f7a35', area: [-176, -140, -150, -152, -132, -134, -128, -104, -168, -96, -186, -78, -196, -96] },
-  { color: '#5f7a35', area: [-108, -150, -84, -142, -78, -30, -96, -10, -112, -30, -104, -90] },
-  { color: '#5f7a35', area: [-210, 10, -186, -10, -160, 4, -130, 12, -150, 30, -200, 26] },
+  { color: '#5f7a35', soft: true, area: [-176, -140, -150, -152, -132, -134, -128, -104, -168, -96, -186, -78, -196, -96] },
+  { color: '#5f7a35', soft: true, area: [-108, -150, -84, -142, -78, -30, -96, -10, -112, -30, -104, -90] },
+  { color: '#5f7a35', soft: true, area: [-210, 10, -186, -10, -160, 4, -130, 12, -150, 30, -200, 26] },
   { color: '#2b2b2d', area: ring(-151, -48, 36) },
   { color: '#47474a', area: ring(-151, -48, 14) },
   { color: '#2b2b2d', area: ring(-301, 48, 26) },
@@ -54,7 +54,7 @@ const PAINT: Paint[] = [
   { color: '#84817c', area: [-436, 248, -318, 226, -252, 234, -402, 306, -570, 290, -611, 246, -560, 204, -502, 246] },
   { color: '#8a8681', area: [-926, -602, -834, -594, -760, -582, -814, -548, -826, -514, -834, -493, -897, -569] },
   // The motocross course.
-  { color: GRIT, area: [-610, -730, -501, -764, -501, -788, -401, -788, -368, -755, -401, -714, -484, -697, -534, -655, -609, -651] },
+  { color: GRIT, soft: true, area: [-610, -730, -501, -764, -501, -788, -401, -788, -368, -755, -401, -714, -484, -697, -534, -655, -609, -651] },
   ...[[-590, -720, -540, -700, -580, -680, -540, -668], [-490, -760, -440, -740, -400, -764], [-520, -730, -470, -712, -430, -730]].map((p) => lane('#8d7348', 5, ...p)),
   ...PATHS.map((p) => lane(PALE, 5, ...p)),
 ]
@@ -84,7 +84,6 @@ const TARMAC = [
 
 const GRAVEL = [band(L, [30.2, 18, 20], [30.7, 22, 38], [31.3, 30, 58], [32, 27, 54], [32.8, 19, 40], [33.8, 14, 28], [34.8, 12, 16])]
 
-const ORANGE = ['#ff9436', '#ff9436', '#ffa24a', '#ff8628', '#ff8628', '#ffffff', '#ffffff', '#ff8a80', '#b5b3c2', '#9fa6c8']
 const [NIGHT, SKYBLUE] = ['#262b56', '#8f9fc0']
 const deck = (lift: number, deep: number, rise: number): Tier[] => [{ lift, walk: 1, deep, rise }]
 
@@ -101,17 +100,17 @@ const HILL: Pair[] = [[-388, -242], [-316, -150]]
 const SOUTH: Pair[] = [[-216, -258], [-108, -272]]
 
 function stands(course: Course): Grandstand[] {
-  const some = { full: 0.3, packed: 0.92, folk: ['fans', 'fans', 'people'] as const, shirts: ORANGE }
+  const some = { full: 0.94 }
   const seats = patches([NIGHT, SKYBLUE], 3, 6)
   const full = (seed: number) => patches(['#8d9095', '#a9acb0'], seed, 6)
   return [
-    grandstand(course, beside(course, MAIN.from, MAIN.to, -MAIN.off, MAIN.deep), { ...some, folk: ['people'], concrete: '#8f9294', tiers: deck(0.9, MAIN.deep - 1, 9.2), seats: patches(['#3b4046', '#4a5058'], 7, 6), seed: 5, more: 4, shirts: [...ORANGE, '#ffffff', '#a5a3aa', '#8f8d94'] }),
+    grandstand(course, beside(course, MAIN.from, MAIN.to, -MAIN.off, MAIN.deep), { ...some, concrete: '#8f9294', tiers: deck(0.9, MAIN.deep - 1, 9.2), seats: patches(['#3b4046', '#4a5058'], 7, 6), seed: 5, more: 4, shirts: ['#d9d8d4', '#3a4052'], share: 0.6 }),
     ...CLIMB.map((line, i) => grandstand(course, front(line, 27, L), { ...some, tiers: [{ lift: 1.4, walk: 1, deep: 12.5, rise: 5 }, { lift: 0.5, walk: 1.6, deep: 12, rise: 6 }], seats, concrete: '#39406e', seed: 11 + i, lifted: 1.2, scaffold: true })),
     grandstand(course, front(CORNER, 17, L), { ...some, tiers: deck(1.2, 16, 7.6), seats: full(13), seed: 17, lifted: 2.6, scaffold: true }),
     grandstand(course, front(TOP, 38, L), { ...some, tiers: [{ lift: 2, walk: 1, deep: 18, rise: 7.5 }, { lift: 0.8, walk: 2, deep: 17, rise: 8.5 }], seats: full(19), seed: 23, scaffold: true, pitch: 1.5 }),
     grandstand(course, front(CURVE, 25, L), { ...some, tiers: deck(2.2, 23, 10), seats: full(27), seed: 29, more: 5, level: true }),
     ...LAST.map((line, i) => grandstand(course, front(line, 22, L), { ...some, tiers: deck(1.8, 20, 11), seats: patches(['#2b4a9a', '#2b4a9a', '#dfe3ea'], 21, 6), seed: 31 + i, scaffold: true })),
-    grandstand(course, front(HILL, 18, L), { ...some, folk: ['people'], packed: 0.35, full: 0.35, concrete: '#b4b7ba', tiers: deck(1.2, 17, 4), seats: () => '#1f3f8a', seed: 41, lifted: 0.6 }),
+    grandstand(course, front(HILL, 18, L), { ...some, full: 0.45, concrete: '#b4b7ba', tiers: deck(1.2, 17, 4), seats: () => '#1f3f8a', seed: 41, lifted: 0.6 }),
     grandstand(course, front(SOUTH, 13, L), { ...some, tiers: deck(1.6, 12, 5.4), seats: patches(['#5e93a6'], 12, 6), seed: 43, lifted: 1.2, scaffold: true }),
   ]
 }
@@ -138,13 +137,12 @@ function mainFrame(site: Site, bright = site.bright) {
 
 function mainStand(site: Site): Span[] {
   const { k, half, z } = mainFrame(site)
-  const under = mainFrame(site, UNDER).k
   // A thin plate that climbs towards the road, held by struts from the wall behind the seats.
   const [front, back]: [number, number][] = [[-14.5, 17.4], [-43, 14.6]]
   const [w0, w1] = [z(WING.to), z(WING.from)]
   for (const [a, b] of [[-half, w0], [w1, half]]) {
     louvres(k, a, b, front, back)
-    under.quad([front[0], front[1] - 0.7, a], [front[0], front[1] - 0.7, b], [back[0], back[1] - 0.7, b], [back[0], back[1] - 0.7, a], below('#5a5d61'))
+    k.quad([front[0], front[1] - 0.7, a], [front[0], front[1] - 0.7, b], [back[0], back[1] - 0.7, b], [back[0], back[1] - 0.7, a], '#5a5d61')
     k.quad([front[0], front[1] - 0.9, a], [front[0], front[1] - 0.9, b], [front[0] - 0.5, front[1] + 0.3, b], [front[0] - 0.5, front[1] + 0.3, a], '#dfe2e2')
     k.quad([back[0], back[1] - 0.9, a], [back[0], back[1] - 0.9, b], [back[0], back[1] + 0.2, b], [back[0], back[1] + 0.2, a], '#dfe2e2')
   }
@@ -153,11 +151,11 @@ function mainStand(site: Site): Span[] {
   const trusses = Math.round((half * 2) / 6)
   for (let i = 0; i <= trusses; i++) {
     const t = -half + 0.6 + ((half * 2 - 1.2) * i) / trusses
-    under.beam([-15.5, 16.4, t], [-41, 13.7, t], 0.22, below('#9ea3a8'))
-    under.beam([-15.5, 16.4, t], [-28, 14.2, t], 0.14, below('#9ea3a8'))
-    under.beam([-28, 14.2, t], [-41, 13.7, t], 0.14, below('#9ea3a8'))
+    k.beam([-15.5, 16.4, t], [-41, 13.7, t], 0.22, '#9ea3a8')
+    k.beam([-15.5, 16.4, t], [-28, 14.2, t], 0.14, '#9ea3a8')
+    k.beam([-28, 14.2, t], [-41, 13.7, t], 0.14, '#9ea3a8')
   }
-  under.beam([-28, 14.2, -half], [-28, 14.2, half], 0.24, below('#9ea3a8'))
+  k.beam([-28, 14.2, -half], [-28, 14.2, half], 0.24, '#9ea3a8')
   // Seats begin just above the grass. Ways in come out half way up, between concrete cheeks, and stairs climb the ends.
   const ways = Math.round((half * 2) / 34)
   for (let i = 0; i < ways; i++) {
@@ -186,14 +184,14 @@ function mainStand(site: Site): Span[] {
   const [skin, glass] = ['#c9ced2', '#3f5766']
   louvres(k, w0 - wide, w1 + wide, section[0], section[1], 0.14, 2.5)
   louvres(k, w0 - wide, w1 + wide, section[1], section[2], 0.2, 2.6)
-  const face = (kit: Kit, i: number, color: string, layer: 'plain' | 'glass' = 'plain') => {
+  const face = (i: number, color: string, layer: 'plain' | 'glass' = 'plain') => {
     const [a, b] = [section[i], section[(i + 1) % section.length]]
-    kit.quad([a[0], a[1], w0 - wide], [a[0], a[1], w1 + wide], [b[0], b[1], w1 + wide], [b[0], b[1], w0 - wide], color, layer)
+    k.quad([a[0], a[1], w0 - wide], [a[0], a[1], w1 + wide], [b[0], b[1], w1 + wide], [b[0], b[1], w0 - wide], color, layer)
   }
-  face(under, 2, below('#6b7075'))
-  face(under, 3, below('#6b7075'))
-  face(under, 4, below('#7d8388'))
-  face(k, 5, glass)
+  face(2, '#6b7075')
+  face(3, '#6b7075')
+  face(4, '#7d8388')
+  face(5, glass)
   for (const [s, turn] of [[w0 - wide, -1], [w1 + wide, 1]] as const) {
     const p = ([x, y]: [number, number], out = 0): P3 => [x, y, s + turn * out]
     k.quad(p(section[0]), p(section[1]), p(section[2]), p(section[3]), skin)
@@ -220,7 +218,6 @@ function curveRoof(site: Site): Span[] {
   const run = front(CURVE, 27, L)
   const spans: Span[] = []
   const k = kitAt(site, 0, 0, 0, 1, site.bright, 0)
-  const under = kitAt(site, 0, 0, 0, 1, UNDER, 0)
   const y = run.reduce((sum, s) => sum + site.level(s.near.x, s.near.y), 0) / run.length
   const p = (i: number, f: number, up: number): P3 => {
     const { near, far } = run[i]
@@ -228,7 +225,7 @@ function curveRoof(site: Site): Span[] {
   }
   for (let i = 0; i + 1 < run.length; i++) {
     k.quad(p(i, 0.04, 17.4), p(i + 1, 0.04, 17.4), p(i + 1, 1.04, 15), p(i, 1.04, 15), i % 2 ? '#6b7178' : '#747a80')
-    under.quad(p(i, 0.04, 16.8), p(i + 1, 0.04, 16.8), p(i + 1, 1.04, 14.4), p(i, 1.04, 14.4), below('#6d7176'))
+    k.quad(p(i, 0.04, 16.8), p(i + 1, 0.04, 16.8), p(i + 1, 1.04, 14.4), p(i, 1.04, 14.4), '#6d7176')
     k.quad(p(i, 0.04, 16.8), p(i + 1, 0.04, 16.8), p(i + 1, 0.04, 17.4), p(i, 0.04, 17.4), '#dfe2e2')
     k.beam(p(i, 0.98, 0), p(i, 0.98, 14.6), 0.4, '#50565b')
     k.beam(p(i, 0.98, 11), p(i, 0.6, 15.6), 0.25, '#50565b')
@@ -455,7 +452,7 @@ function pits({ layout, shell, glass, rail, sweep }: PitTools) {
   const deck = FLOOR + 1.5
   const top = deck + 4.1
   sweep(shell, layout, from, to, [
-    [[eave, FLOOR - 0.05], [face, FLOOR - 0.05], lit('#8d9093', 0.6)],
+    [[eave, FLOOR - 0.05], [face, FLOOR - 0.05], '#8d9093'],
     [[eave - 0.7, deck], [eave, FLOOR - 0.05], steel],
     [[face + 2.4, deck], [eave - 0.7, deck], '#8b8d8c'],
     [[back, -1.5], [back, 1], '#8f959b'],
@@ -466,7 +463,7 @@ function pits({ layout, shell, glass, rail, sweep }: PitTools) {
   for (const plot of layout.plots) shell.in(spot(plot.at - plot.width / 2, face - 0.25, 0)).box([0, FLOOR / 2, 0], [0.7, FLOOR, 0.6], '#b8b2a6')
   /** A flat roof from one place along the lane to another, closed all round. */
   const plate = (a: number, b: number, up: number, out: number, deep: number) => sweep(shell, layout, a, b, [
-    [[out, up], [deep, up], lit('#8d9093', 0.6)], [[out, up + 0.45], [out, up], white], [[deep, up + 0.45], [out, up + 0.45], '#8a8f93'], [[deep, up], [deep, up + 0.45], white],
+    [[out, up], [deep, up], '#8d9093'], [[out, up + 0.45], [out, up], white], [[deep, up + 0.45], [out, up + 0.45], '#8a8f93'], [[deep, up], [deep, up + 0.45], white],
   ], 6)
   shell.in(new THREE.Matrix4())
   glass.in(new THREE.Matrix4())

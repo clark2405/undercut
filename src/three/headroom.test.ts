@@ -64,7 +64,7 @@ describe('room above the road', () => {
     course.dunes = own?.dunes
     const [out, lamps, seats] = [new Builder(), new Builder(), new Builder()]
     const level = (x: number, z: number) => course.survey(x, z).y
-    own?.build?.({ course, out, lamps, seats, bright: 0.6, night: false, level, top: level, free: () => true })
+    own?.build?.({ course, out, lamps, seats, bright: 0.6, night: false, level, free: () => true })
     const mapped = (circuit.scenery?.stands ?? []).map((s: { p: number[]; h: number }) => {
       const pts = outline(s.p)
       const feet = pts.map((p) => course.survey(p.x, p.y))

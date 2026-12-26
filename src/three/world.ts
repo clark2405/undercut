@@ -2,14 +2,17 @@ import * as THREE from 'three'
 import { type Circuit, circuitSlug, type Scenery } from '../engine/circuit'
 import type { Course } from '../engine/course'
 import { addBuilding, addSkyline, type Block, builtMaterial, carved, fit, sphereMesh, untangled } from './env-buildings'
-import { asMap, ownOf, paintTexture, type Planted, type Own } from './circuits/own'
+import { crowdMaterial } from './crowd'
+import { Onlookers } from './onlookers'
+import { crisp, paintGeometry, paintMaterial } from './ground-paint'
+import { asMap, ownOf, type Paint, paintTexture, type Planted, type Own } from './circuits/own'
 import { buildCrossings, crossings, narrowed } from './env-bridge'
 import { Fronts } from './facades'
 import { addBridges, addTown, farArea, farLand, type Span, wetAt } from './env-far'
-import { type Area, groundLook, type GroundLook, horizon, type Lake, landMaterial, nightFade, planTexture, sunAt, terrain, waterMesh } from './env-ground'
+import { type Area, groundLook, type GroundLook, horizon, type Lake, landMaterial, nightFade, oneLand, planTexture, sunAt, terrain, waterMesh } from './env-ground'
 import { type Place, pitTar, placeOf } from './env-places'
 import { buildRoad, joined, type Point, roadMaterial, sections, Strip } from './env-road'
-import { addBankCrowd, addStand, BANK, crowdMaterial, rise, roofed, slices, type StandPlan, standSeed } from './env-stands'
+import { addBankCrowd, addStand, BANK, rise, roofed, slices, type StandPlan, standSeed } from './env-stands'
 import { signTexture } from './env-textures'
 import { addBarriers, addBoards, addFurniture, addGantry, type Barriers, FENCE, fenceMesh, placeBarriers, type Rail } from './env-trackside'
 import { Forest, kindsOf, type Tree, TREE, treeSheet, Tufts } from './env-trees'
@@ -184,6 +187,7 @@ export class World {
     const lamps = new Builder()
     const signs = new Builder()
     near.kind = town.kind = 0
+    seats.kind = 0.02
     const start = course.startLine()
     const bridges = buildCrossings(near, course, this.strip, over)
     this.blocks.push(...bridges.blocks)
@@ -200,7 +204,7 @@ export class World {
     const rolls = standSeed()
     for (const { plan } of stands) {
       if (plan.own) plan.own(near, seats, bright)
-      else addStand(near, seats, plan, rolls, this.place.ground)
+      else addStand(near, seats, plan, rolls)
     }
     const site = { course, strip: this.strip, barriers: this.barriers, theme, blocked: this.blocked }
     addBoards(site, signs, near)
@@ -213,7 +217,8 @@ export class World {
     this.object.add(this.signals)
 
     const next = random(9)
-    const plot = { course, out: town, lamps, seats, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), top: (x: number, z: number) => this.strip.top(x, z), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
+    const names: Paint[] = []
+    const plot = { course, out: town, lamps, seats, marks: names, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
     let landmark: THREE.Mesh | null = null
     for (const house of houses) {
       if (slug === 'las-vegas' && house.h === 112 && fit(house.pts).long > 150) landmark = sphereMesh(house, this.clock)
@@ -265,14 +270,17 @@ export class World {
     }), this.place.quay ? this.water : [])
     this.look = groundLook(plan, area, theme, circuit?.photo, square)
 
-    const coat = own?.paint && paintTexture(course, own.paint)
+    const sharp = [...(own?.paint ?? []).filter((p) => crisp(course, p)), ...names]
+    const soft = (own?.paint ?? []).filter((p) => !sharp.includes(p))
+    const coat = soft.length ? paintTexture(course, soft) : undefined
     const land = landMaterial(this.look, this.place, coat)
     const { road, verge } = buildRoad(course, this.strip, lane, pitTar(slug))
-    const ground = this.add(terrain(course, area, this.place.quay ? [] : this.water, this.level), land, false)!
-    this.add(verge, land, false)
-    if (bank) this.add(bank, land, false)
-    if (far) this.add(farLand(course, far, area, wet, this.place.slopes === undefined ? undefined : new THREE.Color(this.place.slopes)), land, false)
-    this.add(beyond.geometry, land, false)
+    const plain = terrain(course, area, this.place.quay ? [] : this.water, this.level)
+    const ground = this.add(oneLand([plain, verge, ...(bank ? [bank] : []), ...(far ? [farLand(course, far, area, wet, this.place.slopes === undefined ? undefined : new THREE.Color(this.place.slopes))] : []), beyond.geometry]), land, false)!
+    // The verge covers the open land beside the road, so paint only needs to lie on one of them there.
+    const hidden = (x: number, y: number, z: number) => this.strip.covers(x, y, z)
+    const coats = sharp.length ? paintGeometry(course, sharp, [{ g: verge }, { g: plain, hidden }, ...(bank ? [{ g: bank, hidden }] : [])], this.strip.all.length) : null
+    if (coats) this.add(coats, paintMaterial(this.look), false)!.renderOrder = -1
     this.add(road, roadMaterial(this.look, this.place, theme, this.tunnels.list.map((t) => new THREE.Vector2(t.from, t.to).multiplyScalar(course.length)), (this.place.lanes ?? []).map((l) => new THREE.Vector2(...l).multiplyScalar(course.length))), false)
     const sea = waterMesh(this.water, beyond.sea, square, this.look, theme, this.clock, this.place.water)
     if (sea) this.put(sea, false)
@@ -281,7 +289,8 @@ export class World {
     const built = builtMaterial(theme, this.look.wet)
     this.add(near, built.material)
     this.add(town, built.material)
-    this.add(seats, crowdMaterial(theme))
+    const crowd = this.add(seats, crowdMaterial(theme, this.place.fans))
+    const people = crowd && new Onlookers(crowd.geometry, night, this.place.fans)
     if (landmark) this.put(landmark, false)
     const dressed = fronts?.meshes(this.look.wet, this.look)
     // Railings are too thin for their shadows to be missed.
@@ -311,9 +320,11 @@ export class World {
       this.clock.value = (performance.now() / 1000) % 3600
       forest.look(camera, high)
       tufts?.look(camera, high)
+      people?.look(camera, high)
     })
     eye.add(forest.object)
     if (tufts) eye.add(tufts.mesh)
+    if (people) eye.add(people.mesh)
     this.object.add(eye)
 
     // The scene only knows about colour maps, so the other textures go when the land does.
@@ -728,7 +739,7 @@ export class World {
         if (side < 0) quad.reverse()
         index.push(quad[0], quad[1], quad[2], quad[0], quad[2], quad[3])
       }
-      addBankCrowd(people, a, b, i * 0.25, next)
+      addBankCrowd(people, a, b, i * (this.course.length / n), next)
     }
     if (!index.length) return null
     const g = new THREE.BufferGeometry()

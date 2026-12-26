@@ -3,6 +3,7 @@ import type { Course } from '../../engine/course'
 import type { Block } from '../env-buildings'
 import type { Span } from '../env-far'
 import type { Slice } from '../env-stands'
+import { addRow } from '../crowd'
 import { CROWD } from '../env-textures'
 import { Kit, type P3, rect } from '../landmark-kit'
 import { random } from '../textures'
@@ -48,14 +49,10 @@ export interface Canopy {
   bulge?: number
 }
 
-/** How bright to paint what is seen from below. Only light off green ground gets there, so colours need to be strong and a little purple. */
-export const below = (site: Site) => site.bright * 9.5
-
 /** A roof over a stand that follows its bends. */
 export function canopy(site: Site, run: readonly Slice[], c: Canopy, base = low(site, run)): Span[] {
-  const { front, back, from = -0.06, to = 1.04, color, under = '#cbb6f2', fascia = color, post = '#9ba1a5', every = 3, both, bulge = 0 } = c
+  const { front, back, from = -0.06, to = 1.04, color, under = '#e2e4e3', fascia = color, post = '#9ba1a5', every = 3, both, bulge = 0 } = c
   const k = kitAt(site, 0, 0, 0, 1, site.bright, 0)
-  const shade = kitAt(site, 0, 0, 0, 1, below(site), 0)
   const p = (i: number, f: number, up = 0): P3 => {
     const { near, far } = run[i]
     return [near.x + (far.x - near.x) * f, base + front + ((back - front) * (f - from)) / (to - from) + up, near.y + (far.y - near.y) * f]
@@ -66,7 +63,7 @@ export function canopy(site: Site, run: readonly Slice[], c: Canopy, base = low(
     const [a, b] = [puff(i), puff(i + 1) || (bulge && (i + 1) % every ? bulge : 0)]
     k.quad(p(i, from), p(i + 1, from), p(i + 1, mid, b + bulge * 0.5), p(i, mid, a + bulge * 0.5), color)
     k.quad(p(i, mid, a + bulge * 0.5), p(i + 1, mid, b + bulge * 0.5), p(i + 1, to), p(i, to), color)
-    shade.quad(p(i, from, -0.5), p(i + 1, from, -0.5), p(i + 1, to, -0.5), p(i, to, -0.5), under)
+    k.quad(p(i, from, -0.5), p(i + 1, from, -0.5), p(i + 1, to, -0.5), p(i, to, -0.5), under)
     k.quad(p(i, from, -0.6), p(i + 1, from, -0.6), p(i + 1, from, 0.05), p(i, from, 0.05), fascia)
     k.quad(p(i, to, -0.6), p(i + 1, to, -0.6), p(i + 1, to, 0.05), p(i, to, 0.05), fascia)
   }
@@ -93,15 +90,9 @@ export function canopy(site: Site, run: readonly Slice[], c: Canopy, base = low(
 export const low = (site: Site, run: readonly Slice[]) => run.reduce((sum, s) => sum + site.course.survey(s.near.x, s.near.y).y, 0) / run.length
 
 /** People in a row along a line, seen from both sides. Heads are 1.2 m over the floor they sit or stand on. */
-export function people(site: Site, a: P3, b: P3, seed: number, tall = CROWD.tall) {
-  const next = random(seed)
-  const row = Math.floor(next() * CROWD.rows)
-  const u = next()
-  const long = Math.hypot(b[0] - a[0], b[2] - a[2]) / CROWD.metres
-  const [v0, v1] = [1 - (row + 1) / CROWD.rows, 1 - row / CROWD.rows - 0.004]
-  site.seats.quad(a, b, [b[0], b[1] + tall, b[2]], [a[0], a[1] + tall, a[2]], WHITE, [u, v0, u + long, v0, u + long, v1, u, v1])
+export function people(site: Site, a: P3, b: P3, seed: number, tall = CROWD.tall, full = 0.85) {
+  addRow(site.seats, a, b, [b[0], b[1] + tall, b[2]], [a[0], a[1] + tall, a[2]], 0, Math.hypot(b[0] - a[0], b[2] - a[2]), seed, { full })
 }
-const WHITE = new THREE.Color('#ffffff')
 
 export interface Suite {
   floors: number
@@ -314,7 +305,7 @@ export function sheet(k: { quad: Kit['quad'] }, [a, b, c, d]: readonly [P3, P3, 
 }
 
 /** A row of fabric roofs with a peak in each bay, drawn between two edges that `spot` gives. `a` runs from bay to bay and `f` from front to back. */
-export function peaks(k: Pick<Kit, 'quad' | 'beam'>, under: Kit | null, bays: number, spot: (a: number, f: number, up: number) => P3, { sag = 1.6, rise = 6.5, top = 0.5, color = '#efe9dc', lining = '#cbb6f2', mast = '#d5d8d8' }: { sag?: number; rise?: number; top?: number; color?: string; lining?: string; mast?: string } = {}) {
+export function peaks(k: Pick<Kit, 'quad' | 'beam'>, bays: number, spot: (a: number, f: number, up: number) => P3, { sag = 1.6, rise = 6.5, top = 0.5, color = '#efe9dc', mast = '#d5d8d8' }: { sag?: number; rise?: number; top?: number; color?: string; mast?: string } = {}) {
   // Rings of a square that shrinks towards the peak, lower in the middle of each edge than at the corners.
   const rim = [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5]] as const
   const steps = [[0, 0], [0.45, 0.17], [0.78, 0.5], [0.96, 1]] as const
@@ -324,11 +315,7 @@ export function peaks(k: Pick<Kit, 'quad' | 'beam'>, under: Kit | null, bays: nu
       const [t, h] = steps[s]
       return spot(i + u + (0.5 - u) * t, v + (top - v) * t, h * rise + (s || j % 2 === 0 ? 0 : sag * 0.6))
     }
-    for (let s = 0; s < 3; s++) for (let j = 0; j < 8; j++) {
-      sheet(k, [p(j, s), p(j + 1, s), p(j + 1, s + 1), p(j, s + 1)], color)
-      const low = ([x, y, z]: P3): P3 => [x, y - 0.12, z]
-      if (under) sheet(under, [low(p(j + 1, s)), low(p(j, s)), low(p(j, s + 1)), low(p(j + 1, s + 1))], lining, false)
-    }
+    for (let s = 0; s < 3; s++) for (let j = 0; j < 8; j++) sheet(k, [p(j, s), p(j + 1, s), p(j + 1, s + 1), p(j, s + 1)], color)
     k.beam(spot(i + 0.5, top, rise * 0.4), spot(i + 0.5, top, rise + 1.6), 0.28, mast)
   }
 }

@@ -1,4 +1,5 @@
 import { Color } from 'three'
+import type { Fans } from './crowd'
 import type { Layer } from './env-textures'
 import type { Theme } from './theme'
 
@@ -54,9 +55,14 @@ export interface Place {
   wooded: number
   /** Grass banks where people stand: from one corner number to another, and which side if that is known. */
   banks?: [from: number, to: number, side?: 'outside'][]
+  /** What many of the people there wear. */
+  fans?: Fans
   /** Towers on the horizon: bearing, spread in degrees, metres away, tallest in metres, how many. */
   skyline?: [bearing: number, spread: number, away: number, high: number, count: number]
 }
+
+const ORANGE = ['#f07818', '#ea6a10', '#f58a26', '#e8751c']
+const SCARLET = ['#c4161c', '#b3141a', '#d2222a', '#c4161c']
 
 const RED_WHITE = ['#c0221f', '#e9e9e6']
 
@@ -109,6 +115,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   },
   // A valley floor at 660 m with the Seckau Alps to the north and the Seetal Alps to the south west.
   spielberg: {
+    fans: { colors: ORANGE, share: 0.5 },
     like: PARK, wooded: 0.6, slopes: '#6d8f7c', ground: '#4c7a2c', verge: '#528032', trees: [['conifer', 0.8], ['broadleaf', 0.2]],
     walls: { low: ['shed'], middle: ['house'], tall: ['house'] }, whole: true,
     // The mountains themselves are drawn with the circuit, range by range.
@@ -121,18 +128,18 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
     // Open hillside at Spoon.
     banks: [[13, 14, 'outside']],
   },
-  silverstone: { like: PARK, wooded: 0.15, ground: '#666f3b', verge: '#63713a', kerb: ['#3b3e42', '#ececea'], hills: [[0, 360, 18]] },
-  monza: { like: ITALY, wooded: 0.5, trees: [['broadleaf', 1]], ground: '#465c2b', hills: [[0, 360, 15], [0, 110, 120]] },
-  imola: { like: ITALY, wooded: 0.3, trees: [['broadleaf', 0.8], ['pine', 0.2]], hills: [[0, 360, 25], [205, 150, 130]] },
-  hungaroring: { like: PARK, whole: true, wooded: 0.4, ground: '#77753f', verge: '#7b7943', hills: [[0, 360, 110], [35, 100, 280], [120, 80, 190], [250, 60, 170]] },
-  zandvoort: { like: PARK, whole: true, crowns: 0.55, water: '#3b545a', ground: '#86804a', verge: '#7f8244', kerb: ['#e2621b', '#e9e9e6'], paint: ['#a9694c', '#b87a58', '#d9cfbd', '#96583f', '#c9b79c'], tiles: '#a2472f', walls: { low: ['house'], middle: ['house', 'balcony'], tall: ['balcony'] }, trees: [['broadleaf', 0.6], ['pine', 0.4]], hills: [[0, 360, 16]] },
+  silverstone: { fans: { colors: ['#e8792a', '#1f8f86', '#b4202a', '#24304a'], share: 0.3 }, like: PARK, wooded: 0.15, ground: '#666f3b', verge: '#63713a', kerb: ['#3b3e42', '#ececea'], hills: [[0, 360, 18]] },
+  monza: { fans: { colors: SCARLET, share: 0.55 }, like: ITALY, wooded: 0.5, trees: [['broadleaf', 1]], ground: '#465c2b', hills: [[0, 360, 15], [0, 110, 120]] },
+  imola: { fans: { colors: SCARLET, share: 0.5 }, like: ITALY, wooded: 0.3, trees: [['broadleaf', 0.8], ['pine', 0.2]], hills: [[0, 360, 25], [205, 150, 130]] },
+  hungaroring: { fans: { colors: ORANGE, share: 0.3 }, like: PARK, whole: true, wooded: 0.4, ground: '#77753f', verge: '#7b7943', hills: [[0, 360, 110], [35, 100, 280], [120, 80, 190], [250, 60, 170]] },
+  zandvoort: { fans: { colors: ORANGE, share: 0.7 }, like: PARK, whole: true, crowns: 0.55, water: '#3b545a', ground: '#86804a', verge: '#7f8244', kerb: ['#e2621b', '#e9e9e6'], paint: ['#a9694c', '#b87a58', '#d9cfbd', '#96583f', '#c9b79c'], tiles: '#a2472f', walls: { low: ['house'], middle: ['house', 'balcony'], tall: ['balcony'] }, trees: [['broadleaf', 0.6], ['pine', 0.4]], hills: [[0, 360, 16]] },
   catalunya: { like: PARK, wooded: 0.4, ground: '#666a38', verge: '#6b703e', trees: [['pine', 0.7], ['broadleaf', 0.3]], hills: [[0, 360, 60], [330, 150, 190]], tiles: '#a86444', paint: ITALY.paint },
   melbourne: { like: PARK, tar: '#454547', ground: '#696a3f', trees: [['gum', 0.45], ['fig', 0.35], ['cypress', 0.2]], paint: ['#f0ede5', '#dfe2e2', '#f6f4ee', '#cfc3b0', '#ffffff', '#e6dac6', '#6f7a80', '#fbf8f0', '#b98a6e'], verge: '#4e6d2b', tiles: '#8a5d50', walls: { low: ['house', 'shed', 'suite'], middle: ['balcony', 'suite', 'office', 'balcony'], tall: ['balcony', 'glass', 'balcony', 'office'] }, water: '#3f5450', kerb: ['#1f8a45', '#f0c814', '#e9e9e6', '#1f8a45'], hills: [[0, 360, 8]], skyline: [345, 44, 3300, 120, 60] },
   'mexico-city': { like: PARK, ground: '#5b6a36', walls: { low: ['house', 'office', 'shed'], middle: ['office', 'suite'], tall: ['glass', 'office'] }, hills: [[0, 360, 60], [225, 120, 300]] },
   // The one circuit here whose kerbs are known to be white, green and yellow.
   interlagos: { like: PARK, wooded: 0.2, kerb: ['#e9e9e6', '#1f7a3d', '#e8c21a'], walls: { low: ['house', 'office'], middle: ['balcony', 'office'], tall: ['balcony', 'glass'] }, paint: ITALY.paint, tiles: '#9a5638', hills: [[0, 360, 55]], trees: [['broadleaf', 0.8], ['palm', 0.2]] },
   austin: { like: PARK, runoff: ['#27468c', '#b0302c'], wooded: 0.3, ground: '#6d6d3e', verge: '#6b7040', hills: [[0, 360, 25]] },
-  shanghai: { like: PARK, wooded: 0.25, ground: '#857d61', verge: '#7e785c', far: '#6d6c4c', tar: '#29292c', whole: true, water: '#33524f', walls: { low: ['shed', 'shed', 'house'], middle: ['house', 'balcony'], tall: ['balcony', 'office'] }, paint: ['#d7dadd', '#cfcdc6', '#dcd6ca'], hills: [[0, 360, 4]] },
+  shanghai: { fans: { colors: ['#b4202a', '#c42a30', '#1d1f22', '#ecebe7'], share: 0.3 }, like: PARK, wooded: 0.25, ground: '#857d61', verge: '#7e785c', far: '#6d6c4c', tar: '#29292c', whole: true, water: '#33524f', walls: { low: ['shed', 'shed', 'house'], middle: ['house', 'balcony'], tall: ['balcony', 'office'] }, paint: ['#d7dadd', '#cfcdc6', '#dcd6ca'], hills: [[0, 360, 4]] },
   sepang: { like: PARK, wooded: 0.5, ground: '#4a6a28', verge: '#50712d', trees: [['palm', 0.55], ['broadleaf', 0.45]], hills: [[0, 360, 30], [60, 120, 90]], far: '#35502c' },
   // An island park in the St Lawrence, with the city centre and Mount Royal across the water.
   montreal: { like: PARK, wooded: 0.15, ground: '#4e652d', verge: '#55702f', hills: [[0, 360, 6], [295, 36, 150]], skyline: [285, 34, 2900, 200, 70] },
@@ -152,13 +159,14 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   singapore: { like: CITY, quay: true, trees: [['broadleaf', 0.75], ['palm', 0.25]], ground: '#4c5150', walls: { low: ['office', 'glass'], middle: ['glass', 'office'], tall: ['glass'] }, hills: [[0, 360, 5]], skyline: [225, 70, 1500, 270, 70] },
   // A flat desert valley ringed by bare mountains.
   'las-vegas': { like: CITY, trees: [['palm', 1]], ground: '#54524e', walls: { low: ['office', 'shed', 'suite'], middle: ['office', 'glass'], tall: ['glass', 'balcony', 'glass'] }, hills: [[0, 360, 40], [280, 130, 420], [90, 110, 260]], far: '#6b5a48' },
-  miami: { like: CITY, land: 'grass', kerb: ['#e9e9e6', '#d8622a'], trees: [['palm', 0.35], ['broadleaf', 0.65]], ground: '#5f6e38', verge: '#66705a', seen: '#a9b892', walls: { low: ['house'], middle: ['suite', 'office'], tall: ['balcony', 'office'] }, paint: ['#e2dccf', '#d8cfbd', '#ece8df', '#cfc6b6'], tiles: '#8f7362', hills: [[0, 360, 3]], far: '#4e6244' },
+  miami: { fans: { colors: ['#3fb8c2', '#e58fae', '#e8792a', '#f0eee9'], share: 0.3 }, like: CITY, land: 'grass', kerb: ['#e9e9e6', '#d8622a'], trees: [['palm', 0.35], ['broadleaf', 0.65]], ground: '#5f6e38', verge: '#66705a', seen: '#a9b892', walls: { low: ['house'], middle: ['suite', 'office'], tall: ['balcony', 'office'] }, paint: ['#e2dccf', '#d8cfbd', '#ece8df', '#cfc6b6'], tiles: '#8f7362', hills: [[0, 360, 3]], far: '#4e6244' },
   madring: { like: CITY, ground: '#77715e', verge: '#5d5c57', trees: [['pine', 0.5], ['broadleaf', 0.5]], hills: [[0, 360, 20], [330, 100, 120]] },
   // A paved promenade between the lagoon and the Red Sea, not open desert.
   jeddah: { like: CITY, quay: true, avenue: 15, trees: [['palm', 1]], ground: '#7b7061', verge: '#5b5a57', walls: PARK.walls, paint: DESERT.paint, hills: [[0, 360, 4]], far: DESERT.far },
   sakhir: { like: DESERT },
   lusail: { like: DESERT },
-  'yas-marina-circuit': { quay: true, like: DESERT, runoff: ['#1c5f96', '#5d8fb0'], hills: [[0, 360, 4]] },
+  // Many men wear the long white shirt of the Gulf.
+  'yas-marina-circuit': { fans: { colors: ['#f1efe9'], share: 0.3 }, quay: true, like: DESERT, runoff: ['#1c5f96', '#5d8fb0'], hills: [[0, 360, 4]] },
 }
 
 /** Brightness of the track where nothing else is said, and of the road through the pits where that is as light as such a track. */

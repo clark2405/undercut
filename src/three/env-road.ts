@@ -222,6 +222,18 @@ export class Strip {
     return d < 0 || d > this.room(i, side) ? s.y : Math.max(s.y, this.ground(i, side, d)[1])
   }
 
+  /** Whether the strip lies over a point at this height, so that nothing there is seen. */
+  covers(x: number, y: number, z: number): boolean {
+    const s = this.course.survey(x, z)
+    const n = this.all.length
+    const i = Math.floor((((s.progress % 1) + 1) % 1) * n)
+    const { pose } = this.all[i]
+    const off = (x - pose.x) * -pose.dz + (z - pose.z) * pose.dx
+    const side = off < 0 ? -1 : 1
+    const d = Math.abs(off) - Math.abs(this.edge(i, side))
+    return d < 0 || (d < this.room(i, side) - 1 && this.ground(i, side, d)[1] > y + 0.3)
+  }
+
   /** `d` is metres beyond the edge of the road. */
   ground(i: number, side: -1 | 1, d: number): Point {
     const s = this.all[i]

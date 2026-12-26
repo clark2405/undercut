@@ -11,7 +11,7 @@ import { areasOf, stripsOf, treesOf } from './land'
 import { lettering } from './lettering'
 import type { Band, Grandstand, Own, Paint, Planted, Site } from './own'
 import { at, band, bigWheel, crossing, frame, hall, kitAt, kitOf, blocks, ceiling, dashes, L, marquee, mown, near, pagoda, people, R, screen, sign, spanOf } from './fixtures'
-import { along, beside, block, deck, grandstand, type Roof, type Seating, shaded } from './seating'
+import { along, beside, block, deck, grandstand, type Roof, type Seating } from './seating'
 import { SILVERSTONE_LAND } from './silverstone-land'
 
 /**
@@ -38,7 +38,7 @@ const stroke = (color: string, side: -1 | 1, from: number, to: number, a: number
 
 /** Dark red soil in furrows, as beside the grid. */
 const furrows = (from: number, to: number, a: number, b: number): Paint[] => [
-  { color: SOIL, band: band(L, [from, a, b], [to, a, b]) },
+  { color: SOIL, soft: true, band: band(L, [from, a, b], [to, a, b]) },
   ...Array.from({ length: 5 }, (_, i): Paint => ({ color: '#6b5145', strength: 0.6, band: band(L, [from, a + 1 + (i * (b - a)) / 5, a + 1.9 + (i * (b - a)) / 5], [to, a + 1 + (i * (b - a)) / 5, a + 1.9 + (i * (b - a)) / 5]) })),
 ]
 
@@ -52,7 +52,7 @@ const PAINT: Paint[] = [
   ...areasOf(SILVERSTONE_LAND),
   ...furrows(98.7, 101.75, 10.6, 33),
   // Grass between the grid and the pit wall, with paths across it.
-  { color: '#66783a', band: band(R, [97.6, 8, 15], [106, 8, 19]) },
+  { color: '#66783a', soft: true, band: band(R, [97.6, 8, 15], [106, 8, 19]) },
   ...Array.from({ length: 14 }, (_, i): Paint => ({ color: '#a9a69b', band: band(R, [99.2 + i * 0.42, 8.6, 9.6], [99.4 + i * 0.42, 17.4, 18.4]) })),
   // Green behind the kerbs, along the grid most of all.
   stroke(TURF, L, 97.4, 102, 5.6, 10.2),
@@ -69,7 +69,7 @@ const sheet = (deep: number, up = 8.6): Roof => ({
   shape: [[-1.6, up], [2.6, up + 2.1], [deep + 1.6, up + 0.5]], color: '#d3d8dc', under: '#dcdcd6', edge: '#eceeee', thick: 0.12,
   posts: [0.1, deep + 1], gap: 6, post: '#7d8388', girders: '#6f7478',
 })
-const PLAIN: Pick<Seating, 'front' | 'ends' | 'back' | 'steps' | 'full'> = { front: '#3f7f68', ends: '#7d9c92', back: ['#9aa0a4', 'truss'], steps: '#8b8276', full: 0.86 }
+const PLAIN: Pick<Seating, 'front' | 'ends' | 'back' | 'steps' | 'full'> = { front: '#3f7f68', ends: '#7d9c92', back: ['#9aa0a4', 'truss'], steps: '#8b8276', full: 0.94 }
 const covered = (seats: string, deep = 16, up = 8.6, rise = 6.4): Seating => ({ ...PLAIN, tiers: [deck(deep, rise)], seats, roof: sheet(deep, up) })
 const open = (seats: string, deep = 14, rise = 5.8): Seating => ({ ...PLAIN, tiers: [deck(deep, rise)], seats })
 
@@ -82,8 +82,8 @@ const MAPPED: [x: number, z: number, look: Seating][] = [
   [726, -1272, covered('#4a86d2', 10, 7.4, 4.6)], [735, -1188, open('#4a86d2', 13, 5)], [840, -517, covered(BLUE, 17, 9)], [764, -295, open(BLUE, 12, 5)],
 ]
 /** Yellow all over: one high stand wrapped round the corner, full to its last row. */
-const NEON = ['#e6ff3c', '#dcff30', '#f0ff66', '#e6ff3c', '#ffb050', '#ffffff', '#c9d4c0']
-const STOWE: Seating = { ...PLAIN, tiers: [deck(12, 5.2, 1.4), deck(13, 6.6, 0.4, 1.6)], seats: (a, r) => ['#c9dc3a', '#2350a8', '#d8ea48', '#8f9a5a'][Math.floor(a * 1.7 + r * 97) % 4], full: 1, shirts: NEON, flags: [26, '#d7f23a', '#1f4a3c'] }
+const NEON = ['#d3ea2e', '#c8e026', '#dcee4a']
+const STOWE: Seating = { ...PLAIN, tiers: [deck(12, 5.2, 1.4), deck(13, 6.6, 0.4, 1.6)], seats: (a, r) => ['#c9dc3a', '#2350a8', '#d8ea48', '#8f9a5a'][Math.floor(a * 1.7 + r * 97) % 4], full: 1, shirts: NEON, share: 0.75, flags: [26, '#d7f23a', '#1f4a3c'] }
 
 const EXTRA: { run: (course: Course) => Slice[]; look: Seating }[] = [
   { run: () => along([326, 408, 290, 450, 262, 480, 232, 488, 190, 482, 148, 462, 112, 438], 26, L), look: STOWE },
@@ -404,7 +404,7 @@ function pits({ layout, shell, glass, rail, sweep }: PitTools) {
         const [q, r] = [j / parts, (j + 1) / parts]
         both(shell, lerp(q, 0), lerp(r, 0), lerp(r, 1), lerp(q, 1), (i + j) % 2 ? '#6d7478' : '#737a7e')
         const low = [lerp(q, 1, -0.5), lerp(r, 1, -0.5), lerp(r, 0, -1), lerp(q, 0, -1)] as const
-        both(shell, ...low, shaded('#d2d4d2', low[0], low[1], low[2]))
+        both(shell, ...low, '#d2d4d2')
         // A thick white edge with a thin red line under it.
         both(shell, lerp(q, 0, -1), lerp(r, 0, -1), lerp(r, 0, 0.12), lerp(q, 0, 0.12), pale)
         both(shell, lerp(q, 0, -1.3), lerp(r, 0, -1.3), lerp(r, 0, -1), lerp(q, 0, -1), '#b0202c')

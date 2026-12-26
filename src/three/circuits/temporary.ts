@@ -1,15 +1,16 @@
 import * as THREE from 'three'
 import type { Course } from '../../engine/course'
+import { addDeck, addRow } from '../crowd'
 import type { Block } from '../env-buildings'
 import type { Span } from '../env-far'
 import type { Point } from '../env-road'
 import type { Slice } from '../env-stands'
-import { adCell, CROWD, type Layer, layerOf } from '../env-textures'
+import { adCell, type Layer, layerOf } from '../env-textures'
 import { Kit, type P3 } from '../landmark-kit'
 import type { Builder } from '../mesh'
 import { random } from '../textures'
-import { lettering } from './lettering'
 import type { Grandstand, Site } from './own'
+import { mark } from './parts'
 
 /**
  * What goes up for a race week and comes down again: raked stands on scaffolding, long white tents
@@ -44,12 +45,11 @@ export interface Tribune {
   pitch?: number
   /** Colour of the seats at `along` metres from its start, for a row from 0 at the front to 1 at the back. */
   seats: (along: number, row: number) => string
-  /** How many of the rows are taken, from 0 to 1. */
+  /** How many of the seats are taken, from 0 to 1. */
   full: number
+  /** Colours that a share of the people here wear, on top of what the whole circuit wears (`fans` in env-places.ts). */
   shirts?: string[]
-  /** Share of the rows that are drawn packed with people, and who they are in turn. */
-  packed?: number
-  folk?: readonly ('people' | 'fans')[]
+  share?: number
   /** The foot of the front, the steps between the blocks, and the back and ends. */
   skirt: string
   steps?: string
@@ -58,75 +58,57 @@ export interface Tribune {
   stairs?: number
   roof?: Roof
   bright: number
-  /** Colour of the land, whose light is all that reaches a lining. */
-  ground: string
   next: () => number
 }
 
-const SHIRTS = ['#ffffff', '#ffffff', '#ffb27a', '#ffb27a', '#ff9d94', '#9a98a4', '#a9c4e8', '#c8e0b0']
-
-/** A colour that looks like `seen` where only light off the ground reaches it. */
-export function lining(ground: string, seen: string) {
-  const [g, c] = [new THREE.Color(ground), new THREE.Color(seen)]
-  return c.setRGB(c.r / Math.max(g.r, 0.03), c.g / Math.max(g.g, 0.03), c.b / Math.max(g.b, 0.03)).multiplyScalar(0.8)
-}
-
 /** Rows of seats on steps with stairs up through them, over open scaffolding, with people, and a roof on posts if it has one. */
-export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, pitch = 1.25, seats, full, shirts = SHIRTS, packed = 0, folk = ['people'], skirt, steps = '#b9bdc0', back, layer = 'truss', stairs = 3, roof, bright, ground, next }: Tribune) {
+export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, pitch = 1.25, seats, full, shirts, share = 0.35, skirt, steps = '#b9bdc0', back, layer = 'truss', stairs = 3, roof, bright, next }: Tribune) {
   const c = (hex: string, by = 1) => new THREE.Color(hex).multiplyScalar(bright * by)
   const deep = run.reduce((m, s) => m + s.near.distanceTo(s.far), 0) / run.length
   const rows = Math.max(3, Math.round(deep / pitch))
   const at = (i: number, f: number, h: number): Point => {
-    const { near, far } = run[i]
-    return [near.x + (far.x - near.x) * f, base + h, near.y + (far.y - near.y) * f]
+    // A place may lie between two slices.
+    const [j, g] = [Math.floor(i), i % 1]
+    const { near, far } = run[j]
+    const [x, y, z] = [near.x + (far.x - near.x) * f, base + h, near.y + (far.y - near.y) * f]
+    if (g < 1e-6) return [x, y, z]
+    const [p, , r] = at(j + 1, f, h)
+    return [x + (p - x) * g, y, z + (r - z) * g]
   }
   const height = (f: number) => first + rise * (0.86 * f + 0.14 * f * f)
-  const [front, rail, frame, stair, wear] = [c(skirt), c('#aeb3b6'), c(back), c(steps), shirts.map((s) => new THREE.Color(s))]
+  const [front, rail, frame, stair, hollow, fans] = [c(skirt), c('#aeb3b6'), c(back), c(steps), c(steps, 0.3), shirts?.map((s) => new THREE.Color(s))]
   const paints = new Map<string, THREE.Color>()
-  const seat = (hex: string, by: number) => paints.get(hex + by) ?? paints.set(hex + by, c(hex, by)).get(hex + by)!
+  const seat = (hex: string) => paints.get(hex) ?? paints.set(hex, c(hex, 1.1)).get(hex)!
   const top = first + rise
   let along = 0
+  const ways = [0]
   for (let i = 0; i + 1 < run.length; i++) {
     const long = (run[i].near.distanceTo(run[i + 1].near) + run[i].far.distanceTo(run[i + 1].far)) / 2
     out.kind = layerOf('plain')
     out.quad(at(i, 0, -2), at(i + 1, 0, -2), at(i + 1, 0, first), at(i, 0, first), front)
     // A rail along the front row.
     out.quad(at(i, 0, first + 0.85), at(i + 1, 0, first + 0.85), at(i + 1, 0, first + 0.95), at(i, 0, first + 0.95), rail)
-    for (let r = 0; r < rows; r++) {
-      const [f, g] = [r / rows, (r + 1) / rows]
-      const [h, up] = [height(f), height(g)]
-      const color = seats(along + long / 2, r / (rows - 1))
-      const people = packed > 0 && next() < packed
-      out.kind = layerOf(people ? folk[(r * 5 + i * 3 + ((r * i) % 4)) % folk.length] : 'plain')
-      // The picture of a crowd starts elsewhere in each row, so that it does not show where it repeats.
-      const [s0, s1, v] = [along / 6 + r * 0.417, (along + long) / 6 + r * 0.417, r / 3.5]
-      out.quad(at(i, f, h), at(i + 1, f, h), at(i + 1, g, h), at(i, g, h), seat(color, 0.72), people ? [s0, v, s1, v, s1, v + 0.17, s0, v + 0.17] : undefined)
-      out.quad(at(i, g, h), at(i + 1, g, h), at(i + 1, g, up), at(i, g, up), seat(color, 1.1), people ? [s0, v + 0.17, s1, v + 0.17, s1, v + 0.286, s0, v + 0.286] : undefined)
-      if (next() > full) continue
-      const row = Math.floor(next() * CROWD.rows)
-      const u = along / CROWD.metres + (r % 2) * 0.5
-      const [v0, v1] = [1 - (row + 1) / CROWD.rows, 1 - row / CROWD.rows - 0.004]
-      const m = f + (g - f) * 0.5
-      crowd.quad(at(i, m, h), at(i + 1, m, h), at(i + 1, m, h + CROWD.tall), at(i, m, h + CROWD.tall), wear[Math.floor(next() * wear.length)], [u, v0, u + long / CROWD.metres, v0, u + long / CROWD.metres, v1, u, v1])
-    }
-    out.kind = layerOf('plain')
-    if (i % stairs === 0) {
-      const share = Math.min(0.5, 1.3 / long)
-      const mix = (a: Point, b: Point): Point => [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share, a[2] + (b[2] - a[2]) * share]
-      const [a, b, e, g] = [at(i, 0, first + 0.35), at(i + 1, 0, first + 0.35), at(i, 1, top + 0.35), at(i + 1, 1, top + 0.35)]
-      out.quad(a, mix(a, b), mix(e, g), e, stair)
-    }
     const [u, v] = [along / 4, (along + long) / 4]
     out.kind = layerOf(layer)
     out.quad(at(i + 1, 1, -2), at(i, 1, -2), at(i, 1, top + 1.2), at(i + 1, 1, top + 1.2), frame, [v, 0, u, 0, u, top / 4, v, top / 4])
     along += long
+    ways.push(along)
   }
+  const way = (i: number) => ways[Math.floor(i)] + (i % 1 ? (ways[Math.floor(i) + 1] - ways[Math.floor(i)]) * (i % 1) : 0)
+  addDeck(out, crowd, {
+    slices: run.length - 1, along: way, rows, step: deep / rows, stairs, stair, next,
+    at: (i, d, h) => at(i, d / deep, first + h),
+    rise: (r) => height(r / rows) - first,
+    seat: (m, row) => seat(seats(m, row)),
+    floor: hollow,
+    people: () => ({ full, ...(fans?.length && { fans: fans[Math.floor(next() * fans.length)], share }) }),
+  })
   out.kind = layerOf(layer)
   for (const i of [0, run.length - 1]) out.quad(at(i, 0, -2), at(i, 1, -2), at(i, 1, top + 1.1), at(i, 0, first + 0.9), frame, [0, 0, deep / 4, 0, deep / 4, top / 4, 0, first / 4])
   if (!roof) return
   const { from, to, up, lift = 0, thick = 0.4, posts } = roof
   const under = (f: number) => top + up + lift * ((to - f) / (to - from))
-  const [cover, edge, low] = [c(roof.top, 1.25), c(roof.edge), lining(ground, roof.under)]
+  const [cover, edge, low] = [c(roof.top, 1.25), c(roof.edge), c(roof.under)]
   out.kind = layerOf('plain')
   for (let i = 0; i + 1 < run.length; i++) {
     const [a, b] = [under(from), under(to)]
@@ -327,33 +309,21 @@ export function onlookers(site: Site, from: number, to: number, side: -1 | 1, of
   const { course } = site
   const next = random(seed)
   const n = Math.round((((to - from) / 100) * course.length) / 7)
-  const wear = SHIRTS.map((s) => new THREE.Color(s))
   for (let i = 0; i < n; i++) for (let r = 0; r < rows; r++) {
     if (next() > full) continue
     const d = (off + r * 2.6 + (next() - 0.5) * 1.6) * side
     const [a, b] = [i, i + 1].map((k) => course.at((((from + ((to - from) * k) / n) / 100) % 1 + 1) % 1, d))
     if (!site.free(a.x, a.z) || !site.free(b.x, b.z)) continue
-    const row = Math.floor(next() * CROWD.rows)
-    const [u, v] = [next(), 1 - (row + 1) / CROWD.rows]
     const [y0, y1] = [site.level(a.x, a.z), site.level(b.x, b.z)]
-    const long = Math.hypot(a.x - b.x, a.z - b.z) / CROWD.metres
-    site.seats.quad([a.x, y0, a.z], [b.x, y1, b.z], [b.x, y1 + 1.75, b.z], [a.x, y0 + 1.75, a.z], wear[Math.floor(next() * wear.length)], [u, v, u + long, v, u + long, v + 1 / CROWD.rows - 0.004, u, v + 1 / CROWD.rows - 0.004])
+    addRow(site.seats, [a.x, y0, a.z], [b.x, y1, b.z], [b.x, y1 + 1.75, b.z], [a.x, y0 + 1.75, a.z], 0, Math.hypot(a.x - b.x, a.z - b.z), Math.floor(next() * 4096), { full: 0.75 })
   }
 }
 
 export type { P3 }
 
-/** A line of large letters laid on the ground, `up` metres off it, read by someone who looks along (fx, fz). */
-export function onGround(site: Site, text: string, x: number, z: number, tall: number, fx: number, fz: number, color: string, up = 0.09) {
-  const { shapes, wide } = lettering(text, tall)
-  const paint = new THREE.Color(color).multiplyScalar(site.bright)
-  site.out.kind = layerOf('plain')
-  const p = ([u, v]: readonly [number, number]): Point => {
-    const [px, pz] = [x - fz * (u - wide / 2) + fx * v, z + fx * (u - wide / 2) + fz * v]
-    return [px, site.level(px, pz) + up, pz]
-  }
-  for (const [a, b, c, d] of shapes) site.out.quad(p(a), p(b), p(c), p(d), paint)
-}
+/** A line of large letters painted on the ground, read by someone who looks along (fx, fz). */
+export const onGround = (site: Site, text: string, x: number, z: number, tall: number, fx: number, fz: number, color: string) =>
+  mark(site, text, tall, color, (u, v) => [x - fz * u + fx * v, z + fx * u + fz * v])
 
 export interface Bridge {
   /** Height of the walk, and of its roof above that, with how far the roof curves up in the middle. */

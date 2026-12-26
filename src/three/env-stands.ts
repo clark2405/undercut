@@ -1,11 +1,11 @@
 import * as THREE from 'three'
 import type { Course } from '../engine/course'
+import { addDeck, addRow } from './crowd'
 import { type Block, fit } from './env-buildings'
 import type { Point } from './env-road'
-import { CROWD, crowdTexture, layerOf } from './env-textures'
+import { layerOf } from './env-textures'
 import { Builder, inside } from './mesh'
 import { random } from './textures'
-import type { Theme } from './theme'
 
 /** One slice through a stand: where the front row and the back row are. */
 export interface Slice {
@@ -101,15 +101,15 @@ export interface StandPlan {
   own?: (out: Builder, crowd: Builder, bright: number) => void
 }
 
-export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: () => number, ground: string) {
+export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: () => number) {
   const { base, tall } = plan
-  const step = new THREE.Color('#8b9094')
   const side = new THREE.Color('#a4abaf')
   const front = new THREE.Color(['#22406f', '#e3e4e2', '#a82a2a', '#2c3136'][Math.floor(next() * 4)]).multiplyScalar(0.8)
   const steel = new THREE.Color('#d9dbdc')
-  // Only light off the ground gets under a roof, in the colour of the ground. The lining is grey there, not green or pink.
-  const under = new THREE.Color(ground)
-  under.setRGB(0.36 / Math.max(under.r, 0.03), 0.4 / Math.max(under.g, 0.03), 0.34 / Math.max(under.b, 0.03))
+  const under = new THREE.Color('#c9ccca')
+  // Seats as most stands have them: grey, or in one strong colour, with now and then a block in white.
+  const seats = [new THREE.Color(['#8d9296', '#2f5597', '#a9adb0', '#a33434', '#3b4046'][Math.floor(next() * 5)]).multiplyScalar(0.8), new THREE.Color('#c9cbca').multiplyScalar(0.8)]
+  const [hollow, stair] = [new THREE.Color('#33363a'), new THREE.Color('#8b9093')]
   const white = new THREE.Color('#ffffff')
   const low = 1.5
   for (const run of plan.runs) {
@@ -118,24 +118,27 @@ export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: ()
     const at = (s: Slice, f: number, h: number): Point => [s.near.x + (s.far.x - s.near.x) * f, base + h, s.near.y + (s.far.y - s.near.y) * f]
     // Seats bend gently upwards, as they do on real stands.
     const height = (r: number) => low + (tall - low) * (0.8 * (r / rows) + 0.2 * (r / rows) ** 2)
-    const tiers = Array.from({ length: rows }, () => [Math.floor(next() * CROWD.rows), Math.floor(next() * 2) * 0.5])
-    let along = 0
+    const ways = [0]
+    for (let i = 0; i + 1 < run.length; i++) ways.push(ways[i] + (run[i].near.distanceTo(run[i + 1].near) + run[i].far.distanceTo(run[i + 1].far)) / 2)
+    const between = (i: number, f: number, h: number): Point => {
+      const [j, g] = [Math.floor(i), i % 1]
+      const p = at(run[j], f, h)
+      if (g < 1e-6) return p
+      const q = at(run[j + 1], f, h)
+      return [p[0] + (q[0] - p[0]) * g, p[1], p[2] + (q[2] - p[2]) * g]
+    }
+    const [full, block] = [0.9 + next() * 0.08, 2 + Math.floor(next() * 3)]
+    addDeck(out, crowd, {
+      slices: run.length - 1, rows, step: deep / rows, stairs: 3, stair, floor: hollow, next,
+      along: (i) => ways[Math.floor(i)] + (i % 1 ? (ways[Math.floor(i) + 1] - ways[Math.floor(i)]) * (i % 1) : 0),
+      at: (i, back, up) => between(i, back / deep, low + up),
+      rise: (r) => height(r) - low,
+      seat: (m) => seats[Math.floor(m / 18) % 5 === block ? 1 : 0],
+      people: () => ({ full }),
+    })
     for (let i = 0; i + 1 < run.length; i++) {
       const [a, b] = [run[i], run[i + 1]]
-      const long = (a.near.distanceTo(b.near) + a.far.distanceTo(b.far)) / 2
-      const [u, v] = [along / CROWD.metres, (along + long) / CROWD.metres]
-      along += long
-      for (let r = 0; r < rows; r++) {
-        const [f, g] = [r / rows, (r + 1) / rows]
-        const [h, up] = [height(r), height(r + 1)]
-        out.kind = layerOf('planks')
-        out.quad(at(a, f, h), at(b, f, h), at(b, g, h), at(a, g, h), step, [u * 4, 0, v * 4, 0, v * 4, 0.35, u * 4, 0.35])
-        out.quad(at(a, g, h), at(b, g, h), at(b, g, up), at(a, g, up), step, [u * 4, 0.35, v * 4, 0.35, v * 4, 0.7, u * 4, 0.7])
-        const [row] = tiers[r]
-        const [v0, v1] = [1 - (row + 1) / CROWD.rows, 1 - row / CROWD.rows - 0.004]
-        const m = f + (g - f) * 0.45
-        crowd.quad(at(a, m, h), at(b, m, h), at(b, m, h + CROWD.tall), at(a, m, h + CROWD.tall), white, [u, v0, v, v0, v, v1, u, v1])
-      }
+      const [u, v] = [ways[i] / 12, ways[i + 1] / 12]
       out.kind = layerOf('plain')
       out.quad(at(a, 0, -2), at(b, 0, -2), at(b, 0, low + 0.9), at(a, 0, low + 0.9), front)
       out.kind = layerOf('truss')
@@ -167,30 +170,23 @@ export function addStand(out: Builder, crowd: Builder, plan: StandPlan, next: ()
   }
 }
 
-/** People standing on a grass bank behind the fence: a few loose rows, higher towards the back. */
-export function addBankCrowd(crowd: Builder, at: (d: number, up: number) => Point, to: (d: number, up: number) => Point, u: number, next: () => number) {
-  const white = new THREE.Color('#ffffff')
-  for (const [d, up] of BANK.rows) {
-    if (next() < 0.3) continue
-    const row = Math.floor(next() * CROWD.rows)
-    const [v0, v1] = [1 - (row + 1) / CROWD.rows, 1 - row / CROWD.rows - 0.004]
-    const m = d + (next() - 0.5) * 1.4
-    const v = u + 0.25
-    crowd.quad(at(m, up - 0.05), to(m, up - 0.05), to(m, up + 1.75), at(m, up + 1.75), white, [u, v0, v, v0, v, v1, u, v1])
-  }
+/** People standing and sitting on a grass bank behind the fence, closer together in some places than in others. `from` is metres along it. */
+export function addBankCrowd(crowd: Builder, at: (d: number, up: number) => Point, to: (d: number, up: number) => Point, from: number, next: () => number) {
+  BANK.rows.forEach(([d, up], r) => {
+    const m = d + Math.sin(from * 0.031 + r * 2) * 0.7
+    const [a, b] = [at(m, up - 0.05), to(m, up - 0.05)]
+    const long = Math.hypot(b[0] - a[0], b[2] - a[2])
+    // Groups of friends, with grass between them.
+    const thick = 0.62 + 0.3 * Math.sin(from * 0.043 + r * 1.7) + (next() - 0.5) * 0.2
+    const tall = r % 2 ? 1.45 : 1.72
+    addRow(crowd, a, b, to(m + 0.5, up + tall), at(m + 0.5, up + tall), from, long, 11 + r * 5, { full: Math.max(0.25, Math.min(0.95, thick)) })
+  })
 }
 
 /** The shape of a bank, as metres behind the barrier and metres up, and where the rows of people stand. */
 export const BANK = {
   shape: [[2.5, -0.4], [5, 0.7], [15, 3.1], [18, 3.2], [24, -0.6]],
   rows: [[5.5, 0.75], [8, 1.35], [10.5, 1.95], [13, 2.55], [16, 3.1]],
-}
-
-export function crowdMaterial(theme: Theme) {
-  return new THREE.MeshStandardMaterial({
-    map: crowdTexture(), side: THREE.DoubleSide, alphaTest: 0.45, alphaToCoverage: true, roughness: 0.95,
-    color: theme.sky === 'night' ? '#9a9a9a' : '#c8c8c8',
-  })
 }
 
 /** Whether a stand has a roof: the main straight's do, and the tallest ones. */

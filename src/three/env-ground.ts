@@ -107,8 +107,8 @@ float pools(float dry) {
 }
 `
 
-/** Adds the shared ground shading to a material. `paint` sets diffuseColor, gloss, still and slopes. */
-export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?: string; vertex?: string; head?: string; paint: string }, uniforms: Record<string, { value: unknown }> = {}, options: THREE.MeshStandardMaterialParameters = {}) {
+/** Adds the shared ground shading to a material. `paint` sets diffuseColor, gloss, still and slopes. `sheen` is how much a dry surface shines, from 0 to 1. */
+export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?: string; vertex?: string; head?: string; paint: string; sheen?: number }, uniforms: Record<string, { value: unknown }> = {}, options: THREE.MeshStandardMaterialParameters = {}) {
   const material = new THREE.MeshStandardMaterial({ roughness: 1, ...options })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, look, uniforms)
@@ -129,7 +129,10 @@ export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?
         #endif
         reflectedLight.directDiffuse *= sunlit;
         reflectedLight.directSpecular *= sunlit;
-        reflectedLight.indirectDiffuse *= 1.0 - zone.b * 0.3;`)
+        reflectedLight.indirectDiffuse *= 1.0 - zone.b * 0.3;${own.sheen === undefined ? '' : `
+        float shine = mix(${own.sheen.toFixed(2)}, 1.0, max(still, wet * 0.6));
+        reflectedLight.directSpecular *= shine;
+        reflectedLight.indirectSpecular *= shine;`}`)
   }
   material.customProgramCacheKey = () => `ground ${key}`
   return material
@@ -485,3 +488,28 @@ export function waterMesh(water: Lake[], sea: number | null, area: Area, look: G
 
 export const nightFade = (theme: Theme, away: number) =>
   theme.sky === 'night' ? THREE.MathUtils.lerp(LIT.night, 1, 1 - THREE.MathUtils.smoothstep(away, 25, 130)) : 1
+
+/** All the land as one geometry: it has one material and some of every part is always in view. */
+export function oneLand(parts: readonly THREE.BufferGeometry[]) {
+  const count = parts.reduce((sum, g) => sum + g.getAttribute('position').count, 0)
+  const out = new THREE.BufferGeometry()
+  for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['away', 1], ['brink', 1]] as const) {
+    const all = new Float32Array(count * size)
+    let at = 0
+    for (const g of parts) {
+      // What a part does not have stays 0, as it would be if it were drawn alone.
+      const own = g.getAttribute(name)
+      if (own) all.set(own.array, at)
+      at += g.getAttribute('position').count * size
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(all, size))
+  }
+  const index = new Uint32Array(parts.reduce((sum, g) => sum + g.getIndex()!.count, 0))
+  let [at, first] = [0, 0]
+  for (const g of parts) {
+    for (const k of g.getIndex()!.array) index[at++] = k + first
+    first += g.getAttribute('position').count
+  }
+  out.setIndex(new THREE.BufferAttribute(index, 1))
+  return out
+}
