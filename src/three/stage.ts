@@ -326,7 +326,7 @@ export class Stage {
     this.listen(states)
     const wet = replay.wetness(t)
     this.world.setWet(wet)
-    if (this.light.setTime(t)) this.world.setDark(this.light.dark)
+    if (this.light.setTime(t, !playing || !!waiting)) this.world.setDark(this.light.dark)
     this.light.setWet(wet)
     this.light.follow(camera.position, ...this.shaded(followed))
     this.pits.update(t, camera.position)

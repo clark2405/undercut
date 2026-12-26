@@ -45,6 +45,23 @@ const HOURS: readonly Hour[] = [
 /** Minutes at which the colour of the haze is measured, all before the race. A reflected sky takes longer, so it is made only for those with a whole `sky`. */
 export const MINUTES = HOURS.map((h) => h.minute)
 
+/** How many reflected skies an evening has. */
+export const SKIES = 3
+
+/**
+ * Which reflected sky to make now, if any. Making one can hold up the picture for a moment, so it is done while
+ * nothing moves, and else as late as it can be without a visible change: when a tenth of it is already in the mix.
+ */
+export function nextSky(sky: number, made: readonly number[], idle: boolean): number | null {
+  const [low, high] = [Math.floor(sky), Math.ceil(sky)]
+  const near = Math.round(sky)
+  // After a jump the nearer of the two comes first, and the other one in a later frame.
+  if (!made.includes(low) && !made.includes(high)) return near
+  if (!made.includes(low) && (idle || sky < high - 0.1)) return low
+  if (!made.includes(high) && (idle || sky > low + 0.1)) return high
+  return idle ? ([0, 1, 2].find((i) => i > sky && !made.includes(i)) ?? null) : null
+}
+
 /** How it looks so many minutes after the start. Before the first hour and after the last it stays as it is then. */
 export function hourAt(minute: number): Hour {
   const i = Math.max(0, HOURS.filter((h) => h.minute <= minute).length - 1)

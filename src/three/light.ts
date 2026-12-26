@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Sky } from 'three/addons/objects/Sky.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
-import { type Hour, hourAt, MINUTES } from './evening'
+import { type Hour, hourAt, MINUTES, nextSky, SKIES } from './evening'
 import { SKY, skyOf, type Theme } from './theme'
 
 /** Pixels across the shadow map. */
@@ -9,6 +9,13 @@ const SHADOW = 2048
 const SUN_FAR = 700
 
 /** The sky, the sun or floodlights, the haze, and the light that everything reflects. */
+/** The colour of the haze before and after tone mapping, and how bright white cloud under it is. */
+interface Air {
+  haze: THREE.Color
+  fog: THREE.Color
+  pale: number
+}
+
 export class Light {
   readonly object = new THREE.Group()
   readonly fog = new THREE.FogExp2('#ffffff', 0)
@@ -18,9 +25,12 @@ export class Light {
   private dome: Sky | THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>
   private maker: THREE.PMREMGenerator
   /** The sky at a few steps from dry to wet, all made at the start: making one while driving stops the picture. */
-  private skies: { haze: THREE.Color; fog: THREE.Color; reflected: THREE.WebGLRenderTarget }[] = []
-  /** The haze at every step of an evening. */
-  private air: { haze: THREE.Color; fog: THREE.Color }[] = []
+  private skies: (Air & { reflected: THREE.WebGLRenderTarget })[] = []
+  /** The haze at every step of an evening, and its reflected skies: the first is made at the start and the others one by one, each when nothing else happens or when it is needed. */
+  private air: Air[] = []
+  private nights: THREE.WebGLRenderTarget[] = []
+  /** When the last of them was made. */
+  private last = 0
   private wet = -1
   /** How it looks at this minute of a race that runs into the night, and the reflected sky mixed for it. */
   private hour: Hour | null = null
@@ -50,9 +60,13 @@ export class Light {
     scene.fog = this.fog
     scene.environmentIntensity = look.ambient
     // Where the sun sets during the race there is a sky for every hour instead. It never rains there.
-    if (theme.evening) for (const minute of MINUTES) this.evening(hourAt(minute))
-    else for (const amount of rains ? [0, 0.25, 0.5, 0.75, 1] : [0]) this.skies.push(this.bake(amount))
-    this.maker.dispose()
+    if (theme.evening) {
+      this.cloud(0)
+      const { scene: bare, done } = this.alone()
+      this.air = this.horizon(bare, 0.06, MINUTES.length, (i) => this.paint(hourAt(MINUTES[i]))).map((c) => this.airOf(c, 0, 0.15))
+      done()
+    } else for (const amount of rains ? [0, 0.25, 0.5, 0.75, 1] : [0]) this.skies.push(this.bake(amount))
+    if (!theme.evening) this.maker.dispose()
     this.setTime(0)
     this.setWet(0)
   }
@@ -67,9 +81,10 @@ export class Light {
     this.up.crossVectors(this.direction, this.right)
   }
 
-  /** The seconds since the start of a race that runs into the night. True if the light has changed. */
-  setTime(t: number): boolean {
+  /** The seconds since the start of a race that runs into the night. True if the light has changed. `idle` when nothing moves and a frame may take longer. */
+  setTime(t: number, idle = false): boolean {
     const minute = Math.max(0, t / 60)
+    if (this.theme.evening && this.prepare(hourAt(minute).sky, idle)) this.hour = null
     // Nobody sees the light change in three seconds.
     if (!this.theme.evening || (this.hour && Math.abs(minute - this.hour.minute) < 0.05)) return false
     const h = (this.hour = hourAt(minute))
@@ -79,7 +94,9 @@ export class Light {
     this.turn()
     this.key.color.copy(h.tone)
     this.paint(h)
-    this.reflect(this.skies[Math.floor(h.sky)].reflected, this.skies[Math.ceil(h.sky)].reflected, h.sky % 1, minute)
+    const [from, to] = [this.nights[Math.floor(h.sky)], this.nights[Math.ceil(h.sky)]]
+    // Until the next one is there it goes on with the one it has, and the other way round.
+    this.reflect(from ?? to, to ?? from, h.sky % 1, minute)
     const i = Math.max(0, MINUTES.filter((m) => m <= minute).length - 1)
     const [a, b] = [this.air[i], this.air[Math.min(i + 1, MINUTES.length - 1)]]
     const f = a === b ? 0 : (minute - MINUTES[i]) / (MINUTES[i + 1] - MINUTES[i])
@@ -87,6 +104,19 @@ export class Light {
     if (this.dome instanceof Sky) this.dome.material.uniforms.veil.value.lerpColors(a.haze, b.haze, f)
     this.scene.environmentIntensity = h.ambient
     this.wet = -1
+    return true
+  }
+
+  /** Makes at most one of the reflected skies that are still missing. True if it did, and then the dome has to be set to its hour again. */
+  private prepare(sky: number, idle: boolean): boolean {
+    // The first seconds have enough to do already.
+    const missing = nextSky(sky, Object.keys(this.nights).map(Number), idle && performance.now() - this.last > 2500)
+    if (missing === null) return false
+    const i = MINUTES.findIndex((m) => hourAt(m).sky === missing)
+    this.nights[missing] = this.bake(0, hourAt(MINUTES[i]), this.air[i]).reflected
+    if (Object.keys(this.nights).length === SKIES) this.maker.dispose()
+    if (this.mixed) this.mixed.minute = -1
+    this.last = performance.now()
     return true
   }
 
@@ -184,20 +214,6 @@ export class Light {
     position.copy(target.position).addScaledVector(this.direction, SUN_FAR)
   }
 
-  private evening(hour: Hour) {
-    if (this.skies.length <= hour.sky && hour.sky % 1 === 0) {
-      const sky = this.bake(0, hour)
-      this.skies.push(sky)
-      this.air.push(sky)
-    } else {
-      this.cloud(0)
-      this.paint(hour)
-      const back = this.alone()
-      this.air.push(this.colours(back.scene, 0, hour))
-      back.done()
-    }
-  }
-
   /** The dome by itself, without the sun or the haze, until it is put back. */
   private alone() {
     const { dome } = this
@@ -216,25 +232,25 @@ export class Light {
     return { scene, done }
   }
 
-  private colours(scene: THREE.Scene, amount: number, hour?: Hour) {
+  /** The haze and the fog under a sky with this horizon. */
+  private airOf(haze: THREE.Color, amount: number, dull = 0.4): Air {
     const { theme } = this
-    // Under cloud the horizon itself is far too bright, so take the grey from higher up.
-    const haze = this.horizon(scene, 0.06 + amount * 0.3)
     const grey = haze.r * 0.3 + haze.g * 0.55 + haze.b * 0.15
-    if (theme.sky !== 'night') haze.lerp(new THREE.Color(grey * 1.02, grey, grey * 0.99), hour ? 0.15 : 0.4).multiplyScalar(1 - amount * 0.18)
+    if (theme.sky !== 'night') haze.lerp(new THREE.Color(grey * 1.02, grey, grey * 0.99), dull).multiplyScalar(1 - amount * 0.18)
     // Fog is mixed in after tone mapping, so by day it needs the colour the sky ends up with on screen.
     // At night the whole picture is tone mapped at the end.
     return { haze, fog: new THREE.Color().copy(theme.sky === 'night' ? haze : filmic(haze, this.exposure)), pale: grey * 0.85 }
   }
 
   /** Photographs the sky from the ground, for reflections and for the colour of the haze. */
-  private bake(amount: number, hour?: Hour) {
+  private bake(amount: number, hour?: Hour, known?: Air) {
     this.cloud(amount)
     if (hour) this.paint(hour)
     const { dome, theme } = this
     const look = skyOf(theme)
     const { scene, done } = this.alone()
-    const { haze, fog, pale } = this.colours(scene, amount, hour)
+    // Under cloud the horizon itself is far too bright, so take the grey from higher up.
+    const { haze, fog, pale } = known ?? this.airOf(this.horizon(scene, 0.06 + amount * 0.3)[0], amount)
     if (dome instanceof Sky) {
       dome.material.uniforms.veil.value.copy(haze)
       dome.material.uniforms.veiled.value = 1
@@ -260,41 +276,53 @@ export class Light {
     lamps?.geometry.dispose()
     lamps?.material.dispose()
     done()
-    return { haze, fog, reflected }
+    return { haze, fog, pale, reflected }
   }
 
-  /** The usual colour just above the horizon, before tone mapping. Leaves out the glare round the sun. */
-  private horizon(scene: THREE.Scene, up: number) {
+  /**
+   * The usual colour just above the horizon, before tone mapping, without the glare round the sun: for one sky, or
+   * for as many as `set` can bring up. All are read back at once, since every reading waits for the graphics card.
+   */
+  private horizon(scene: THREE.Scene, up: number, many = 1, set?: (i: number) => void) {
     const { renderer } = this
-    const size = 8
-    const target = new THREE.WebGLRenderTarget(size, size, { type: THREE.FloatType })
+    const [size, sides] = [8, 6]
+    const target = new THREE.WebGLRenderTarget(size * sides, size * many, { type: THREE.FloatType })
+    target.scissorTest = true
     const camera = new THREE.PerspectiveCamera(5, 1, 1, 20000)
-    const pixels = new Float32Array(size * size * 4)
-    const sides = 6
-    const seen: THREE.Color[] = []
-    for (let i = 0; i < sides; i++) {
-      const a = (i / sides) * Math.PI * 2
-      camera.lookAt(Math.sin(a), up, Math.cos(a))
-      renderer.setRenderTarget(target)
-      renderer.render(scene, camera)
-      renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels)
-      const sum = new THREE.Color(0, 0, 0)
-      for (let p = 0; p < pixels.length; p += 4) {
+    for (let sky = 0; sky < many; sky++) {
+      set?.(sky)
+      for (let i = 0; i < sides; i++) {
+        const a = (i / sides) * Math.PI * 2
+        camera.lookAt(Math.sin(a), up, Math.cos(a))
+        target.viewport.set(i * size, sky * size, size, size)
+        target.scissor.copy(target.viewport)
+        renderer.setRenderTarget(target)
+        renderer.render(scene, camera)
+      }
+    }
+    const pixels = new Float32Array(size * sides * size * many * 4)
+    renderer.readRenderTargetPixels(target, 0, 0, size * sides, size * many, pixels)
+    renderer.setRenderTarget(null)
+    target.dispose()
+    return Array.from({ length: many }, (_, sky) => {
+      const seen = Array.from({ length: sides }, () => new THREE.Color(0, 0, 0))
+      for (let y = 0; y < size; y++) for (let x = 0; x < size * sides; x++) {
+        const p = ((sky * size + y) * size * sides + x) * 4
+        const sum = seen[Math.floor(x / size)]
         sum.r += pixels[p]
         sum.g += pixels[p + 1]
         sum.b += pixels[p + 2]
       }
-      seen.push(sum.multiplyScalar(1 / (size * size)))
-    }
-    renderer.setRenderTarget(null)
-    target.dispose()
-    const calm = seen.sort((a, b) => a.g - b.g).slice(0, sides / 2)
-    return calm.reduce((a, b) => a.add(b), new THREE.Color(0, 0, 0)).multiplyScalar(1 / calm.length)
+      const calm = seen.sort((a, b) => a.g - b.g).slice(0, sides / 2)
+      return calm.reduce((a, b) => a.add(b), new THREE.Color(0, 0, 0)).multiplyScalar(1 / calm.length / (size * size))
+    })
   }
 
   dispose() {
     this.key.dispose()
     for (const s of this.skies) s.reflected.dispose()
+    this.nights.forEach((n) => n.dispose())
+    this.maker.dispose()
     this.mixed?.target.dispose()
     ;(this.mixed?.quad.material as THREE.Material | undefined)?.dispose()
     this.mixed?.quad.dispose()
