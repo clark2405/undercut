@@ -508,7 +508,7 @@ export function waterMesh(water: Lake[], sea: number | null, area: Area, look: G
       vec2 u1 = at / 21.0 + clock * vec2(0.011, 0.006), u2 = at / 67.0 - clock * vec2(0.003, 0.005);
       slopes = vec2(texture2D(tone, u1 + vec2(e, 0.0)).a - r1.x, texture2D(tone, u1 + vec2(0.0, e)).a - r1.x) * 0.5
         + vec2(texture2D(tone, u2 + vec2(e, 0.0)).a, texture2D(tone, u2 + vec2(0.0, e)).a) * 0.35 - texture2D(tone, u2).a * 0.35;
-      diffuseColor.rgb = vColor.rgb * (0.8 + 0.4 * texture2D(tone, at / 300.0).a);
+      diffuseColor.rgb = vColor.rgb * (0.8 + 0.4 * texture2D(tone, at / 300.0).a)${theme.evening ? ' * (1.0 - 0.8 * night)' : ''};
       gloss = 0.12;
       zone.b *= 0.5;`,
   }, { clock }, { vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 1.25 })

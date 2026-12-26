@@ -53,6 +53,8 @@ export interface Site {
   seats: Builder
   /** Paint that `build` adds to the land, such as names. */
   marks?: Paint[]
+  /** Banks of lamps with a glow round them. */
+  glows?: (readonly [x: number, y: number, z: number])[]
   bright: number
   night: boolean
   /** Height of the land at a place, and whether anything stands there already. */

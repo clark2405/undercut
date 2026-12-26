@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { Sky } from 'three/addons/objects/Sky.js'
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
+import { type Hour, hourAt, MINUTES } from './evening'
 import { SKY, skyOf, type Theme } from './theme'
 
 /** Pixels across the shadow map. */
@@ -17,7 +19,12 @@ export class Light {
   private maker: THREE.PMREMGenerator
   /** The sky at a few steps from dry to wet, all made at the start: making one while driving stops the picture. */
   private skies: { haze: THREE.Color; fog: THREE.Color; reflected: THREE.WebGLRenderTarget }[] = []
+  /** The haze at every step of an evening. */
+  private air: { haze: THREE.Color; fog: THREE.Color }[] = []
   private wet = -1
+  /** How it looks at this minute of a race that runs into the night, and the reflected sky mixed for it. */
+  private hour: Hour | null = null
+  private mixed: { target: THREE.WebGLRenderTarget; quad: FullScreenQuad; minute: number } | null = null
   private rest = false
   private right = new THREE.Vector3()
   private up = new THREE.Vector3()
@@ -25,8 +32,7 @@ export class Light {
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private theme: Theme, rains: boolean) {
     const look = skyOf(theme)
     this.exposure = look.exposure
-    const [turn, high] = [THREE.MathUtils.degToRad(look.turn), THREE.MathUtils.degToRad(look.high)]
-    this.direction = new THREE.Vector3(Math.cos(high) * Math.sin(turn), Math.sin(high), Math.cos(high) * Math.cos(turn))
+    this.direction = towards(look.turn, look.high)
     this.key = new THREE.DirectionalLight(look.key, look.strength)
     const { shadow } = this.key
     shadow.mapSize.set(SHADOW, SHADOW)
@@ -34,8 +40,7 @@ export class Light {
     shadow.camera.far = SUN_FAR * 2
     shadow.bias = -0.0004
     shadow.normalBias = 0.06
-    this.right.crossVectors(new THREE.Vector3(0, 1, 0), this.direction).normalize()
-    this.up.crossVectors(this.direction, this.right)
+    this.turn()
 
     this.dome = theme.sky === 'night' ? nightSky() : daySky(this.direction, look)
     this.dome.frustumCulled = false
@@ -44,9 +49,79 @@ export class Light {
     this.object.add(this.dome, this.key, this.key.target)
     scene.fog = this.fog
     scene.environmentIntensity = look.ambient
-    for (const amount of rains ? [0, 0.25, 0.5, 0.75, 1] : [0]) this.skies.push(this.bake(amount))
+    // Where the sun sets during the race there is a sky for every hour instead. It never rains there.
+    if (theme.evening) for (const minute of MINUTES) this.evening(hourAt(minute))
+    else for (const amount of rains ? [0, 0.25, 0.5, 0.75, 1] : [0]) this.skies.push(this.bake(amount))
     this.maker.dispose()
+    this.setTime(0)
     this.setWet(0)
+  }
+
+  /** 0 by day, 1 when only the lamps light the land. */
+  get dark() {
+    return this.hour?.dark ?? 0
+  }
+
+  private turn() {
+    this.right.crossVectors(new THREE.Vector3(0, 1, 0), this.direction).normalize()
+    this.up.crossVectors(this.direction, this.right)
+  }
+
+  /** The seconds since the start of a race that runs into the night. True if the light has changed. */
+  setTime(t: number): boolean {
+    const minute = Math.max(0, t / 60)
+    // Nobody sees the light change in three seconds.
+    if (!this.theme.evening || (this.hour && Math.abs(minute - this.hour.minute) < 0.05)) return false
+    const h = (this.hour = hourAt(minute))
+    const look = skyOf(this.theme)
+    // The sun until it has set, and then the floodlights, from where they stand at any night race.
+    this.direction.copy(h.flood > 0 ? towards(SKY.night.turn, SKY.night.high) : towards(look.turn, Math.max(h.sun, 1)))
+    this.turn()
+    this.key.color.copy(h.tone)
+    this.paint(h)
+    this.reflect(this.skies[Math.floor(h.sky)].reflected, this.skies[Math.ceil(h.sky)].reflected, h.sky % 1, minute)
+    const i = Math.max(0, MINUTES.filter((m) => m <= minute).length - 1)
+    const [a, b] = [this.air[i], this.air[Math.min(i + 1, MINUTES.length - 1)]]
+    const f = a === b ? 0 : (minute - MINUTES[i]) / (MINUTES[i + 1] - MINUTES[i])
+    this.fog.color.lerpColors(a.fog, b.fog, f)
+    if (this.dome instanceof Sky) this.dome.material.uniforms.veil.value.lerpColors(a.haze, b.haze, f)
+    this.scene.environmentIntensity = h.ambient
+    this.wet = -1
+    return true
+  }
+
+  /**
+   * Mixes two reflected skies into the one that everything uses, so that it never jumps from one to the next:
+   * all six sides, from the sharpest picture for paint to the softest for tarmac.
+   */
+  private reflect(a: THREE.WebGLRenderTarget, b: THREE.WebGLRenderTarget, f: number, minute: number) {
+    if (this.mixed && Math.abs(minute - this.mixed.minute) < 0.2) return
+    this.mixed ??= { target: a.clone(), minute, quad: new FullScreenQuad(mixer()) }
+    const { target, quad } = this.mixed
+    this.mixed.minute = minute
+    // Marks it as one that is ready for use, as its two sources are.
+    Object.assign(target.texture, { isPMREMTexture: true })
+    const u = (quad.material as THREE.ShaderMaterial).uniforms
+    ;[u.a.value, u.b.value, u.f.value] = [a.texture, b.texture, f]
+    const { width } = target
+    for (let level = 0; level < Math.max(1, target.texture.mipmaps?.length ?? 1); level++) for (let side = 0; side < 6; side++) {
+      ;[u.level.value, u.side.value] = [level, side]
+      target.viewport.set(0, 0, width >> level, width >> level)
+      this.renderer.setRenderTarget(target, side, level)
+      quad.render(this.renderer)
+    }
+    this.renderer.setRenderTarget(null)
+    this.scene.environment = target.texture
+  }
+
+  /** Sets the dome to an hour of the evening. */
+  private paint(h: Hour) {
+    if (!(this.dome instanceof Sky)) return
+    const u = this.dome.material.uniforms
+    u.sunPosition.value.copy(towards(skyOf(this.theme).turn, h.sun))
+    u.keep.value = h.keep
+    u.low.value.copy(h.low)
+    u.high.value.copy(h.high)
   }
 
   set shadows(on: boolean) {
@@ -61,7 +136,7 @@ export class Light {
 
   private shade() {
     // Many masts light a night race, so no single shadow is deep.
-    const dry = this.theme.sky === 'night' ? 0.5 : 1
+    const dry = this.theme.sky === 'night' || this.hour?.flood ? 0.5 : 1
     this.key.shadow.intensity = this.rest ? 0 : dry * (1 - Math.max(this.wet, 0) * 0.55)
   }
 
@@ -78,10 +153,11 @@ export class Light {
     if (Math.abs(amount - this.wet) < 0.01) return
     this.wet = amount
     const look = skyOf(this.theme)
-    this.key.intensity = look.strength * (1 - amount * look.dimmed)
+    this.key.intensity = (this.hour ? this.hour.key + this.hour.flood : look.strength) * (1 - amount * look.dimmed)
     this.shade()
-    this.fog.density = look.haze + amount * 0.0011
+    this.fog.density = (this.hour?.haze ?? look.haze) + amount * 0.0011
     this.cloud(amount)
+    if (this.hour) return
     const step = amount * (this.skies.length - 1)
     const [low, high] = [this.skies[Math.floor(step)], this.skies[Math.ceil(step)]]
     this.fog.color.lerpColors(low.fog, high.fog, step % 1)
@@ -108,28 +184,57 @@ export class Light {
     position.copy(target.position).addScaledVector(this.direction, SUN_FAR)
   }
 
-  /** Photographs the sky from the ground, for reflections and for the colour of the haze. */
-  private bake(amount: number) {
-    this.cloud(amount)
-    const { renderer, dome, theme } = this
-    const look = skyOf(theme)
+  private evening(hour: Hour) {
+    if (this.skies.length <= hour.sky && hour.sky % 1 === 0) {
+      const sky = this.bake(0, hour)
+      this.skies.push(sky)
+      this.air.push(sky)
+    } else {
+      this.cloud(0)
+      this.paint(hour)
+      const back = this.alone()
+      this.air.push(this.colours(back.scene, 0, hour))
+      back.done()
+    }
+  }
+
+  /** The dome by itself, without the sun or the haze, until it is put back. */
+  private alone() {
+    const { dome } = this
     const scene = new THREE.Scene()
     const parent = dome.parent
     const at = dome.position.clone()
     dome.position.set(0, 0, 0)
     scene.add(dome)
     if (dome instanceof Sky) dome.material.uniforms.showSunDisc.value = dome.material.uniforms.veiled.value = 0
+    const done = () => {
+      if (dome instanceof Sky) dome.material.uniforms.showSunDisc.value = dome.material.uniforms.veiled.value = 1
+      dome.position.copy(at)
+      if (parent) parent.add(dome)
+      this.renderer.setRenderTarget(null)
+    }
+    return { scene, done }
+  }
 
+  private colours(scene: THREE.Scene, amount: number, hour?: Hour) {
+    const { theme } = this
     // Under cloud the horizon itself is far too bright, so take the grey from higher up.
     const haze = this.horizon(scene, 0.06 + amount * 0.3)
-    const pale = (haze.r * 0.3 + haze.g * 0.55 + haze.b * 0.15) * 0.85
-    if (theme.sky !== 'night') {
-      const grey = haze.r * 0.3 + haze.g * 0.55 + haze.b * 0.15
-      haze.lerp(new THREE.Color(grey * 1.02, grey, grey * 0.99), 0.4).multiplyScalar(1 - amount * 0.18)
-    }
+    const grey = haze.r * 0.3 + haze.g * 0.55 + haze.b * 0.15
+    if (theme.sky !== 'night') haze.lerp(new THREE.Color(grey * 1.02, grey, grey * 0.99), hour ? 0.15 : 0.4).multiplyScalar(1 - amount * 0.18)
     // Fog is mixed in after tone mapping, so by day it needs the colour the sky ends up with on screen.
     // At night the whole picture is tone mapped at the end.
-    const fog = new THREE.Color().copy(theme.sky === 'night' ? haze : filmic(haze, this.exposure))
+    return { haze, fog: new THREE.Color().copy(theme.sky === 'night' ? haze : filmic(haze, this.exposure)), pale: grey * 0.85 }
+  }
+
+  /** Photographs the sky from the ground, for reflections and for the colour of the haze. */
+  private bake(amount: number, hour?: Hour) {
+    this.cloud(amount)
+    if (hour) this.paint(hour)
+    const { dome, theme } = this
+    const look = skyOf(theme)
+    const { scene, done } = this.alone()
+    const { haze, fog, pale } = this.colours(scene, amount, hour)
     if (dome instanceof Sky) {
       dome.material.uniforms.veil.value.copy(haze)
       dome.material.uniforms.veiled.value = 1
@@ -139,7 +244,7 @@ export class Light {
       new THREE.MeshBasicMaterial({ color: new THREE.Color(theme.ground).multiplyScalar(look.bounce), toneMapped: false }),
     )
     scene.add(ground)
-    const lamps = theme.sky === 'day' ? null : floodlights(theme.sky === 'night' ? 26 : 7)
+    const lamps = theme.sky === 'day' ? null : floodlights(hour?.lamps ?? (theme.sky === 'night' ? 26 : 7))
     if (lamps) scene.add(lamps)
     // Clouds, stands and tarmac send back white light, so shade is not as blue as the bare sky would make it.
     const veil = theme.sky === 'day'
@@ -154,10 +259,7 @@ export class Light {
     ground.material.dispose()
     lamps?.geometry.dispose()
     lamps?.material.dispose()
-    if (dome instanceof Sky) dome.material.uniforms.showSunDisc.value = 1
-    dome.position.copy(at)
-    if (parent) parent.add(dome)
-    renderer.setRenderTarget(null)
+    done()
     return { haze, fog, reflected }
   }
 
@@ -193,6 +295,9 @@ export class Light {
   dispose() {
     this.key.dispose()
     for (const s of this.skies) s.reflected.dispose()
+    this.mixed?.target.dispose()
+    ;(this.mixed?.quad.material as THREE.Material | undefined)?.dispose()
+    this.mixed?.quad.dispose()
     if (this.dome instanceof Sky) this.dome.dispose()
     else {
       this.dome.geometry.dispose()
@@ -200,6 +305,12 @@ export class Light {
     }
     this.object.clear()
   }
+}
+
+/** The way to a light, from its compass bearing and its height over the horizon in degrees. */
+function towards(turn: number, high: number) {
+  const [a, h] = [THREE.MathUtils.degToRad(turn), THREE.MathUtils.degToRad(high)]
+  return new THREE.Vector3(Math.cos(h) * Math.sin(a), Math.sin(h), Math.cos(h) * Math.cos(a))
 }
 
 /** The tone mapping three.js calls ACESFilmic, for a single colour. */
@@ -221,10 +332,16 @@ function daySky(sun: THREE.Vector3, look: (typeof SKY)[keyof typeof SKY]) {
   const sky = new Sky()
   sky.scale.setScalar(10000)
   // Haze gathers at the horizon in the same colour as the fog, so far hills fade into the sky.
-  Object.assign(sky.material.uniforms, { veil: { value: new THREE.Color(0, 0, 0) }, veiled: { value: 0 } })
+  Object.assign(sky.material.uniforms, {
+    veil: { value: new THREE.Color(0, 0, 0) }, veiled: { value: 0 }, keep: { value: 1 }, low: { value: new THREE.Color(0, 0, 0) }, high: { value: new THREE.Color(0, 0, 0) },
+  })
   sky.material.fragmentShader = sky.material.fragmentShader
-    .replace('void main() {', 'uniform vec3 veil;\nuniform float veiled;\nvoid main() {')
-    .replace('gl_FragColor = vec4( texColor, 1.0 );', `texColor = mix(texColor, veil, veiled * exp(-max(direction.y, 0.0) * ${look.veil.toFixed(1)}));\ngl_FragColor = vec4( texColor, 1.0 );`)
+    .replace('void main() {', 'uniform vec3 veil;\nuniform float veiled;\nuniform float keep;\nuniform vec3 low;\nuniform vec3 high;\nvoid main() {')
+    .replace('gl_FragColor = vec4( texColor, 1.0 );', `// The colours of an evening: strongest low over the place where the sun went down.
+vec2 flat2 = normalize(direction.xz + 1e-5), west = normalize(vSunDirection.xz + 1e-5);
+float over = max(direction.y, 0.0);
+texColor = texColor * keep + mix(high, low, exp(-over * 3.2)) * (0.62 + 0.38 * dot(flat2, west));
+texColor = mix(texColor, veil, veiled * exp(-max(direction.y, 0.0) * ${look.veil.toFixed(1)}));\ngl_FragColor = vec4( texColor, 1.0 );`)
   const u = sky.material.uniforms
   u.sunPosition.value.copy(sun)
   u.rayleigh.value = look.rayleigh
@@ -233,6 +350,19 @@ function daySky(sun: THREE.Vector3, look: (typeof SKY)[keyof typeof SKY]) {
   u.cloudCoverage.value = look.clouds
   return sky
 }
+
+/** Copies one side of two cube maps on top of each other. */
+const mixer = () => new THREE.ShaderMaterial({
+  uniforms: { a: { value: null }, b: { value: null }, f: { value: 0 }, level: { value: 0 }, side: { value: 0 } },
+  vertexShader: 'varying vec2 at; void main() { at = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `varying vec2 at; uniform samplerCube a; uniform samplerCube b; uniform float f; uniform float level; uniform int side;
+    void main() {
+      vec3 way = side == 0 ? vec3(1.0, -at.y, -at.x) : side == 1 ? vec3(-1.0, -at.y, at.x) : side == 2 ? vec3(at.x, 1.0, at.y)
+        : side == 3 ? vec3(at.x, -1.0, -at.y) : side == 4 ? vec3(at.x, -at.y, 1.0) : vec3(-at.x, -at.y, -1.0);
+      gl_FragColor = mix(textureLod(a, way, level), textureLod(b, way, level), f);
+    }`,
+  depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
+})
 
 /** A dark sky with the glow of the lights along the horizon. */
 function nightSky() {

@@ -1,0 +1,73 @@
+import * as THREE from 'three'
+import { canvasTexture } from './textures'
+
+/**
+ * A race that starts under a low sun and ends in the dark, by the minute since its start. The road, the stands
+ * and everything on them stay as they are: only the sky and the light on them change.
+ */
+export interface Hour {
+  minute: number
+  /** Degrees of the sun over the horizon. */
+  sun: number
+  /** How much of the blue sky with its clouds is left, and the painted sky over it: its colour at the horizon and high up. */
+  keep: number
+  low: THREE.Color
+  high: THREE.Color
+  /** Strength of the sun, then of the floodlights, which take over once it has set. */
+  key: number
+  flood: number
+  tone: THREE.Color
+  /** Light from the sky, the lamps seen in paint and glass, and the haze. */
+  ambient: number
+  lamps: number
+  haze: number
+  /** 0 by day and 1 when only the lamps light the land. */
+  dark: number
+  /** Which reflected sky it takes. In between two whole numbers those two are mixed. */
+  sky: number
+}
+
+const hour = (minute: number, keep: number, low: [number, number, number], high: [number, number, number], key: number, flood: number, tone: string, ambient: number, lamps: number, haze: number, dark: number, sky: number): Hour =>
+  // The sun goes straight down in the desert: a degree every four minutes and a half.
+  ({ minute, sun: 6.6 - minute * 0.215, keep, low: new THREE.Color(...low), high: new THREE.Color(...high), key, flood, tone: new THREE.Color(tone), ambient, lamps, haze, dark, sky })
+
+/** Five in the afternoon in Abu Dhabi, early in December: the sun sets half an hour into the race. */
+const HOURS: readonly Hour[] = [
+  hour(0, 0.62, [0.92, 0.46, 0.15], [0.22, 0.13, 0.09], 6.6, 0, '#ffae6c', 0.86, 7, 0.0003, 0, 0),
+  hour(16, 0.45, [1.15, 0.45, 0.12], [0.38, 0.15, 0.08], 5.8, 0, '#ff9850', 0.86, 9, 0.00034, 0.08, 0.55),
+  hour(28.6, 0.25, [1, 0.3, 0.08], [0.28, 0.1, 0.07], 0.6, 0, '#ff8a48', 0.95, 13, 0.0004, 0.35, 1),
+  hour(30.6, 0.2, [0.85, 0.24, 0.065], [0.22, 0.08, 0.06], 0, 0, '#ff8a48', 0.95, 14, 0.00042, 0.45, 1.16),
+  hour(46, 0.06, [0.3, 0.07, 0.025], [0.09, 0.028, 0.02], 0, 1.7, '#fff3e2', 0.76, 18, 0.0006, 0.85, 1.76),
+  hour(64, 0, [0.085, 0.024, 0.016], [0.013, 0.007, 0.01], 0, 2.35, '#f6f6ff', 0.55, 21, 0.0008, 1, 2),
+  hour(88, 0, [0.044, 0.024, 0.024], [0.0045, 0.0045, 0.0085], 0, 2.4, '#f4f6ff', 0.52, 21, 0.0008, 1, 2),
+]
+
+/** Minutes at which the colour of the haze is measured, all before the race. A reflected sky takes longer, so it is made only for those with a whole `sky`. */
+export const MINUTES = HOURS.map((h) => h.minute)
+
+/** How it looks so many minutes after the start. Before the first hour and after the last it stays as it is then. */
+export function hourAt(minute: number): Hour {
+  const i = Math.max(0, HOURS.filter((h) => h.minute <= minute).length - 1)
+  const [a, b] = [HOURS[i], HOURS[Math.min(i + 1, HOURS.length - 1)]]
+  const f = b === a ? 0 : Math.max(0, (minute - a.minute) / (b.minute - a.minute))
+  const mix = (p: number, q: number) => p + (q - p) * f
+  const blend = (p: THREE.Color, q: THREE.Color) => p.clone().lerp(q, f)
+  return {
+    minute, sun: mix(a.sun, b.sun), keep: mix(a.keep, b.keep), low: blend(a.low, b.low), high: blend(a.high, b.high),
+    key: mix(a.key, b.key), flood: mix(a.flood, b.flood), tone: blend(a.tone, b.tone),
+    ambient: mix(a.ambient, b.ambient), lamps: mix(a.lamps, b.lamps), haze: mix(a.haze, b.haze), dark: mix(a.dark, b.dark), sky: mix(a.sky, b.sky),
+  }
+}
+
+/** The glow round banks of lamps, which grows as it gets dark: one soft disc each, all drawn in one go. */
+export function halos(at: readonly (readonly [number, number, number])[]) {
+  const map = canvasTexture(64, 64, (ctx) => {
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+    for (const [stop, a] of [[0, 1], [0.12, 0.6], [0.3, 0.2], [0.6, 0.05], [1, 0]]) g.addColorStop(stop, `rgba(255, 246, 226, ${a})`)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 64, 64)
+  })
+  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at.flat(), 3))
+  // Haze would paint the whole square of each disc.
+  return new THREE.Points(geometry, new THREE.PointsMaterial({ map, size: 15, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }))
+}

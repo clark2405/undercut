@@ -5,7 +5,7 @@ import { addBuilding, addSkyline, type Block, builtMaterial, carved, fit, sphere
 import { crowdMaterial, crowdShadow } from './crowd'
 import { Onlookers, seated } from './onlookers'
 import { crisp, paintGeometry, paintMaterial, pieces } from './ground-paint'
-import { asMap, ownOf, type Paint, paintTexture, type Planted, type Own } from './circuits/own'
+import { asMap, ownOf, type Paint, paintTexture, type Planted, type Own, type Site } from './circuits/own'
 import { buildCrossings, crossings, narrowed } from './env-bridge'
 import { Fronts } from './facades'
 import { addBridges, addTown, farArea, farLand, type Span, wetAt } from './env-far'
@@ -25,6 +25,7 @@ import { raceStands } from './race-stands'
 import { addRoadside, lower } from './roadside'
 import { random } from './textures'
 import type { Theme } from './theme'
+import { halos } from './evening'
 
 /** Land drawn beyond the outermost bits of track, in metres. */
 const MARGIN = 550
@@ -64,6 +65,7 @@ export class World {
   /** Catch fences by 8 m square. */
   private fences = new Map<string, Rail[]>()
   private look: GroundLook
+  private halos: ReturnType<typeof halos> | null = null
   private place: Place
   private strip: Strip
   private barriers: Barriers
@@ -225,13 +227,14 @@ export class World {
 
     const next = random(9)
     const names: Paint[] = []
+    const glows: NonNullable<Site['glows']> = []
     const traps = scenery.sand.map((ring) => {
       const pts = outline(ring)
       return { pts, box: new THREE.Box2().setFromPoints(pts) }
     })
     const spot = new THREE.Vector2()
     const gravel = (x: number, z: number) => traps.some((t) => t.box.containsPoint(spot.set(x, z)) && inside(t.pts, x, z))
-    const plot = { course, gravel, out: town, lamps, seats, marks: names, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
+    const plot = { course, gravel, out: town, lamps, seats, marks: names, glows, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
     let landmark: THREE.Mesh | null = null
     for (const house of houses) {
       if (slug === 'las-vegas' && house.h === 112 && fit(house.pts).long > 150) landmark = sphereMesh(house, this.clock)
@@ -313,6 +316,7 @@ export class World {
     if (crowd) [this.sitting, crowd.customDepthMaterial] = [seated(crowd.geometry), crowdShadow()]
     const people = crowd && new Onlookers(crowd.geometry, night, this.place.fans)
     if (landmark) this.put(landmark, false)
+    if (glows.length) this.object.add((this.halos = halos(glows)))
     const dressed = fronts?.meshes(this.look.wet, this.look)
     // Railings are too thin for their shadows to be missed.
     if (dressed) {
@@ -357,6 +361,14 @@ export class World {
   /** Things others have built here, which cameras have to look past too. */
   obstruct(solids: { pts: THREE.Vector2[]; base: number; h: number }[]) {
     for (const s of solids) this.blocks.push({ ...s, away: s.pts.map((p) => this.course.survey(p.x, p.y).away), box: new THREE.Box2().setFromPoints(s.pts) })
+  }
+
+  /** 0 is by day, 1 when only the lamps along the road light the land, for a race that runs into the night. */
+  setDark(amount: number) {
+    // The long shadows on the land fade with the sun, and what is far from the lamps goes dark.
+    this.look.shade.value = 0.86 - 0.61 * amount
+    this.look.night.value = amount * 0.86
+    if (this.halos) this.halos.material.opacity = 0.3 + 0.7 * amount
   }
 
   /** 0 is dry, 1 is soaked. */
