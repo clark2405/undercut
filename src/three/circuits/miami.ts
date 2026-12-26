@@ -309,7 +309,7 @@ function stadium(site: Site): Span[] {
       k.beam([px, EYE, pz], bow((i + 1) / 14), 0.35, WHITE)
     }
     k.prism(ellipse(0, s * 82, 34, 13), 44.6, 0.5, '#5a5148')
-    write(site, 'MIAMI', 11, '#c98f35', (u, v) => k.at([u * -s, 45.4, s * (87.5 - v)]))
+    write(site, 'MIAMI', 11, '#c98f35', (u, v) => k.at([u * s, 45.4, s * (87.5 - v)]))
   }
   // Spires of white steel, with a ring at the foot where they go through the canopy.
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
