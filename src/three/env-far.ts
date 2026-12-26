@@ -54,7 +54,7 @@ const pick = <T,>(list: T[], next: () => number) => list[Math.floor(next() * lis
 /** The real buildings of the town around, as plain blocks with windows. */
 export function addTown(out: Builder, far: Surroundings, course: Course, place: Place, theme: Theme, free: (x: number, z: number) => boolean, room: (pts: THREE.Vector2[]) => THREE.Vector2[][]) {
   const next = random(61)
-  const dark = theme.sky === 'night' ? 0.17 : 0.62
+  const dark = theme.sky === 'night' ? 0.17 : place.pale ?? 0.62
   const box = new THREE.Box2()
   const at = new THREE.Vector2()
   far.buildings.forEach(({ p, h, b = 0 }, n) => {
@@ -67,7 +67,9 @@ export function addTown(out: Builder, far: Surroundings, course: Course, place: 
     // On a slope the map's height is not enough to clear the uphill side.
     const [low, top] = [b ? base + b : base - 6, highest - base > 3 ? Math.max(base + h, highest + Math.min(h, 7)) : base + h]
     const sort = h > 32 ? place.walls.tall : h > 13 ? place.walls.middle : place.walls.low
-    const layer = pick(sort, next)
+    const drawn = pick(sort, next)
+    // Where tall ones stand in one row, neighbours never look the same.
+    const layer = place.tops && h > 13 ? sort[n % sort.length] : drawn
     const shade = new THREE.Color(pick(place.paint, next)).multiplyScalar(dark * (0.85 + next() * 0.25))
     out.kind = layerOf(layer === 'shed' ? 'plain' : layer)
     // Each building has its own stretch of the wall texture, so that its lit windows are its own.
@@ -82,7 +84,20 @@ export function addTown(out: Builder, far: Surroundings, course: Course, place: 
     })
     out.kind = layerOf('plain')
     const lid = new THREE.Color(place.tiles && h < 16 ? place.tiles : '#8a8b89').multiplyScalar(dark * 0.95)
-    for (const pts of parts) for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(pts, [])) out.triangle([pts[k].x, top, pts[k].y], [pts[j].x, top, pts[j].y], [pts[i].x, top, pts[i].y], lid)
+    const flat = (pts: THREE.Vector2[], y: number, color: THREE.Color) => {
+      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(pts, [])) out.triangle([pts[k].x, y, pts[k].y], [pts[j].x, y, pts[j].y], [pts[i].x, y, pts[i].y], color)
+    }
+    for (const pts of parts) flat(pts, top, lid)
+    if (!place.tops || h < 20 || parts.length > 1 || course.survey(at.x, at.y).away > place.tops) return
+    // What stands back from the edge above: a top floor behind a terrace, or a room for the lifts.
+    const [size, up, color] = [[0.8, 3.4, shade], [0.45, 4.2, lid.clone().multiplyScalar(1.2)], [0.55, 2.8, shade.clone().multiplyScalar(0.7)]][n % 3] as [number, number, THREE.Color]
+    const ring = whole.filter((_, i) => i % Math.ceil(whole.length / 6) === 0).map((q) => new THREE.Vector2(at.x + (q.x - at.x) * size, at.y + (q.y - at.y) * size))
+    if (!ring.every((q) => inside(whole, q.x, q.y))) return
+    ring.forEach((q, i) => {
+      const r = ring[(i + 1) % ring.length]
+      out.quad([r.x, top, r.y], [q.x, top, q.y], [q.x, top + up, q.y], [r.x, top + up, r.y], color)
+    })
+    flat(ring, top + up, lid)
   })
 }
 

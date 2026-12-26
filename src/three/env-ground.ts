@@ -349,13 +349,35 @@ export function planTexture(area: Area, scenery: Scenery, theme: Theme, place: P
   return texture
 }
 
+/** For each corner of the grid less than a cell from a shore: how far it is, and how high the water stands there. */
+function shores(area: Area, water: Lake[]): Map<number, [far: number, flood: number]> {
+  const out = new Map<number, [number, number]>()
+  const [w, d] = [area.w / CELLS, area.d / CELLS]
+  // As far as one corner can be from the next across the shore.
+  const reach = Math.hypot(w, d)
+  for (const { pts, level } of water) pts.forEach((a, n) => {
+    const b = pts[(n + 1) % pts.length]
+    const [dx, dz] = [b.x - a.x, b.y - a.y]
+    const cells = (p: number, q: number, from: number, size: number) => [Math.max(0, Math.ceil((Math.min(p, q) - reach - from) / size)), Math.min(CELLS, Math.floor((Math.max(p, q) + reach - from) / size))]
+    const [[i0, i1], [j0, j1]] = [cells(a.x, b.x, area.x0, w), cells(a.y, b.y, area.z0, d)]
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const [x, z] = [area.x0 + i * w - a.x, area.z0 + j * d - a.y]
+      const f = THREE.MathUtils.clamp((x * dx + z * dz) / (dx * dx + dz * dz || 1), 0, 1)
+      const [far, k] = [Math.hypot(x - dx * f, z - dz * f), j * (CELLS + 1) + i]
+      if (far < reach && far < (out.get(k)?.[0] ?? Infinity)) out.set(k, [far, level])
+    }
+  })
+  return out
+}
+
 /** The land near the track, with `away` holding the distance to the road at each corner. */
-export function terrain(course: Course, area: Area, water: Lake[], level: (x: number, z: number, y: number) => number) {
+export function terrain(course: Course, area: Area, water: Lake[], level: (x: number, z: number, y: number) => number, slope = false) {
   const g = new THREE.PlaneGeometry(area.w, area.d, CELLS, CELLS)
   g.rotateX(-Math.PI / 2)
   g.translate(area.x0 + area.w / 2, 0, area.z0 + area.d / 2)
   const p = g.getAttribute('position')
   const away = new Float32Array(p.count)
+  const edge = slope ? shores(area, water) : null
   for (let i = 0; i < p.count; i++) {
     const [x, z] = [p.getX(i), p.getZ(i)]
     const s = course.survey(x, z)
@@ -367,6 +389,9 @@ export function terrain(course: Course, area: Area, water: Lake[], level: (x: nu
     }
     const lake = s.away > 18 && water.find((w) => inside(w.pts, x, z))
     if (lake) y = Math.min(y, lake.level - 1.5)
+    // Heights that go by the distance to the shore make the grid cross the water right on its outline.
+    const shore = s.away > 18 && edge?.get(i)
+    if (shore) y = lake ? shore[1] - 0.05 - 0.12 * shore[0] : Math.min(y, shore[1] + 0.12 * shore[0])
     p.setY(i, y)
     away[i] = s.away
   }

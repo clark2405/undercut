@@ -280,7 +280,7 @@ export class World {
     const coat = soft.length ? paintTexture(course, soft) : undefined
     const land = landMaterial(this.look, this.place, coat)
     const { road, verge } = buildRoad(course, this.strip, lane, pitTar(slug))
-    const plain = terrain(course, area, this.place.quay ? [] : this.water, this.level)
+    const plain = terrain(course, area, this.place.quay ? [] : this.water, this.level, this.place.slope)
     const ground = this.add(oneLand([plain, verge, ...(bank ? [bank] : []), ...(far ? [farLand(course, far, area, wet, this.place.slopes === undefined ? undefined : new THREE.Color(this.place.slopes))] : []), beyond.geometry]), land, false)!
     // The verge covers the open land beside the road, so paint only needs to lie on one of them there.
     const hidden = (x: number, y: number, z: number) => this.strip.covers(x, y, z)

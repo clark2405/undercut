@@ -521,6 +521,10 @@ export class PitBuilding {
         shell.box([(s * wide) / 2, 1.1, 0.7], [0.05, 1.3, 1.1], look.color)
       }
       shell.box([0, 2.78, 0.68], [wide + 0.3, 0.1, 1.55], '#2a2d32')
+      // From above: pale panels with seams between them, one in the team's colour, a cooler and a dish.
+      for (let i = 0; i < 4; i++) shell.box([((i - 1.5) * (wide + 0.1)) / 4, 2.845, 0.68], [(wide + 0.1) / 4 - 0.1, 0.03, 1.36], i === 1 ? look.color : '#c3c8ca')
+      shell.box([wide * 0.36, 2.98, 0.8], [0.9, 0.26, 0.7], '#8d9397')
+      small.drum([-wide * 0.38, 3, 0.75], 0.26, 0.3, '#eceeee', 10)
       shell.box([0, 2.74, 1.47], [wide + 0.3, 0.3, 0.05], look.color)
       shell.box([0, 2.74, -0.1], [wide + 0.3, 0.3, 0.05], look.color)
       const seats = Math.max(3, Math.floor(wide / 1.05))

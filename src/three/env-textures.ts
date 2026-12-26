@@ -171,7 +171,7 @@ export function groundTextures() {
 
 /** What each layer of the building texture is. The order matches PAINT below. */
 export const LAYERS = [
-  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'seats', 'hut', 'door', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5', 'ads6', 'ads7',
+  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'seats', 'hut', 'door', 'bands', 'grid', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5', 'ads6', 'ads7',
 ] as const
 export type Layer = (typeof LAYERS)[number]
 export const layerOf = (l: Layer) => LAYERS.indexOf(l)
@@ -291,6 +291,26 @@ const PAINT: Record<Layer, (ctx: CanvasRenderingContext2D, pane: Pane, next: () 
       box(ctx, '#aab4b8', 0, y + 82, 256, 30)
       for (let x = 0; x < 256; x += 8) box(ctx, '#dfe4e5', x, y + 82, 2, 30)
       box(ctx, '#f6f6f3', 0, y + 80, 256, 4)
+    }
+  },
+  // Modern flats and offices: long white bands with a ribbon of light glass between them.
+  bands: (ctx, pane) => {
+    fill(ctx, '#ffffff')
+    for (const y of [0, 128]) {
+      for (let x = 0; x < 4; x++) pane(x * 64 + 2, y + 34, 60, 50, x % 3 ? '#7d92a0' : '#92a5b0')
+      box(ctx, 'rgba(0,0,0,.22)', 0, y + 30, 256, 6)
+      box(ctx, '#dde1e2', 0, y + 84, 256, 3)
+      box(ctx, 'rgba(0,0,0,.08)', 0, y + 122, 256, 3)
+    }
+  },
+  // A pale wall with one square window to each bay, set in a deep frame.
+  grid: (ctx, pane) => {
+    fill(ctx, '#ffffff')
+    grime(ctx, 9)
+    for (const y of [0, 128]) for (let x = 0; x < 4; x++) {
+      box(ctx, '#c9ccca', x * 64 + 13, y + 28, 38, 66)
+      pane(x * 64 + 17, y + 34, 31, 58, '#5f7482')
+      box(ctx, '#eef0ef', x * 64 + 31, y + 34, 2, 58)
     }
   },
   // Concrete frames with bands of windows.

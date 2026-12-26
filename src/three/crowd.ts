@@ -64,7 +64,8 @@ export interface Deck {
   /** Slices between two flights of stairs, and the colour of those. */
   stairs: number
   stair: THREE.Color
-  people: (row: number) => Row
+  /** Who sits in a row, `along` metres from the start. */
+  people: (row: number, along: number) => Row
   next: () => number
 }
 
@@ -122,7 +123,7 @@ export function addDeck(out: Builder, crowd: Builder, { slices, along, at, rows,
           out.quad(at(i, back + step * 0.42, up), at(j, back + step * 0.42, up), at(j, back + step * 0.78, up + 0.86), at(i, back + step * 0.78, up + 0.86), color, [u, 0, v, 0, v, 1, u, 1])
           i = j
         }
-        addRow(crowd, at(a, back + step * 0.12, up), at(b, back + step * 0.12, up), at(b, back + step * 0.72, up + CROWD.tall), at(a, back + step * 0.72, up + CROWD.tall), who[0], who[1], seeds[r], people(r))
+        addRow(crowd, at(a, back + step * 0.12, up), at(b, back + step * 0.12, up), at(b, back + step * 0.72, up + CROWD.tall), at(a, back + step * 0.72, up + CROWD.tall), who[0], who[1], seeds[r], people(r, (m + n) / 2))
       }
     }
   }

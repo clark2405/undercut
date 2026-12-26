@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { circuitSlug } from '../../engine/circuit'
 import { Course } from '../../engine/course'
 import { loadFromDisk } from '../../engine/testing'
+import { layerOf } from '../env-textures'
 import { Builder } from '../mesh'
 import { ownOf, type Site } from './own'
 
@@ -31,6 +32,27 @@ describe('circuits built from race-week parts', () => {
       })
     }
     for (const [x, z, size] of own.trees?.(course) ?? []) expect(Number.isFinite(x + z) && size > 0.2 && size < 2.2).toBe(true)
+  })
+
+  it.each(RACES)('leave seats free round the last corners, and the back of the stand open, in %s', async (id) => {
+    const { own, course } = await load(id)
+    const [main] = own.stands!(course, []).sort((a, b) => b.plan.runs[0].length - a.plan.runs[0].length)
+    const [out, crowd] = [new Builder(), new Builder()]
+    main.plan.own!(out, crowd, 1)
+    const g = crowd.build()
+    const [at, kinds] = [g.getAttribute('position'), g.getAttribute('kind')]
+    // Hundredths of the seats in each stretch of a row that are empty.
+    const empty = (from: number, to: number) => {
+      const found: number[] = []
+      for (let i = 0; i < at.count; i++) {
+        const { progress } = course.survey(at.getX(i), at.getZ(i))
+        if (progress > from && progress < to) found.push(Math.floor(kinds.getX(i)))
+      }
+      return found.reduce((sum, k) => sum + k, 0) / found.length
+    }
+    expect(empty(0.87, 0.905)).toBeGreaterThan(50)
+    expect(empty(0.93, 0.965)).toBeLessThan(10)
+    expect(new Set(out.build().getAttribute('kind').array)).not.toContain(layerOf('truss'))
   })
 
   it.each(RACES)('hang nothing low over the road in %s', async (id) => {

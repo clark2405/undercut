@@ -19,6 +19,9 @@ export interface Block {
   from?: number
 }
 
+/** The first board comes after the last wall. */
+const BOARDS = (layerOf('ads0') - 0.5).toFixed(1)
+
 /** One material for everything that is built. `kind` picks the surface, and glass reflects or lights up. */
 export function builtMaterial(theme: Theme, wet: { value: number }) {
   const layers = { value: facadeTexture() }
@@ -42,14 +45,14 @@ export function builtMaterial(theme: Theme, wet: { value: number }) {
         float which = floor(vLayer + 0.5);
         vec4 wall = texture(layers, vec3(vWall, which));
         pane = 1.0 - wall.a;
-        float homes = step(0.5, which) * max(step(which, 7.5), step(15.5, which) * step(which, 17.5));
+        float homes = step(0.5, which) * max(step(which, 7.5), step(15.5, which) * step(which, ${BOARDS}));
         // Paint colours the walls and not the glass, and walls are darker near the ground.
         diffuseColor.rgb = wall.rgb * mix(vColor.rgb, vec3(1.0), pane * homes);
         diffuseColor.rgb *= mix(1.0, 0.6 + 0.4 * smoothstep(-0.05, 0.4, vWall.y), homes);
         // From behind, a board is bare metal and not a name in mirror writing.
         vec2 across = dFdx(vWall), upward = dFdy(vWall);
-        float board = step(17.5, which) * step(0.0, across.x * upward.y - across.y * upward.x);
-        if (which > 17.5) diffuseColor.rgb = mix(vec3(0.2, 0.21, 0.22), diffuseColor.rgb, board);
+        float board = step(${BOARDS}, which) * step(0.0, across.x * upward.y - across.y * upward.x);
+        if (which > ${BOARDS}) diffuseColor.rgb = mix(vec3(0.2, 0.21, 0.22), diffuseColor.rgb, board);
         diffuseColor.rgb *= 1.0 - 0.22 * wet;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.86, 0.5, wet), 0.09, pane);\nif (which == 8.0) roughnessFactor = 0.46;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pane * homes * 0.55;\nif (which == 8.0) metalnessFactor = 0.55;')
@@ -197,7 +200,7 @@ export function addBuilding(out: Builder, lamps: Builder, b: Block, place: Place
   if (layer === 'shed') layer = 'door'
   // Low buildings by a track are one storey: the file gives most of them the same guessed height.
   const h = small ? Math.min(b.h, 3.1 + next() * 0.7) : b.h
-  const shade = new THREE.Color(pick(place.paint, next)).multiplyScalar((theme.sky === 'night' ? 0.27 : 0.62) * nightFade(theme, near))
+  const shade = new THREE.Color(pick(place.paint, next)).multiplyScalar((theme.sky === 'night' ? 0.27 : place.pale ?? 0.62) * nightFade(theme, near))
   const top = b.base + h
   const box = fit(b.pts)
   const pitched = place.tiles !== null && (layer === 'house' || (small && next() < 0.7)) && h < 16 && size < 700 && box.fills > 0.86

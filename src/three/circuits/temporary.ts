@@ -45,16 +45,15 @@ export interface Tribune {
   pitch?: number
   /** Colour of the seats at `along` metres from its start, for a row from 0 at the front to 1 at the back. */
   seats: (along: number, row: number) => string
-  /** How many of the seats are taken, from 0 to 1. */
-  full: number
+  /** How many of the seats are taken, from 0 to 1, everywhere or by place like their colours. */
+  full: number | ((along: number, row: number) => number)
   /** Colours that a share of the people here wear, on top of what the whole circuit wears (`fans` in env-places.ts). */
   shirts?: string[]
   share?: number
-  /** The foot of the front, the steps between the blocks, and the back and ends. */
+  /** The foot of the front, the steps between the blocks, and the scaffolding that shows at the back and the ends. */
   skirt: string
   steps?: string
   back: string
-  layer?: Layer
   stairs?: number
   roof?: Roof
   bright: number
@@ -62,7 +61,7 @@ export interface Tribune {
 }
 
 /** Rows of seats on steps with stairs up through them, over open scaffolding, with people, and a roof on posts if it has one. */
-export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, pitch = 1.25, seats, full, shirts, share = 0.35, skirt, steps = '#b9bdc0', back, layer = 'truss', stairs = 3, roof, bright, next }: Tribune) {
+export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, pitch = 1.25, seats, full, shirts, share = 0.35, skirt, steps = '#b9bdc0', back, stairs = 3, roof, bright, next }: Tribune) {
   const c = (hex: string, by = 1) => new THREE.Color(hex).multiplyScalar(bright * by)
   const deep = run.reduce((m, s) => m + s.near.distanceTo(s.far), 0) / run.length
   const rows = Math.max(3, Math.round(deep / pitch))
@@ -76,10 +75,11 @@ export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, 
     return [x + (p - x) * g, y, z + (r - z) * g]
   }
   const height = (f: number) => first + rise * (0.86 * f + 0.14 * f * f)
-  const [front, rail, frame, stair, hollow, fans] = [c(skirt), c('#aeb3b6'), c(back), c(steps), c(steps, 0.3), shirts?.map((s) => new THREE.Color(s))]
+  const [front, rail, frame, inner, stair, hollow, fans] = [c(skirt), c('#c4c9cb'), c(back), c(back, 0.75), c(steps), c(steps, 0.45), shirts?.map((s) => new THREE.Color(s))]
   const paints = new Map<string, THREE.Color>()
   const seat = (hex: string) => paints.get(hex) ?? paints.set(hex, c(hex, 1.1)).get(hex)!
   const top = first + rise
+  const beam = (a: Point, b: Point, wide = 0.1, color = frame) => out.quad([a[0], a[1] - wide / 2, a[2]], [b[0], b[1] - wide / 2, b[2]], [b[0], b[1] + wide / 2, b[2]], [a[0], a[1] + wide / 2, a[2]], color)
   let along = 0
   const ways = [0]
   for (let i = 0; i + 1 < run.length; i++) {
@@ -88,9 +88,21 @@ export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, 
     out.quad(at(i, 0, -2), at(i + 1, 0, -2), at(i + 1, 0, first), at(i, 0, first), front)
     // A rail along the front row.
     out.quad(at(i, 0, first + 0.85), at(i + 1, 0, first + 0.85), at(i + 1, 0, first + 0.95), at(i, 0, first + 0.95), rail)
-    const [u, v] = [along / 4, (along + long) / 4]
-    out.kind = layerOf(layer)
-    out.quad(at(i + 1, 1, -2), at(i, 1, -2), at(i, 1, top + 1.2), at(i + 1, 1, top + 1.2), frame, [v, 0, u, 0, u, top / 4, v, top / 4])
+    if (i % stairs === 0) beam(at(i, 0, first + 1.2), at(i, 1, top + 1.2), 0.09, rail)
+    // From behind one looks in among the scaffolding, up to the dark underside of the floor.
+    beam(at(i, 0.3, height(0.3) - 0.35), at(i, 1, top - 0.35), 0.3, inner)
+    const [a, b, e] = [at(i, 1, 0), at(i, 0, 0), at(i + 1, 1, 0)]
+    // Turned half way, one slip shows from the back and from the side.
+    const [ex, ez] = [((e[0] - a[0]) / long + (b[0] - a[0]) / deep) * 0.05, ((e[2] - a[2]) / long + (b[2] - a[2]) / deep) * 0.05]
+    for (const [f, tall, n] of [[1, top + 1.1, 2], [0.7, height(0.7), 2], [0.4, height(0.4), 1]]) for (let k = 0; k < n; k++) {
+      const [x, , z] = at(i + k / n, f, 0)
+      out.quad([x - ex, base - 2, z - ez], [x + ex, base - 2, z + ez], [x + ex, base + tall, z + ez], [x - ex, base + tall, z - ez], f === 1 ? frame : inner)
+    }
+    for (let h = 2; h < top - 1; h += 3) beam(at(i, 1, h), at(i + 1, 1, h))
+    for (const h of [top + 0.55, top + 1.05]) beam(at(i, 1, h), at(i + 1, 1, h), 0.08)
+    beam(at(i, 0.7, height(0.7) * 0.55), at(i + 1, 0.7, height(0.7) * 0.55), 0.1, inner)
+    beam(at(i, 1, i % 2 ? 0.2 : top - 0.6), at(i + 1, 1, i % 2 ? top - 0.6 : 0.2))
+    beam(at(i, 1, height(0.4) * 0.6), at(i, 0.4, height(0.4) * 0.6), 0.1, inner)
     along += long
     ways.push(along)
   }
@@ -101,10 +113,22 @@ export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, 
     rise: (r) => height(r / rows) - first,
     seat: (m, row) => seat(seats(m, row)),
     floor: hollow,
-    people: () => ({ full, ...(fans?.length && { fans: fans[Math.floor(next() * fans.length)], share }) }),
+    people: (r, m) => ({ full: typeof full === 'number' ? full : full(m, r / (rows - 1)), ...(fans?.length && { fans: fans[Math.floor(next() * fans.length)], share }) }),
   })
-  out.kind = layerOf(layer)
-  for (const i of [0, run.length - 1]) out.quad(at(i, 0, -2), at(i, 1, -2), at(i, 1, top + 1.1), at(i, 0, first + 0.9), frame, [0, 0, deep / 4, 0, deep / 4, top / 4, 0, first / 4])
+  // The ends: the edge of the floor, a handrail, and the frames that carry it.
+  out.kind = layerOf('plain')
+  for (const i of [0, run.length - 1]) {
+    for (const [f, g] of [[0, 0.5], [0.5, 1]]) out.quad(at(i, f, height(f) - 0.45), at(i, g, height(g) - 0.45), at(i, g, height(g) + 0.3), at(i, f, height(f) + 0.3), inner)
+    for (const h of [0.75, 1.2]) beam(at(i, 0, first + h), at(i, 1, top + h), 0.08, rail)
+    const bays = Math.max(3, Math.round(deep / 3))
+    for (let k = 1; k <= bays; k++) {
+      const f = k / bays
+      out.quad(at(i, f - 0.05 / deep, -2), at(i, f + 0.05 / deep, -2), at(i, f + 0.05 / deep, height(f) + 1.2), at(i, f - 0.05 / deep, height(f) + 1.2), frame)
+      const low = height(f - 1 / bays)
+      if (low > 2) beam(at(i, f - 1 / bays, 0.2), at(i, f, Math.min(low, 6)))
+    }
+    for (let h = 2; h < top - 1; h += 2.6) beam(at(i, Math.min(1, Math.max(0, (h - first) / rise + 0.06)), h), at(i, 1, h))
+  }
   if (!roof) return
   const { from, to, up, lift = 0, thick = 0.4, posts } = roof
   const under = (f: number) => top + up + lift * ((to - f) / (to - from))
@@ -135,7 +159,7 @@ export function tribune(out: Builder, crowd: Builder, { run, base, first, rise, 
       const [y0, y1] = [base + foot - 0.5, base + under(f) + 0.1]
       for (const [ex, ez] of [[dx, dz], [-dz, dx]]) out.quad([x - (ex * wide) / 2, y0, z - (ez * wide) / 2], [x + (ex * wide) / 2, y0, z + (ez * wide) / 2], [x + (ex * wide) / 2, y1, z + (ez * wide) / 2], [x - (ex * wide) / 2, y1, z - (ez * wide) / 2], steel)
       // Arms that spread out under the roof.
-      if (posts.fork) for (const s of [-1, 1]) {
+      if (posts.fork && f === posts.at[0]) for (const s of [-1, 1]) {
         const low = base + under(f) - 2
         for (const [ex, ez, o] of [[dx, dz, 2], [-dz, dx, 2]]) {
           const p = (k: number, y: number, t: number): Point => [x + ex * k * s, y + t, z + ez * k * s]

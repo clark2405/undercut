@@ -6,7 +6,6 @@ import { AD, adCell } from '../env-textures'
 import { Kit, type P3 } from '../landmark-kit'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
-
 import type { Band, Grandstand, Own, Paint, Planted, Site } from './own'
 import { alongRoad, block, chequers, gantry, kitOn, type Look, onGround, onlookers, outlineOf, overpass, type Plot, plotOn, roadLine, type Roof, screen, seated, sliced, tent, type Tent, type XZ } from './temporary'
 
@@ -17,7 +16,7 @@ import { alongRoad, block, chequers, gantry, kitOn, type Look, onGround, onlooke
 
 const [L, R] = [-1, 1] as const
 const LUSH = '#4e6d2b'
-const [BLUE, RED, NAVY, TEAL] = ['#2258b4', '#cf2129', '#2a3f6b', '#1f5d5c']
+const [BLUE, RED, NAVY, TEAL] = ['#2258b4', '#f02a33', '#2a3f6b', '#1f5d5c']
 const WHITE = '#f1f2ef'
 /** The seats of the stands at turns 11 and 12. */
 const SEA = '#23746f'
@@ -26,10 +25,12 @@ const SEA = '#23746f'
 
 /** White above, and flushed with the red of the seats below, on two rows of steel trees that reach out four ways. */
 const flat = (from: number, posts: number[], between = 2): Roof => ({ from, to: 1.03, up: 3.1, lift: 0.9, thick: 0.3, top: WHITE, under: '#eab8bf', edge: '#ecebe9', posts: { at: posts, every: 1, between, color: '#e2d3d3', wide: 0.2, fork: true } })
-const common = { steps: '#868b8f', first: 1.1, skirt: '#2f9d6b', back: '#6c7479', full: 0.94 }
+const common = { steps: '#aeb3b5', first: 1.1, skirt: '#2f9d6b', back: '#c3c8ca', full: 0.94 }
 const ORANGE = ['#e8701a', '#f0842a']
+/** Metres of the main stand round the last two corners, where many seats stay free and their colours show. */
+const BEND = 262
 /** Blue seats below and red ones above, with a white roof on two rows of posts over the red. */
-const MAIN: Look = { ...common, rise: 10.4, shirts: ORANGE, seats: (_, row) => (row < 0.5 ? BLUE : RED), roof: flat(0.33, [0.47, 0.89]) }
+const MAIN: Look = { ...common, rise: 10.4, full: (m, row) => (m > BEND ? common.full : row < 0.5 ? 0.1 : 0.42), shirts: ORANGE, seats: (_, row) => (row < 0.5 ? '#4a90f5' : RED), roof: flat(0.33, [0.47, 0.89]) }
 const OPEN: Look = { ...common, rise: 6.2, seats: () => BLUE }
 const open = (color: string, rise: number, more: Partial<Look> = {}): Look => ({ ...OPEN, rise, seats: () => color, ...more })
 
@@ -416,7 +417,7 @@ function trees(course: Course): Planted[] {
     // The ones round the pits have no palms, and the stands hide much of them.
     const pits = b < 4
     const parts = p.length / 2 - 1
-    for (let i = 0; i < n * (pits ? 1.05 : 1.7); i++) {
+    for (let i = 0; i < n * (pits ? 1 : 1.5); i++) {
       const f = next() * parts
       const k = Math.floor(f) * 2
       const [t, s] = [f % 1, (next() + next() - 1) * wide]
