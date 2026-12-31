@@ -388,8 +388,10 @@ function wild(site: Site): Wild[] {
           const mix = (k: 'x' | 'y' | 'z') => (a[k] * (1 - f) + b[k] * f) * (1 - g) + (c[k] * (1 - f) + d[k] * f) * g
           const [x, y, z] = [mix('x'), mix('y') - 0.05, mix('z')]
           const drift = rough(x / 7, z / 7)
-          if (drift > 0.63) out.push([x, y, z, 0.42 + next() * 0.2, 'flowers'])
-          else if (drift < 0.5) out.push([x, y, z, 0.6 + next() * 0.32, 'marram'])
+          if (drift > 0.63) {
+            // With gaps, or they look like one yellow hedge.
+            if (next() < 0.65) out.push([x, y, z, 0.42 + next() * 0.2, 'flowers'])
+          } else if (drift < 0.5) out.push([x, y, z, 0.6 + next() * 0.32, 'marram'])
           else if (j && next() < 0.2) out.push([x, y - 0.1, z, 1.1 + next() * 1.1, 'thorn'])
         }
       }
