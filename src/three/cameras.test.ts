@@ -11,7 +11,7 @@ const road = {
   length: 1000, at: (p: number, off = 0) => ({ x: off, y: 0, z: p * 1000 }), edges: () => ({ left: 6, right: 6 }), bend: () => 0,
   survey: () => ({ y: 0, away: 100, progress: 0 }),
 } as unknown as Course
-const open: Sight = { blocked: () => false, hides: () => false, walled: () => false, covers: () => false, veils: () => false, lids: () => false, picnic: () => false, roof: () => 0, posts: [] }
+const open: Sight = { blocked: () => false, hides: () => false, walled: () => false, covers: () => false, veils: () => false, lids: () => false, picnic: () => false, roof: () => 0, headroom: () => Infinity, posts: [] }
 const STILL = { x: 0, y: 0, z: 0, dx: 0, dz: 1, slope: 0 }
 /** The user's phone upright, a tablet, a desktop and the phone on its side. */
 const SCREENS = [393 / 455, 4 / 3, 16 / 9, 852 / 393]
@@ -96,5 +96,24 @@ describe('the replay of the start', () => {
     const cameras = new Cameras(road, { ...open, hides: (from, to) => from.x * side > 0 && to.z < 490 }, podOf(2026))
     cameras.again(1, 0.5, [{ x: 0, y: 0, z: 420 }])
     expect(cameras.second.position.x * side).toBeLessThan(0)
+  })
+})
+
+describe('the camera for a way into the pits', () => {
+  const course = { ...road, survey: (x: number) => ({ y: 0, away: Math.abs(x), progress: 0.05 }) } as unknown as Course
+  const points = [0, 15, 30, 45, 60].map((z): [number, number] => [30, z])
+  /** A house on the track's side of the lane, which hides it from there. */
+  const house: Sight['hides'] = (from, to) => from.x < 20 && to.x > 20
+
+  it('stays where it is when it sees the car, and goes round what hides it', () => {
+    const usual = new Cameras(course, open, podOf(2026)).lane({ key: 0, points })
+    const cameras = new Cameras(course, { ...open, hides: house }, podOf(2026))
+    const moved = cameras.lane({ key: 0, points })
+    expect(points.some(([x, z]) => house(moved, new THREE.Vector3(x, 0.8, z)))).toBe(false)
+    expect(moved.equals(usual)).toBe(false)
+    // Neither on the track nor where cars come by, and the same one every time.
+    expect(Math.abs(moved.x)).toBeGreaterThan(9)
+    for (const [x, z] of points) expect(Math.hypot(moved.x - x, moved.z - z)).toBeGreaterThan(6)
+    expect(cameras.lane({ key: 0, points })).toBe(moved)
   })
 })

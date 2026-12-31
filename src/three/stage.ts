@@ -308,8 +308,16 @@ export class Stage {
     const until = Math.min(t, course.lastSeen(this.car))
     // The pits may have moved the car, so follow it where it is drawn.
     const followed = states[this.car]
-    cameras.place(this.view, followed, course.progress(this.car, until), this.orbit, this.view === 'tv' ? this.pits.viewpoint(this.car, t, followed) : null, this.view === 'heli' ? this.pits.aside(this.car, t, followed) : null)
+    cameras.place(this.view, followed, course.progress(this.car, until), this.orbit, this.view === 'tv' ? this.pitCamera(t, followed) : null, this.view === 'heli' ? this.pits.aside(this.car, t, followed) : null)
     return followed
+  }
+
+  /** Where the car is filmed from in the pits and on the way in and out, or null when the usual cameras see it. */
+  private pitCamera(t: number, at: { x: number; z: number }) {
+    const { pits, cameras, car } = this
+    const wall = pits.viewpoint(car, t, at)
+    const piece = wall ? null : pits.approach(car, t, at)
+    return wall ?? (piece && cameras.lane(piece))
   }
 
   render(t: number, playing: boolean) {

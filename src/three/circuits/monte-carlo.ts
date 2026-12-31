@@ -15,6 +15,7 @@ import type { Grandstand, Own, Paint, Planted, Site } from './own'
 import { random } from '../textures'
 import { guests, rooftops, shades } from './balconies'
 import { arrow, church, crossing, heights, hotel, island, islandRing, parasol, RAMPART, restaurantTerrace, ribs, rungs, stairs, villas } from './monte-carlo-parts'
+import { upright } from './parts'
 import { canopy } from './pieces'
 import { along, awnings, band, block, edge, facing, gantry, grove, kitAt, lined, onlookers, row, type Seats, sign } from './street'
 import { roadLine } from './temporary'
@@ -261,7 +262,7 @@ function rampart(site: Site) {
 /** Where the restaurant in the last bend but one stands: its middle, how wide and how deep it is. The way into the pits runs behind it. */
 const RASCASSE = [-628.5, 964.9, 30, 4.2] as const
 /** It: glass under red awnings below, a terrace with parasols and guests above it, and one tall end with a tiled roof. */
-function restaurant(site: Site) {
+function restaurant(site: Site): Span[] {
   const [x, z, w, d] = RASCASSE
   const k = kitAt(site, x, z, 0.06, 1)
   const [cream, trim, red, glass] = ['#efdcb6', '#f8f0dc', '#b3262b', '#28343c']
@@ -303,6 +304,12 @@ function restaurant(site: Site) {
   }
   k.box((a + b) / 2, 2.9 + 0.62, d / 2 + 0.32, 9.5, 0.95, 0.12, red)
   sign(site, k, 'LE VIRAGE', 0.62, '#fbf6ea', (a + b) / 2, 3.68, d / 2 + 0.4)
+  // What it hides from a camera: the end with two floors, and the terrace up to the parasols.
+  const part = (from: number, to: number, high: number): Span => {
+    const [p, q] = [k.at([from, 0, 0]), k.at([to, 0, 0])]
+    return { a: new THREE.Vector2(p[0], p[2]), b: new THREE.Vector2(q[0], q[2]), wide: d + 1.4, low: p[1], high: p[1] + high }
+  }
+  return [part(-half, a, 8.6), part(a, half, 6.6)]
 }
 /** A number from 0 to 1 that is always the same for the same seed. */
 const chance = (seed: number) => random(Math.abs(Math.round(seed * 91)))()
@@ -345,12 +352,13 @@ function crane(site: Site, x: number, z: number, fx: number, fz: number, color: 
 }
 
 /** A big screen on a scaffold tower. */
-function screen(site: Site, lap: number, side: -1 | 1, away: number, up = 5) {
+function screen(site: Site, lap: number, side: -1 | 1, away: number, up = 5): Span {
   const k = facing(site, lap, side, away)
   for (const x of [-3.6, 0, 3.6]) for (const z of [-1.6, -0.3]) k.box(x, 0, z, 0.2, up + 4.6, 0.2, '#9ea4a8')
   for (const x of [-3.6, 0]) for (const y of [0.4, up - 1]) k.beam([x, y, -1.6], [x + 3.6, y + 2, -1.6], 0.12, '#9ea4a8')
   k.box(0, up, -0.7, 8, 4.8, 0.8, '#16181b')
   k.quad([-3.75, up + 0.25, -0.27], [3.75, up + 0.25, -0.27], [3.75, up + 4.55, -0.27], [-3.75, up + 4.55, -0.27], '#ffffff', 'screen', [0, 0, 1, 0, 1, 1, 0, 1])
+  return upright(k, 8, up + 4.8, -0.7)
 }
 
 /** Rows of white tents on the quay, where guests are looked after. */
@@ -437,7 +445,7 @@ function build(site: Site): Span[] {
   guests(site, { share: 0.34, roofs: 0.8, deep: 4, wide: 70 })
   palace(site)
   rampart(site)
-  restaurant(site)
+  spans.push(...restaurant(site))
   liner(site)
   balustrade(site, 13.6, 22.8, R, 4.3)
   viaduct(site)
@@ -448,9 +456,7 @@ function build(site: Site): Span[] {
   stairs(site, 5.6, R, 5.4, 5.6)
   // The white roof over the stand by the pool.
   spans.push(...canopy(site, slices(site.course, SEATS[SEATS.length - 3]), { front: 13.4, back: 12, color: WHITE, under: '#ded4c4', fascia: '#e9e8e2', every: 2, bulge: 0.9 }))
-  screen(site, 5.9, R, 14, 4)
-  screen(site, 86.9, R, 19, 4.5)
-  screen(site, 26.7, R, 8, 3.4)
+  spans.push(screen(site, 5.9, R, 14, 4), screen(site, 85.9, R, 17.5, 4.5), screen(site, 26.7, R, 8, 3.4))
   spans.push(gantry(site, 7.6, { text: TYRES, board: '#f2c200', high: 2.6 }))
   spans.push(gantry(site, 84.9, { text: TYRES, board: '#f2c200', high: 2.4 }))
   spans.push(gantry(site, 90.9, { truss: true, color: '#e8e9e6', board: '#f4f4f0', low: 5.6, high: 3 }))

@@ -36,8 +36,8 @@ describe('what only Baku has', async () => {
   it('builds nothing low over the road or the pit lane', () => {
     const [out, seats] = [new Builder(), new Builder()]
     const site: Site = { course, out, lamps: new Builder(), seats, bright: 0.66, night: false, level: (x, z) => course.survey(x, z).y, free: () => true }
-    // Two bridges of open steel and a covered one.
-    expect(own.build!(site)).toHaveLength(3)
+    // Two bridges of open steel and a covered one, and the big screen that a camera has to look past.
+    expect(own.build!(site)).toHaveLength(4)
     const box = course.bounds()
     let low = 0
     for (const built of [out.build(), seats.build()]) {

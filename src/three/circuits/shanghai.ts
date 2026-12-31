@@ -12,7 +12,7 @@ import { random } from '../textures'
 import { type Flat, lettering } from './lettering'
 import type { Band, Grandstand, Own, Paint, Planted, Row, Site } from './own'
 import { people } from '../people'
-import { groundName, mark } from './parts'
+import { groundName, mark, upright } from './parts'
 import { depthOf, straight, terrace, type Tier, topOf } from './terrace'
 
 /**
@@ -808,7 +808,7 @@ function gantry(site: Site, lap: number, text: string): Span {
 
 /** The big screen on a scaffold in the middle of the hairpin, which the people under the umbrellas watch. */
 const SCREEN = { lap: 85.2, off: 38 }
-function screen(site: Site) {
+function screen(site: Site): Span {
   const p = at(site.course, SCREEN.lap, SCREEN.off)
   // Turned to the stand across the straight.
   const k = kitAt(site, p.x, p.z, p.dz, -p.dx)
@@ -816,6 +816,7 @@ function screen(site: Site) {
   for (const x of [-4, 0]) k.beam([x, 0.2, -1.4], [x + 4, 3.8, -1.4], 0.14, '#4b4f55')
   k.box(0, 4, -0.6, 9.6, 5.6, 0.9, '#1b1d20')
   k.quad([-4.5, 4.3, -0.1], [4.5, 4.3, -0.1], [4.5, 9.3, -0.1], [-4.5, 9.3, -0.1], '#ffffff', 'screen', [0, 0, 1, 0, 1, 1, 0, 1])
+  return upright(k, 9.6, 9.6, -0.6)
 }
 
 /** People on the terrace over the garages: five rows deep along the whole of its front edge. */
@@ -849,7 +850,7 @@ function build(site: Site): Span[] {
   })
   bowl(site)
   terraceCrowd(site)
-  screen(site)
+  spans.push(screen(site))
   yard(site)
   walks(site)
   spans.push(gantry(site, 3.45, 'ZEPHRANE'))

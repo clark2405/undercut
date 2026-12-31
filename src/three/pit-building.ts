@@ -200,6 +200,16 @@ export class PitBuilding {
         kit.patch(up ? four : (four.reverse() as typeof four), tar)
       }
     }
+    // From there on it is as wide as a road for one car, until it meets the track.
+    for (const [u0, u1] of [[-layout.leadIn, a - 45], [b + 45, layout.lane.length + layout.leadOut]]) {
+      for (let u = u0, step = (u1 - u0) / Math.max(1, Math.ceil((u1 - u0) / 4)); u < u1 - 0.01 && u1 > u0; u += step) {
+        const [[f0, f1], [g0, g1]] = [u, u + step].map((x) => offRoad(layout, x, -3.6, 3.6))
+        if (f1 - f0 + g1 - g0 < 0.2) continue
+        const p = (x: number, out: number): Vec3 => { const q = layout.at(x, out); return [q.x, q.y - 0.02, q.z] }
+        const four: [Vec3, Vec3, Vec3, Vec3] = [p(u, f0), p(u + step, g0), p(u + step, g1), p(u, f1)]
+        kit.patch(layout.side < 0 ? four : (four.reverse() as typeof four), tar)
+      }
+    }
     this.mesh(kit, worn({ rough: 0.92, wear: 0.3, grit: 0.34 }), false)
 
     const paint = new Kit()
@@ -578,7 +588,7 @@ export class PitBuilding {
   private numbers(drivers: Driver[]) {
     if (typeof document === 'undefined') return
     const { layout } = this
-    const signs: { text: string; frame: THREE.Matrix4; wide: number; tall: number; round: boolean; ink: string }[] = []
+    const signs: { text: string; frame: THREE.Matrix4; wide: number; tall: number; round: boolean; ink: string; back?: boolean }[] = []
     for (const plot of layout.plots) {
       if (!plot.team) continue
       const mates = drivers.filter((d) => d.team === plot.team)
@@ -594,7 +604,10 @@ export class PitBuilding {
       for (const side of [-1, 1]) {
         // Boards face the cars coming in.
         const face = new THREE.Matrix4().makeRotationY((-Math.PI / 2) * layout.side).setPosition(-0.06 * layout.side, 2.05, 0)
-        signs.push({ text: String(layout.limit), frame: frameAt(layout, layout.entry, postAt(layout, layout.entry, side * 4.4)).multiply(face), wide: 0.95, tall: 0.95, round: true, ink: '#111' })
+        const frame = frameAt(layout, layout.entry, postAt(layout, layout.entry, side * 4.4)).multiply(face)
+        const board = { wide: 0.95, tall: 0.95, round: true, ink: '#111' }
+        // The back is plain metal.
+        signs.push({ ...board, text: String(layout.limit), frame }, { ...board, text: '', frame: frame.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI)), back: true })
       }
     }
     const [across, cell] = [8, 128]
@@ -614,7 +627,7 @@ export class PitBuilding {
       if (s.round) {
         ;[u0, u1] = [cx + cell / 2, cx + cell * 1.5]
         for (const [r, fill] of [[0.49, '#c81d25'], [0.37, '#fff']] as const) {
-          ctx.fillStyle = fill
+          ctx.fillStyle = s.back ? '#8d9296' : fill
           ctx.beginPath()
           ctx.arc(cx + cell, cy + cell / 2, r * cell, 0, 7)
           ctx.fill()
@@ -638,7 +651,7 @@ export class PitBuilding {
     map.colorSpace = THREE.SRGBColorSpace
     map.anisotropy = 8
     const material = new THREE.MeshStandardMaterial({
-      map, transparent: true, alphaTest: 0.3, roughness: 0.6, side: THREE.DoubleSide,
+      map, transparent: true, alphaTest: 0.3, roughness: 0.6,
       ...(this.night && { emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.5 }),
     })
     this.detail.add(new THREE.Mesh(g, material))

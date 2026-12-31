@@ -21,6 +21,8 @@ export interface Sight {
   picnic(spot: THREE.Vector3): boolean
   /** 1 where the road is in a tunnel, easing to 0 over `reach` metres on both sides. */
   roof(progress: number, reach?: number): number
+  /** Metres of air above a place under a wide roof or bridge, or Infinity in the open. */
+  headroom(x: number, z: number): number
   /** Where the lamp posts stand. */
   readonly posts: readonly { x: number; y: number }[]
 }
@@ -48,6 +50,8 @@ const SLOTS = 11
 
 /** Where the helicopter flies: its tilt down in radians, and metres from the car. */
 const HELI = { tilt: 0.72, far: 62 }
+/** Under a roof it is as close as the camera behind the car. */
+const NEAR = { tilt: 0.215, far: 7.6 }
 const STEEPEST = 1.45
 /** Between tall houses it hangs nearly straight above the road. */
 const UPRIGHT = 1.54
@@ -67,6 +71,12 @@ export interface Aside {
   share: number
 }
 
+/** A short piece of the way into or out of the pits: its number, and places along it. */
+export interface Piece {
+  key: number
+  points: [x: number, z: number][]
+}
+
 /** Places the camera from the race time alone, so jumping about in time never leaves it behind. */
 export class Cameras {
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.5, 6000)
@@ -75,9 +85,13 @@ export class Cameras {
   private beside?: THREE.Vector3
   /** The trackside camera for each short piece of the lap. */
   private spots: THREE.Vector3[] = []
+  /** The cameras along the ways into and out of the pits that were needed so far. */
+  private lanes = new Map<number, THREE.Vector3>()
 
   /** How much steeper the helicopter looks down, for each short piece of the lap. */
   private steeper?: number[]
+  /** How far down it comes for a roof, for each short piece of the lap. */
+  private lower?: number[]
 
   /** `pod` is where the camera on the car sits, in the car's own frame. */
   constructor(private course: Course, private world: Sight, private pod: [left: number, up: number, forward: number]) {
@@ -192,6 +206,29 @@ export class Cameras {
     return this.steeper[i] + (this.steeper[(i + 1) % this.steeper.length] - this.steeper[i]) * (f - Math.floor(f))
   }
 
+  /** How far the helicopter comes down to fly under wide roofs over the road, from 0 to 1. */
+  private duck(progress: number): number {
+    const { course, world } = this
+    if (!this.lower) {
+      const count = Math.ceil(course.length / 12)
+      const need = Array.from({ length: count }, (_, i) => {
+        const p = course.at(i / count)
+        const room = world.headroom(p.x, p.z)
+        if (room === Infinity) return 0
+        let low = 0
+        while (low < 1 && Math.sin(HELI.tilt + (NEAR.tilt - HELI.tilt) * low) * (HELI.far + (NEAR.far - HELI.far) * low) > room - 4) low += 0.05
+        return Math.min(low, 1)
+      })
+      // It stays below until the roof is no longer between it and the car, and comes down in good time.
+      const reach = (list: number[], i: number, k: number) => Array.from({ length: k * 2 + 1 }, (_, j) => list[(i + j - k + count * 2) % count])
+      const held = need.map((_, i) => Math.max(...reach(need, i, 9)))
+      this.lower = held.map((_, i) => reach(held, i, 4).reduce((a, b) => a + b, 0) / 9)
+    }
+    const f = (progress - Math.floor(progress)) * this.lower.length
+    const i = Math.floor(f) % this.lower.length
+    return this.lower[i] + (this.lower[(i + 1) % this.lower.length] - this.lower[i]) * (f - Math.floor(f))
+  }
+
   /** Moves the helicopter over the road behind the car as it climbs: between houses, that is where the view down is open. */
   private aloft(eye: THREE.Vector3, progress: number, flat: number, climb: number, share = 1) {
     const f = Math.min(1, climb / 0.3) * share
@@ -206,6 +243,35 @@ export class Cameras {
     const [a, b] = [-reach, reach].map((m) => this.course.at(progress + m / this.course.length))
     const len = Math.hypot(b.x - a.x, b.z - a.z) || 1
     return [(b.x - a.x) / len, (b.z - a.z) / len]
+  }
+
+  /**
+   * The camera for a short piece of the way into or out of the pits, which can run behind houses and stands: the
+   * usual one where it sees all of the piece, or else the nearest place that does.
+   */
+  lane(piece: Piece): THREE.Vector3 {
+    let spot = this.lanes.get(piece.key)
+    if (spot) return spot
+    const { course, world } = this
+    const targets = piece.points.map(([x, z]) => new THREE.Vector3(x, course.survey(x, z).y + 0.8, z))
+    const middle = targets[targets.length >> 1]
+    const usual = this.spots[Math.min(Math.floor(course.survey(middle.x, middle.z).progress * this.spots.length), this.spots.length - 1)]
+    /** How much of the piece it sees: 1 for each clear place, and less through a fence. */
+    const rate = (p: THREE.Vector3) => targets.reduce((sum, to) => sum + (world.hides(p, to) || world.covers(p, to) || this.buried(p, to) ? 0 : 1 - Number(world.veils(p, to)) * 0.25), 0)
+    let best = rate(usual)
+    spot = usual
+    // All round the middle, since the lane may bend: the nearest first.
+    for (const far of [12, 18, 25, 33]) for (const up of [4.5, 7, 11]) for (let i = 0; i < 16; i++) {
+      if (best > targets.length - 0.1) break
+      const [x, z] = [middle.x + Math.cos((i * Math.PI) / 8) * far, middle.z + Math.sin((i * Math.PI) / 8) * far]
+      // Not on the track, nor where the cars come by.
+      if (course.survey(x, z).away < 9 || world.blocked(x, z) || targets.some((t) => Math.hypot(t.x - x, t.z - z) < 6)) continue
+      const p = new THREE.Vector3(x, course.survey(x, z).y + up, z)
+      const seen = rate(p) - Number(world.picnic(p)) * 0.5
+      if (seen > best) [best, spot] = [seen, p]
+    }
+    this.lanes.set(piece.key, spot)
+    return spot
   }
 
   /** Low places on the edge of the road ahead and behind, which see under a bridge. */
@@ -334,14 +400,14 @@ export class Cameras {
     } else {
       const heli = view === 'heli'
       // It cannot see through a roof, so there it comes down behind the car.
-      const low = heli ? this.world.roof(progress, 170) ** 0.7 : 0
+      const low = heli ? Math.max(this.world.roof(progress, 170) ** 0.7, this.duck(progress)) : 0
       const mix = (a: number, b: number) => a + (b - a) * low
       // The helicopter follows the general direction of the road, not every kink in it.
       let [hx, hz] = heli ? this.heading(progress, mix(130, 12)) : [car.dx, car.dz]
       const [c, s] = [Math.cos(orbit.yaw), Math.sin(orbit.yaw)]
       ;[hx, hz] = [hx * c - hz * s, hx * s + hz * c]
-      const tilt = Math.min(heli ? UPRIGHT : STEEPEST, Math.max(0.04, (heli ? mix(HELI.tilt + this.climb(progress), 0.215) : 0.215) + orbit.tilt * (1 - low)))
-      const far = heli ? mix(HELI.far, 7.6) : 7.6
+      const tilt = Math.min(heli ? UPRIGHT : STEEPEST, Math.max(0.04, (heli ? mix(HELI.tilt + this.climb(progress), NEAR.tilt) : NEAR.tilt) + orbit.tilt * (1 - low)))
+      const far = heli ? mix(HELI.far, NEAR.far) : NEAR.far
       const flat = Math.cos(tilt) * far
       eye.set(car.x - hx * flat, car.y + 0.9 + Math.sin(tilt) * far, car.z - hz * flat)
       if (heli) {

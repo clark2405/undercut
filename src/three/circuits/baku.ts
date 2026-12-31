@@ -11,6 +11,7 @@ import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
 import { lettering } from './lettering'
 import type { Band, Grandstand, Own, Paint, Planted, Row, Site } from './own'
+import { upright } from './parts'
 import { parked } from './pieces'
 import { onlookers } from './street'
 
@@ -225,7 +226,7 @@ function footbridge(site: Site, lap: number): Span {
 
 /** The big screen across the square from the stand. */
 const SCREEN = { lap: 68.05, off: -19 }
-function screen(site: Site) {
+function screen(site: Site): Span {
   const p = at(site.course, SCREEN.lap, SCREEN.off)
   const k = kitAt(site, p.x, p.z, -p.dz, p.dx)
   for (const x of [-4.3, 4.3]) k.lattice(x, 0, -0.7, 0.7, 0.7, 9.6, '#8d9397', 6)
@@ -240,6 +241,7 @@ function screen(site: Site) {
     k.beam([x * 4.3, 0.2, -2.6], [x * 4.3, 5.2, -0.8], 0.16, '#8d9397')
   }
   k.quad([-4, 3.6, 0.08], [4, 3.6, 0.08], [4, 8.6, 0.08], [-4, 8.6, 0.08], '#ffffff', 'screen', [0, 0, 1, 0, 1, 1, 0, 1])
+  return upright(k, 9.4, 9.8, -0.4)
 }
 
 /** Whether something small fits here, close by a house as well, and off the other half of streets that the lap uses twice. */
@@ -511,7 +513,6 @@ function build(site: Site): Span[] {
   pavements(site)
   hill(site)
   pier(site)
-  screen(site)
   fountains(site)
   mast(site)
   bay(site)
@@ -520,7 +521,7 @@ function build(site: Site): Span[] {
   watchers(site, { share: 0.3, roofs: 0 })
   painted(site, 'GLISKANE', 68, R, 7.9, 3.2)
   painted(site, 'TORMELUND', 47.68, L, 8, 3.7)
-  return [truss(site, 79, 'QUILLMOOR', 10), truss(site, 97.2, 'QUILLMOOR'), footbridge(site, 75)]
+  return [screen(site), truss(site, 79, 'QUILLMOOR', 10), truss(site, 97.2, 'QUILLMOOR'), footbridge(site, 75)]
 }
 
 /** Trees in a line beside the road: laps, side, metres from the middle, metres between them, size, and kinds in turn. */

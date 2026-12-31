@@ -408,6 +408,19 @@ export class World {
   /** 1 where the road is in a tunnel, easing to 0 over `reach` metres on both sides. */
   roof = (progress: number, reach = 0) => this.tunnels.cover(progress, reach)
 
+  headroom(x: number, z: number): number {
+    let room = Infinity
+    for (const { a, b, wide, low } of this.spans) {
+      // A gantry or a footbridge is past in a moment.
+      if (wide < 12) continue
+      const [lx, lz] = [b.x - a.x, b.y - a.y]
+      const f = Math.min(1, Math.max(0, ((x - a.x) * lx + (z - a.y) * lz) / (lx * lx + lz * lz)))
+      const up = low - this.course.survey(x, z).y
+      if (up > 5 && Math.hypot(a.x + lx * f - x, a.y + lz * f - z) < wide / 2) room = Math.min(room, up)
+    }
+    return room
+  }
+
   hides(from: THREE.Vector3, to: THREE.Vector3): boolean {
     for (const { x, y, z, dx, dz, half } of this.decks) {
       const [a, b] = [from, to].map((p) => (p.x - x) * dx + (p.z - z) * dz)

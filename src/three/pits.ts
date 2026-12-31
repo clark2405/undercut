@@ -5,7 +5,7 @@ import type { Course } from '../engine/course'
 import type { PitStops } from '../engine/pitstops'
 import type { Replay } from '../engine/replay'
 import type { Tyre } from '../engine/types'
-import type { Aside } from './cameras'
+import type { Aside, Piece } from './cameras'
 import { type WheelFace, WheelFaces } from './car-wheels'
 import { carDimensions, type CarState, createWheel } from './cars'
 import { liveryFor } from './liveries'
@@ -22,6 +22,8 @@ const CREWS = 4
 /** Metres from the camera at which people, small things and moving parts stop being drawn. */
 const PEOPLE = 260
 const SMALL = 380
+/** Metres of the way into the pits that one camera films. */
+const PIECE = 70
 /** Metres a helicopter moves over towards the track to see below the roof of the garages. */
 const ASIDE = 24
 const TYRES: Tyre[] = ['S', 'M', 'H', 'I', 'W', '?']
@@ -82,6 +84,8 @@ export class PitLane implements LooseWheels {
   private readonly looks = new Map<string, TeamLook>()
   private readonly byTeam = new Map<string, Service[]>()
   private building: PitBuilding | null = null
+  /** Metres along the way through the pits at each of its points. */
+  private steps?: number[]
   /** What stands here that a camera cannot look through. */
   readonly solids: { pts: THREE.Vector2[]; base: number; h: number }[] = []
   private paddock: Paddock | null = null
@@ -195,6 +199,28 @@ export class PitLane implements LooseWheels {
     // Just in front of the teams' stands on the wall, so that their roofs never come between it and the car.
     const p = layout.at(spot, layout.wall + 1.8)
     return new THREE.Vector3(p.x, p.y + 3.6, p.z)
+  }
+
+  /** The piece of the way through the pits that a car is on once it has left the track, or null anywhere else. */
+  approach(car: number, t: number, at: { x: number; z: number }): Piece | null {
+    const { layout, stops } = this
+    // The lane may leave the track a while before the timing has a car in the pits, and join it later.
+    if (!layout || !stops?.stops[car].some((s) => t > s.enter - 15 && (s.exit === null || t < s.exit + 15))) return null
+    const { progress, away } = layout.course.survey(at.x, at.z)
+    const road = layout.course.edges(progress)
+    if (away < Math.max(Math.abs(road.left), Math.abs(road.right))) return null
+    const { line } = layout
+    let [near, i] = [Infinity, 0]
+    line.forEach(([x, z], k) => {
+      const far = Math.hypot(x - at.x, z - at.z)
+      if (far < near) [near, i] = [far, k]
+    })
+    if (near > 8) return null
+    this.steps ??= line.map((_, k) => Math.hypot(line[k][0] - line[Math.max(k - 1, 0)][0], line[k][1] - line[Math.max(k - 1, 0)][1])).reduce<number[]>((sum, d) => [...sum, (sum[sum.length - 1] ?? 0) + d], [])
+    const { steps } = this
+    const key = Math.floor(steps[i] / PIECE)
+    const place = (m: number) => line[Math.max(0, steps.filter((s) => s <= m).length - 1)]
+    return { key, points: [0.02, 0.27, 0.5, 0.73, 0.98].map((f) => place((key + f) * PIECE)) }
   }
 
   /** How far a helicopter moves away from the garages to see a car in the lane below their roof, or null when the car is on the track. */
