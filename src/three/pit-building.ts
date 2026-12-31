@@ -123,6 +123,8 @@ export interface PitTools {
   glass: Kit
   rail: Kit
   sweep: typeof sweep
+  /** The colour of a team. */
+  color: (team: string) => string
 }
 
 /** The parts of the pits that never move. */
@@ -381,7 +383,7 @@ export class PitBuilding {
   private floors(shell: Kit, glass: Kit, rail: Kit) {
     const { layout } = this
     const own = ownOf(circuitSlug(layout.replay.meta.circuit))
-    if (own?.pits) return own.pits({ layout, shell, glass, rail, sweep })
+    if (own?.pits) return own.pits({ layout, shell, glass, rail, sweep, color: (team) => this.looks.get(team)!.color })
     const { front, from, to, tall } = layout
     const back = layout.back
     const levels = Math.max(1, Math.floor((tall - FLOOR) / STOREY))

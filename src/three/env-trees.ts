@@ -487,6 +487,11 @@ function leafy(material: THREE.MeshStandardMaterial, key: string, vertexHead: st
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${vertexHead}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}`)
+      // Bark is the only brown in a model. Blossom and red leaves do not colour it.
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        #if defined( USE_COLOR ) && defined( USE_INSTANCING_COLOR )
+          if (color.r > color.b + 0.004 && max(instanceColor.r, instanceColor.b) > 1.3) vColor.rgb = color.rgb;
+        #endif`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 texel = vMapUv * vec2(${wide.toFixed(1)}, ${SHEET.toFixed(1)});

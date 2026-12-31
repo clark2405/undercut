@@ -48,6 +48,8 @@ export interface Seating {
   roof?: Roof
   /** Flags along the back row: their colours and metres between them. */
   flags?: [gap: number, ...colors: string[]]
+  /** It goes up and down with the land, where the road beside it is on a slope. */
+  follow?: boolean
 }
 
 export function block(course: Course, pts: THREE.Vector2[], h: number): Block {
@@ -76,7 +78,7 @@ export function beside(course: Course, from: number, to: number, off: number, de
   return along(line, deep, off < 0 ? -1 : 1, step)
 }
 
-const build = (run: Slice[], base: number, s: Seating, seed: number) => (out: Builder, crowd: Builder, bright: number) => {
+const build = (run: Slice[], base: readonly number[], s: Seating, seed: number) => (out: Builder, crowd: Builder, bright: number) => {
   const next = random(seed)
   const c = (hex: string, by = 1) => new THREE.Color(hex).multiplyScalar(bright * by)
   const { tiers, full, roof, pitch = 1.05, share = 0.35 } = s
@@ -90,10 +92,10 @@ const build = (run: Slice[], base: number, s: Seating, seed: number) => (out: Bu
     const [j, g] = [Math.floor(i), i % 1]
     const { near, far } = run[j]
     const long = near.distanceTo(far)
-    const [x, y, z] = [near.x + ((far.x - near.x) * d) / long, base + h, near.y + ((far.y - near.y) * d) / long]
+    const [x, y, z] = [near.x + ((far.x - near.x) * d) / long, base[j] + h, near.y + ((far.y - near.y) * d) / long]
     if (g < 1e-6) return [x, y, z]
-    const [p, , q] = at(j + 1, d, h)
-    return [x + (p - x) * g, y, z + (q - z) * g]
+    const [p, e, q] = at(j + 1, d, h)
+    return [x + (p - x) * g, y + (e - y) * g, z + (q - z) * g]
   }
   const paints = new Map<string, THREE.Color>()
   const paint = (hex: string, by: number) => paints.get(hex + by) ?? paints.set(hex + by, c(hex, by)).get(hex + by)!
@@ -245,7 +247,10 @@ export function grandstand(course: Course, run: Slice[], s: Seating, seed = 7): 
   const pts = [...fitted.map((r) => r.near), ...fitted.map((r) => r.far).reverse()]
   const tall = topOf(s.tiers)
   const b = block(course, pts, Math.max(tall + 1, ...(s.roof?.shape ?? []).map(([, h]) => h)))
-  return { block: b, plan: { runs: [fitted], base: b.base, tall, roofed: !!s.roof, own: build(fitted, b.base, s, seed) } }
+  const feet = fitted.map(({ near, far }) => (s.follow ? Math.min(course.survey(near.x, near.y).y, course.survey(far.x, far.y).y) : b.base))
+  const climb = Math.max(...feet) - b.base
+  b.h += climb
+  return { block: b, plan: { runs: [fitted], base: b.base, tall: tall + climb, roofed: !!s.roof, own: build(fitted, feet, s, seed) } }
 }
 
 /** Decks of seats `deep` metres deep that rise `rise` metres behind a front wall. */

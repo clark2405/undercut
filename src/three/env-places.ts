@@ -14,6 +14,8 @@ export interface Place {
   /** Colours of the land, and of the strip beside the road. They stand in for the theme's. */
   ground: string
   verge: string
+  /** Colour of the gravel, where it is not the usual sandy one. */
+  stones?: string
   /** Tint over the satellite picture further out, for places greener or darker than it shows. */
   seen?: string
   /** Kerb colours in turn. */
@@ -133,10 +135,10 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   },
   // Wooded hills by Ise Bay, with the Suzuka Mountains to the west.
   suzuka: {
-    like: PARK, wooded: 0.6, ground: '#51632e', verge: '#576b33', trees: [['pine', 0.35], ['conifer', 0.25], ['broadleaf', 0.4]],
-    hills: [[0, 360, 25], [285, 120, 260]], far: '#36492f',
-    // Open hillside at Spoon.
-    banks: [[13, 14, 'outside']],
+    like: PARK, wooded: 0.5, ground: '#686a3c', verge: '#7b784a', trees: [['broadleaf', 0.76], ['conifer', 0.14], ['pine', 0.1]],
+    stones: '#a5907d', hills: [[0, 360, 25]], far: '#36492f', water: '#3d4a44', tiles: '#6f7579', gables: true,
+    walls: { ...PARK.walls, low: ['house', 'shed', 'house', 'suite'] }, paint: ['#e4e2dc', '#d8d4c8', '#c9cac6', '#e9e8e4', '#b9b3a6'],
+    fans: { colors: ['#c4161c', '#f1efe9', '#ea6a10', '#24304a'], share: 0.35 },
   },
   silverstone: { fans: { colors: ['#e8792a', '#1f8f86', '#b4202a', '#24304a'], share: 0.3 }, like: PARK, wooded: 0.15, ground: '#666f3b', verge: '#63713a', kerb: ['#3b3e42', '#ececea'], hills: [[0, 360, 18]] },
   monza: { fans: { colors: SCARLET, share: 0.55 }, like: ITALY, wooded: 0.5, trees: [['broadleaf', 1]], ground: '#465c2b', hills: [[0, 360, 15], [0, 110, 120]] },

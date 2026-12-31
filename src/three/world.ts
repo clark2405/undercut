@@ -274,7 +274,7 @@ export class World {
         return s.away > Math.min(this.fence(s.progress, x, z) + 0.8, 40)
       }))
     }
-    const trees = this.trees(scenery, own?.trees?.(course), own?.island)
+    const trees = this.trees(scenery, own?.trees?.(course), own?.island, own?.uncleared)
     const sun = sunAt(theme)
     const solid = [...houses, ...stands.map((s) => ({ pts: s.block.pts, h: s.plan.tall })), ...sights.filter((s) => s.stand.h > 4).map((s) => ({ pts: s.pts, h: s.stand.h * 0.8 }))]
     const plan = planTexture(area, scenery, theme, this.place, solid, trees.map((t) => ({ x: t.x, z: t.z, r: (TREE[t.species].wide / 2) * t.size, h: TREE[t.species].tall * t.size })), far?.roads.flatMap(([wide, ...line]) => {
@@ -854,7 +854,7 @@ export class World {
     }
   }
 
-  private trees(scenery: Scenery, extra: Planted[] = [], island?: Own['island']): Tree[] {
+  private trees(scenery: Scenery, extra: Planted[] = [], island?: Own['island'], uncleared?: Own['uncleared']): Tree[] {
     const { course, theme, place } = this
     const next = random(33)
     const out: Tree[] = []
@@ -872,7 +872,7 @@ export class World {
       if (s.away < this.fence(s.progress, x, z) + (theme.walls ? 1.5 : 2) + spread * (theme.walls ? 0.4 : 0.75)) return false
       // Woods are drawn thickest where the cameras go.
       if (thin && next() > Math.min(1, 260 / s.away)) return false
-      if (this.blocked(x, z) || this.water.some((w) => inside(w.pts, x, z)) || this.taken.some((t) => Math.hypot(t.x - x, t.y - z) < 7)) return false
+      if (uncleared?.(x, z) === false || this.blocked(x, z) || this.water.some((w) => inside(w.pts, x, z)) || this.taken.some((t) => Math.hypot(t.x - x, t.y - z) < 7)) return false
       const dark = nightFade(theme, s.away)
       const shade = (0.74 + next() * 0.48) * dark
       const tint = new THREE.Color(shade * (0.86 + next() * 0.32), shade, shade * (0.78 + next() * 0.26))
