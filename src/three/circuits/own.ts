@@ -7,6 +7,7 @@ import type { StandPlan } from '../env-stands'
 import type { Ledge } from '../facade-parts'
 import type { Builder } from '../mesh'
 import type { Range } from '../mountains'
+import type { Wild } from '../wild'
 import type { PitTools } from '../pit-building'
 import { BAKU } from './baku'
 import { MELBOURNE } from './melbourne'
@@ -98,6 +99,8 @@ export interface Own {
   dunes?(x: number, z: number, away: number, height: number): number
   /** Trees the map leaves out: where they stand, how big they are and what kind. */
   trees?(course: Course): Planted[]
+  /** Grass, flowers and thorn that grow wild beside the road. */
+  wild?(site: Site): Wild[]
   /** Which board stands at a place by the road: a number from the list, null for a bare barrier, tyres, or undefined for the usual mix. */
   board?(lap: number, side: -1 | 1): number | 'tyres' | null | undefined
   /** Metres from the middle of the road to the barrier, where it does not stand at the usual distance. */

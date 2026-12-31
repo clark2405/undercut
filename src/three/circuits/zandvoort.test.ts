@@ -45,3 +45,22 @@ describe('the dunes at Zandvoort', () => {
     expect(drawn(80)).toBe(true)
   })
 })
+
+describe('what grows wild at Zandvoort', () => {
+  it('covers the dune faces beside the road, and stays out of the gravel and off the tarmac', async () => {
+    const circuit = JSON.parse(readFileSync('public/data/circuits/zandvoort.json', 'utf8'))
+    const course = new Course(await loadFromDisk('2025-dutch'), circuit)
+    course.dunes = ZANDVOORT.dunes
+    const traps = (circuit.scenery.sand as number[][]).map(outline)
+    const gravel = (x: number, z: number) => traps.some((t) => inside(t, x, z))
+    const list = ZANDVOORT.wild!({ course, bright: 1, level: (x: number, z: number) => course.survey(x, z).y, free: () => true, gravel } as unknown as Site)
+    const share = (kind: string) => list.filter((p) => p[4] === kind).length
+    expect(share('marram')).toBeGreaterThan(5000)
+    expect(share('flowers')).toBeGreaterThan(1500)
+    expect(share('thorn')).toBeGreaterThan(200)
+    expect(list.length).toBeLessThan(30000)
+    expect(list.filter(([x, , z]) => course.survey(x, z).away < 12.5)).toEqual([])
+    // A corner of a trap may reach in between the places that were asked.
+    expect(list.filter(([x, , z]) => gravel(x, z)).length / list.length).toBeLessThan(0.01)
+  })
+})

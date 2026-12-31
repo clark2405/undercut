@@ -26,6 +26,7 @@ import { addRoadside, lower } from './roadside'
 import { random } from './textures'
 import type { Theme } from './theme'
 import { beads, halos, lit } from './evening'
+import { wildMesh } from './wild'
 
 /** Land drawn beyond the outermost bits of track, in metres. */
 const MARGIN = 550
@@ -246,6 +247,7 @@ export class World {
     }
     fronts?.addWalls()
     if (own?.build) this.spans.push(...own.build(plot))
+    if (own?.wild) this.put(wildMesh(own.wild(plot), night ? 0.75 : 1), false)
 
     this.tunnels.build(near, lamps, this.strip, night)
     addLandmarks(town, lamps, sights, bright, night)
