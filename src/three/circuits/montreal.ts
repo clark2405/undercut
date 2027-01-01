@@ -621,6 +621,7 @@ const middle = (b: Block) => b.box.getCenter(new THREE.Vector2())
 const TAKEN: readonly Pair[] = [[-16, -1650], [-10, -1687], [96, -660], [59, -732], [-177, -499]]
 
 export const MONTREAL: Own = {
+  bridged: BRIDGES.map(([lap]) => lap),
   tarmac: TARMAC,
   paint: PAINT,
   bare: [...KERBS.map(([side, from, to]) => band(side, [from, 5, 7.2], [to, 5, 7.2])), band(R, [5.4, 5, 14], [6.4, 5, 30], [7.2, 20, 34], [8.4, 5, 30], [9, 5, 9])],

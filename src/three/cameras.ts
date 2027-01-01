@@ -146,16 +146,25 @@ export class Cameras {
     }
     const out: THREE.Vector3[] = new Array(SLOTS)
     const left = new Set(targets.keys())
-    while (left.size) {
-      const gain = (o: Option) => [...left].reduce((sum, i) => sum + o.seen[i], 0)
-      const next = options.reduce((a, b) => (gain(b) > gain(a) ? b : a))
-      if (!gain(next)) break
-      for (const i of [...left]) {
-        if (!next.seen[i]) continue
-        out[i] = next.spot
-        left.delete(i)
+    /** Gives each piece that is left to the camera that sees most of them, and goes on with the rest. */
+    const share = (options: Option[]) => {
+      while (left.size && options.length) {
+        const gain = (o: Option) => [...left].reduce((sum, i) => sum + o.seen[i], 0)
+        const next = options.reduce((a, b) => (gain(b) > gain(a) ? b : a))
+        if (!gain(next)) break
+        for (const i of [...left]) {
+          if (!next.seen[i]) continue
+          out[i] = next.spot
+          left.delete(i)
+        }
       }
     }
+    share(options)
+    // Between tall trees or close to a bridge, one low beside the road will do that sees along its middle.
+    if (!indoors) share([...left].flatMap((i) => this.low(from + ((i + 0.5) / SLOTS) * long)).map((spot) => {
+      const clear = points.map(([p]) => p.distanceTo(spot) > 9 && p.distanceTo(spot) < 110 && !this.world.covers(spot, p) && !this.world.hides(spot, p) && !this.buried(spot, p))
+      return { spot, seen: targets.map((_, i) => Number(clear[i * 2] && clear[i * 2 + 1] && clear[i * 2 + 2])) }
+    }))
     // Anything still hidden is filmed from under the roof of a tunnel, from low beside the road, or from right above it.
     for (const i of left) {
       if (this.world.roof(from + (i / SLOTS) * long, 20)) out[i] = this.under(from + ((i + 1.5) / SLOTS) * long, 1)
