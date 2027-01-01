@@ -319,14 +319,15 @@ export function addBoards(site: Site, faces: Builder, posts: Builder) {
   const white = new THREE.Color('#ffffff')
   const [grey, steel] = ['#70767b', '#c3c8ca'].map((c) => new THREE.Color(c))
   posts.kind = layerOf('plain')
-  const board = (m: number, side: -1 | 1, cell: number, size: number, low: number) => {
+  /** `off` is how many metres from the road it stands at most. */
+  const board = (m: number, side: -1 | 1, cell: number, size: number, low: number, off = 5) => {
     const i = ((Math.round(m / STEP) % n) + n) % n
     const s = strip.all[i]
     if (s.bridge || strip.room(i, side) < 2) return
     const wall = barrierAt(site, i, side)
     // On streets the boards stand on top of the wall.
     const on = theme.walls && !Number.isNaN(wall)
-    const d = on ? wall + 0.17 : theme.walls ? 1.6 : Math.min(5, Number.isNaN(wall) ? 5 : wall - 1.4)
+    const d = on ? wall + 0.17 : theme.walls ? 1.6 : Number.isNaN(wall) ? 5 : Math.min(off, wall - 1.4)
     const [x, y, z] = strip.ground(i, side, d)
     if (site.blocked(x, z)) return
     const { dx, dz } = s.pose
@@ -347,7 +348,8 @@ export function addBoards(site: Site, faces: Builder, posts: Builder) {
   corners.slice(0, 32).forEach((c, i) => {
     const corner = course.survey(c.x / 10, -c.y / 10).progress * course.length
     const outside = course.bend(corner / course.length) > 0 ? -1 : 1
-    board(corner - 25, outside, i, 1.1, 1.5)
+    // At the barrier, clear of whatever run-off there is.
+    board(corner - 25, outside, i, theme.walls ? 1.1 : 1.3, 1.5, 60)
     // Where the brakes go on before this corner, and how long the run up to it is.
     const back = Array.from({ length: 60 }, (_, k) => strip.all[((Math.round(corner / STEP) - k) % n + n) % n])
     const zone = back.filter((s) => s.brake > 0.5).length * STEP
