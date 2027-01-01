@@ -47,6 +47,13 @@ export const badge = (b: Brush, at: Point, r: number, yellow = '#f8cf1c') => {
   for (const [x, tall] of [[-0.34, 0.36], [0, 0.55], [0.34, 0.36]]) b.line('#d5232a', r * 0.14, [[at[0] + (x - 0.08) * r, at[1] - r * tall], [at[0] + (x + 0.08) * r, at[1] + r * tall]], false)
 }
 
+/** An invented sign: a square on its corner with a ring in it. */
+export const gem = (b: Brush, color: string, [a, u]: Point, r: number, ink = '#ffffff') => {
+  b.shape(color, [[a - r, u], [a, u + r], [a + r, u], [a, u - r]])
+  b.round(ink, [a, u], r * 0.42)
+  b.round(color, [a, u], r * 0.24)
+}
+
 /** A block near the tail that leans back by `rake`, with slanted bars across it. */
 export const tailBlock = (b: Brush, [a, u]: Point, wide: number, tall: number, rake: number, field: string, bars: string) => {
   const at = (x: number, y: number): Point => [a + x * wide + y * rake, u + y * tall]

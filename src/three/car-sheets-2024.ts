@@ -1,5 +1,5 @@
 import type { Brush, Design, Lettering, Point } from './car-livery'
-import { above, badge, BULL_RED, flame, flaps, heavy, PAPAYA, plain, small, SPARKLE, velmBlock, WHITE } from './car-sheet-kit'
+import { above, badge, BULL_RED, flame, flaps, gem, heavy, PAPAYA, plain, small, SPARKLE, velmBlock, WHITE } from './car-sheet-kit'
 import { INK } from './car-sheets-2025'
 import { CARBON } from './liveries'
 
@@ -180,9 +180,7 @@ export const HAAS_24: Design = {
   cover: (b) => {
     b.fill(CARBON)
     b.shape(WHITE, [[1.7, 0.92], [1.9, 0.86], [1.99, 0.75], [2.1, 0.72], [2.32, 0.715], [2.32, 0.7], [1.98, 0.69], [1.7, 0.7]])
-    b.round(HAAS_24_RED, [2.33, 0.9], 0.172)
-    // Three plain bars on the red disc.
-    for (let i = 0; i < 3; i++) b.line('#ffffff', 0.03, [[2.23 + i * 0.07, 0.83], [2.285 + i * 0.07, 0.97]], false)
+    gem(b, HAAS_24_RED, [2.33, 0.885], 0.165)
     b.round('#8e2023', [2.0, 0.825], 0.055)
     b.round(CARBON, [2.0, 0.825], 0.045)
     b.word('ruskelby', { at: [2.84, 0.795], wide: 0.66, tall: 0.12, color: '#ffffff', climb: -9, style: plain({ upper: false, weight: 600, stretch: 100 }) })

@@ -1,7 +1,7 @@
 import type { BrandId } from './car-brands'
 import type { Brush, Design, Point } from './car-livery'
 import {
-  above, badge, blossom, BULL_RED, BULL_YELLOW, dye, flame, flaps, heavy, over, PAPAYA, PINK, plain, scatter, small, tailBlock, velmBlock, WHITE,
+  above, badge, blossom, BULL_RED, BULL_YELLOW, dye, flame, flaps, gem, heavy, over, PAPAYA, PINK, plain, scatter, small, tailBlock, velmBlock, WHITE,
 } from './car-sheet-kit'
 import {
   ALPINE_25, ASTON_25, BULL_NAVY, DEEP_BLUE, FERRARI_25, FERRARI_RED, HAAS_25, HAAS_RED, INK, MCLAREN_25, MERCEDES_25, RACING_BULLS_25, RB_NAVY, RED_BULL_25, SAUBER_25, SAUBER_GREEN, TEAL_25,
@@ -73,8 +73,7 @@ const HAAS_200 = over(dye(HAAS_25, { [WHITE]: GREY }), {
   },
   cover: (b) => {
     b.fade('#54575a', '#2a2c2e', [2.3, 1.0], [2.5, 0.5])
-    b.round(HAAS_RED, [2.32, 0.89], 0.125)
-    for (let i = 0; i < 3; i++) b.line('#ffffff', 0.022, [[2.25 + i * 0.05, 0.84], [2.29 + i * 0.05, 0.94]], false)
+    gem(b, HAAS_RED, [2.32, 0.88], 0.13)
     b.word('ruskelby', { at: [2.76, 0.79], wide: 0.6, tall: 0.115, color: '#ffffff', climb: -5, style: plain({ upper: false, weight: 600, stretch: 100 }) })
     b.stripe(HAAS_RED, 0.012, 0.014, [[1.8, 0.67], [2.3, 0.69], [2.8, 0.66], [3.3, 0.6]])
   },

@@ -1,5 +1,5 @@
 import type { Design, Point } from './car-livery'
-import { above, badge, BULL_RED, BULL_YELLOW, flame, flaps, heavy, NAVY, PAPAYA, PINK, plain, small, SPARKLE, tailBlock, TURQUOISE, velmBlock, WHITE } from './car-sheet-kit'
+import { above, badge, BULL_RED, BULL_YELLOW, flame, flaps, gem, heavy, NAVY, PAPAYA, PINK, plain, small, SPARKLE, tailBlock, TURQUOISE, velmBlock, WHITE } from './car-sheet-kit'
 import { CARBON } from './liveries'
 
 /** What is painted on the cars of 2025. See car-sheets.ts. */
@@ -152,9 +152,7 @@ export const HAAS_25: Design = {
   },
   cover: (b) => {
     b.fill(CARBON)
-    b.round(HAAS_RED, [2.32, 0.89], 0.125)
-    // Three plain bars on the red disc.
-    for (let i = 0; i < 3; i++) b.line('#ffffff', 0.022, [[2.25 + i * 0.05, 0.84], [2.29 + i * 0.05, 0.94]], false)
+    gem(b, HAAS_RED, [2.32, 0.88], 0.13)
     b.word('ruskelby', { at: [2.76, 0.79], wide: 0.6, tall: 0.115, color: '#ffffff', climb: -5, style: plain({ upper: false, weight: 600, stretch: 100 }) })
     b.shape(HAAS_RED, [[3.06, 0.48], [3.14, 0.735], [3.5, 0.7], [3.64, 0.58], [3.6, 0.45]])
     b.shape(WHITE, [[3.09, 0.5], [3.16, 0.715], [3.48, 0.68], [3.6, 0.575], [3.565, 0.47]])
