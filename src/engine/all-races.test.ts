@@ -1,5 +1,8 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { startKind } from '../start'
+import { circuitSlug } from './circuit'
+import { Course } from './course'
 import type { Replay } from './replay'
 import { loadFromDisk, raceIndex } from './testing'
 
@@ -54,5 +57,21 @@ describe.each(raceIndex())('$season $race', ({ id }) => {
     if (process.env.REPORT) console.log(id, checked, wrong.length, wrong.slice(0, 6))
     expect(checked).toBeGreaterThan(600)
     expect(wrong.length / checked).toBeLessThan(0.01)
+  }, 30_000)
+
+  it('has its cars on the surveyed road', async () => {
+    const race = await loadFromDisk(id)
+    const file = `public/data/circuits/${circuitSlug(race.meta.circuit)}.json`
+    if (!existsSync(file)) return
+    const course = new Course(race, JSON.parse(readFileSync(file, 'utf8')))
+    const away: number[] = []
+    race.meta.drivers.forEach((d, car) => {
+      for (let t = 300 + car; t < course.lastSeen(car) - 60; t += 97) {
+        if (d.pits.some(([a, b]) => t > a - 20 && t < (b ?? Infinity) + 20)) continue
+        const [x, y] = race.position(car, t)
+        away.push(course.survey(x / 10, -y / 10).away)
+      }
+    })
+    expect(away.sort((a, b) => a - b)[away.length >> 1]).toBeLessThan(5)
   }, 30_000)
 })
