@@ -61,6 +61,8 @@ export class World {
   /** Trees by 8 m square, to look up the ones near a point. */
   private planted = new Map<string, { x: number; y: number; z: number; wide: number }[]>()
   private guards = new Guards([])
+  /** What the people in the stands are drawn with. */
+  private audience: THREE.Material
   /** Points along the rows of people who sit on the grass. */
   private sitting: THREE.Vector3[] = []
   /** Catch fences by 8 m square. */
@@ -317,7 +319,7 @@ export class World {
     const built = builtMaterial(theme, this.look.wet)
     this.add(near, built.material)
     this.add(town, built.material)
-    const crowd = this.add(seats, crowdMaterial(theme, this.place.fans))
+    const crowd = this.add(seats, (this.audience = crowdMaterial(theme, this.place.fans)))
     if (crowd) [this.sitting, crowd.customDepthMaterial] = [seated(crowd.geometry), crowdShadow()]
     const people = crowd && new Onlookers(crowd.geometry, night, this.place.fans)
     if (landmark) this.put(landmark, false)
@@ -363,6 +365,11 @@ export class World {
     ground.geometry.addEventListener('dispose', () => {
       for (const t of [this.look.tone.value, this.look.bump.value, this.look.turf.value, this.look.photo.value, plan, built.texture, map, coat?.texture, dressed?.texture]) t?.dispose()
     })
+  }
+
+  /** People who stand where others have built. */
+  welcome(guests: Builder) {
+    this.add(guests, this.audience, false)
   }
 
   /** Things others have built here, which cameras have to look past too. */

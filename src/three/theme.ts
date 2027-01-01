@@ -33,7 +33,8 @@ const THEMES: Record<string, Theme> = {
   miami: { ...CITY, ground: '#66784a', palms: true, air: { haze: 0.00016, clouds: 0.5 } },
   madring: { ...CITY, ground: '#a39f7f' },
   montreal: { ...GRASS, walls: true },
-  'spa-francorchamps': WOODLAND,
+  // Broken cloud, as in most pictures of the race.
+  'spa-francorchamps': { ...WOODLAND, air: { clouds: 0.53 } },
   suzuka: WOODLAND,
   spielberg: { ...WOODLAND, air: { haze: 0.00015 } },
   monza: WOODLAND,

@@ -4,6 +4,7 @@ import type { Driver } from '../engine/types'
 import { ownOf } from './circuits/own'
 import { pitTar } from './env-places'
 import { type Livery, liveryFor } from './liveries'
+import { Builder } from './mesh'
 import { Kit, type Vec3, worn } from './pit-kit'
 import { doorsIn, type PitLayout, type Plot } from './pit-layout'
 
@@ -123,6 +124,8 @@ export interface PitTools {
   glass: Kit
   rail: Kit
   sweep: typeof sweep
+  /** Rows of people, drawn like those in the stands. */
+  guests: Builder
   /** The colour of a team. */
   color: (team: string) => string
 }
@@ -132,6 +135,8 @@ export class PitBuilding {
   readonly object = new THREE.Group()
   /** Small things that are only worth drawing from nearby. */
   readonly detail = new THREE.Group()
+  /** People on the floors over the garages. The world draws them together with its own. */
+  readonly guests = new Builder()
   /** Where the seated engineers and the waiting mechanics are, as frames facing +Z. */
   readonly seats: { frame: THREE.Matrix4; team: string }[] = []
   readonly standing: { frame: THREE.Matrix4; team: string }[] = []
@@ -383,7 +388,7 @@ export class PitBuilding {
   private floors(shell: Kit, glass: Kit, rail: Kit) {
     const { layout } = this
     const own = ownOf(circuitSlug(layout.replay.meta.circuit))
-    if (own?.pits) return own.pits({ layout, shell, glass, rail, sweep, color: (team) => this.looks.get(team)!.color })
+    if (own?.pits) return own.pits({ layout, shell, glass, rail, sweep, guests: this.guests, color: (team) => this.looks.get(team)!.color })
     const { front, from, to, tall } = layout
     const back = layout.back
     const levels = Math.max(1, Math.floor((tall - FLOOR) / STOREY))

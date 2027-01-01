@@ -139,6 +139,7 @@ export class Stage {
     this.scene.add(this.world.object, this.fleet.object, this.fleet.cockpit.object, this.rain.object, this.light.object, this.pits.object)
     this.paddock = this.motorhomes()
     this.world.obstruct(this.pits.solids)
+    if (this.pits.guests) this.world.welcome(this.pits.guests)
     // After the pits, since cameras have to look past those too.
     this.cameras = new Cameras(this.course, this.world, podOf(Number(replay.meta.date.slice(0, 4))))
     this.film = filmOf(replay)

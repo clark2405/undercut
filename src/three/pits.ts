@@ -223,6 +223,11 @@ export class PitLane implements LooseWheels {
     return { key, points: [0.02, 0.27, 0.5, 0.73, 0.98].map((f) => place((key + f) * PIECE)) }
   }
 
+  /** People on the floors over the garages, or null where nobody is. */
+  get guests() {
+    return this.building?.guests ?? null
+  }
+
   /** How far a helicopter moves away from the garages to see a car in the lane below their roof, or null when the car is on the track. */
   aside(car: number, t: number, at: { x: number; z: number }): Aside | null {
     const { layout, stops } = this
