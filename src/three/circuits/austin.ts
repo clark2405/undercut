@@ -512,10 +512,10 @@ function paddock(site: Site) {
   const lorry = (s: number, o: number, long: number) => {
     const k = spot(s, o)
     const color = next() < 0.7 ? PALE : ['#c4c9cc', '#24282d', '#b3202b', '#24365f'][Math.floor(next() * 4)]
-    k.prism(rect(0, -1, 2.55, long - 2.6), 0.5, 3.5, color)
-    k.prism(rect(0, long / 2 - 1.1, 2.4, 2), 0.5, 2.5, color)
+    k.prism(rect(0, -1, 2.55, long - 2.6), 0.28, 3.72, color)
+    k.prism(rect(0, long / 2 - 1.1, 2.4, 2), 0.12, 2.88, color)
     k.quad([-1.05, 1.9, long / 2 - 0.05], [1.05, 1.9, long / 2 - 0.05], [1.05, 2.8, long / 2 - 0.05], [-1.05, 2.8, long / 2 - 0.05], '#20272c')
-    for (const s of [-1, 1]) k.quad([1.1 * s, 0, 0.44 * long * s], [1.1 * s, 0, -0.44 * long * s], [1.1 * s, 0.5, -0.44 * long * s], [1.1 * s, 0.5, 0.44 * long * s], '#1c1d1f')
+    for (const s of [-1, 1]) k.quad([1.2 * s, -0.1, 0.48 * long * s], [1.2 * s, -0.1, -0.48 * long * s], [1.2 * s, 0.3, -0.48 * long * s], [1.2 * s, 0.3, 0.48 * long * s], '#1c1d1f')
   }
   for (const [o, from, to, long] of [[97, 50, 335, 12.5], [114, 62, 330, 10]] as const) for (let s = from; s < to;) {
     const big = next() < (o < 100 ? 0.34 : 0.6)
