@@ -20,6 +20,7 @@ interface Rebuilt {
 const LIST: Rebuilt[] = [
   { slug: 'austin', races: ['2024-united-states', '2025-united-states', '2026-united-states'], stands: [[-50, 137, 30], [470, -461, 25], [276, -211, 25], [350, 492, 20], [660, -40, 30]], least: { stands: 9, trees: 1500, spans: 14 } },
   { slug: 'montreal', races: ['2024-canadian', '2025-canadian', '2026-canadian'], stands: [[390, 232, 25], [303, -154, 20], [-20, -1660, 25], [-82, -1772, 20], [47, -1456, 30]], least: { stands: 17, trees: 900, spans: 8 } },
+  { slug: 'sepang', races: ['2026-malaysian'], stands: [[100, 122, 30], [110, 184, 30], [638, 30, 25], [-580, 85, 30], [435, 111, 20]], least: { stands: 5, trees: 2500, spans: 12 } },
   { slug: 'silverstone', races: ['2024-british', '2025-british', '2026-british'], stands: [[-208, -145, 20], [225, 475, 45], [-276, 50, 40], [840, -517, 20]], least: { stands: 26, trees: 1500, spans: 4 } },
   { slug: 'singapore', races: ['2024-singapore', '2025-singapore', '2026-singapore'], stands: [[108, -88, 20], [-900, -170, 40], [-1265, 90, 40], [-1010, 130, 40]], least: { stands: 8, trees: 700, spans: 40 } },
   { slug: 'suzuka', races: ['2024-japanese', '2025-japanese', '2026-japanese'], stands: [[256, 112, 40], [570, 775, 40], [80, 390, 60], [-458, 148, 30]], least: { stands: 22, trees: 900, spans: 5 } },

@@ -164,7 +164,11 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
     fans: { colors: ['#c4161c', '#16181c', '#1f2f5c', '#f0efeb', '#b8bcc0'], share: 0.5 },
   },
   shanghai: { fans: { colors: ['#b4202a', '#c42a30', '#1d1f22', '#ecebe7'], share: 0.3 }, like: PARK, wooded: 0.25, ground: '#857d61', verge: '#7e785c', far: '#6d6c4c', tar: '#29292c', whole: true, water: '#33524f', walls: { low: ['shed', 'shed', 'house'], middle: ['house', 'balcony'], tall: ['balcony', 'office'] }, paint: ['#d7dadd', '#cfcdc6', '#dcd6ca'], hills: [[0, 360, 4]] },
-  sepang: { like: PARK, wooded: 0.5, ground: '#4a6a28', verge: '#50712d', trees: [['palm', 0.55], ['broadleaf', 0.45]], hills: [[0, 360, 30], [60, 120, 90]], far: '#35502c' },
+  // Oil palms and jungle round the airport of Kuala Lumpur, with blue hills far off. The kerbs were painted teal and white for 2026.
+  sepang: {
+    like: PARK, tar: '#59595a', wooded: 1, seen: '#86a063', ground: '#4b672a', verge: '#527030', stones: '#cfc8ba', kerb: ['#1bbab4', '#f0f2f1'], trees: [['palm', 0.55], ['broadleaf', 0.45]], hills: [[0, 360, 30], [60, 120, 90]], far: '#35502c',
+    fans: { colors: ['#c4161c', '#8f1c20', '#1c1e22', '#2a2c31', '#e07a20', '#ecebe7'], share: 0.6 },
+  },
   // An island park in the St Lawrence, with the city centre and Mount Royal across the water.
   montreal: { like: PARK, wooded: 0.3, crowns: 0.6, leaves: [1.55, 1.7, 1.05], slope: true, ground: '#48692b', verge: '#49702c', water: '#2c5064', seen: '#b4c49c', hills: [[0, 360, 6]] },
   // Steep hills behind the town, open sea in front.

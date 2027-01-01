@@ -18,6 +18,7 @@ const RACES: [slug: string, races: string[]][] = [
   ['monte-carlo', ['2024-monaco', '2025-monaco', '2026-monaco']],
   ['montreal', ['2024-canadian', '2026-canadian']],
   ['monza', ['2024-italian', '2026-italian']],
+  ['sepang', ['2026-malaysian']],
   ['shanghai', ['2024-chinese', '2026-chinese']],
   ['silverstone', ['2024-british', '2026-british']],
   ['singapore', ['2024-singapore', '2026-singapore']],

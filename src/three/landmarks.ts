@@ -103,7 +103,7 @@ const SIGHTS: Record<string, Sights> = {
   montreal: { items: [on('habitat', 'habitat'), on('cantilever', 'cantilever')] },
   monza: { items: [] },
   sakhir: { items: [on('discs', 'sakhir', { h: 55 })] },
-  sepang: { items: [by('banded', 5, R, 25, 16, 16, 35, ['#cfd1cf', '#e9e9e6'], 30), by('discs', 95.5, L, 30, 40, 40, 38, ['#e6e4da', '#57666f', '#f4f4f1'], 0)] },
+  sepang: { items: [] },
   silverstone: { items: [] },
   singapore: {
     items: [
