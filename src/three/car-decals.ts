@@ -73,7 +73,7 @@ export function placesFor(old: boolean, front: number): Place[] {
     { part: 'halo', slot: 'badge', at: [0, 0.91, cab - 1.34], out: [0, 0.8, -0.6], read: AWAY, wide: 0.115, tall: 0.066, on: 'halo', single: true },
     { part: 'halo', slot: 0, right: 2, at: [0.146, 0.907, cab - 1.39], out: [-0.4, 0.8, -0.44], read: [-0.8, 0, 0.6], wide: 0.146, tall: 0.04, bow: 0.01, on: 'halo' },
     { part: 'halo', slot: 1, right: 3, at: [0.229, 0.887, cab - 1.536], out: [-0.55, 0.8, -0.21], read: [-0.36, 0.06, 0.93], wide: 0.138, tall: 0.04, bow: 0.01, on: 'halo' },
-    { part: 'mirror', slot: 6, at: [0.565, 0.743, front - 1.0], out: [0, 0.3, 1], read: [1, 0, 0], wide: 0.13, on: 'chassis' },
+    { part: 'mirror', slot: 6, at: [0.565, 0.743, front - 1.0], out: [0, 0.3, 1], read: [1, 0, 0], wide: 0.13, on: 'mirrors' },
     { part: 'frontWing', slot: 'title', at: [0.46, old ? 0.195 : 0.15, nose - (old ? 0.27 : 0.32)], out: [0, 1, 0.4], read: [1, 0, -0.2], wide: old ? 0.36 : 0.4, on: 'frontWing' },
     { part: 'frontEnd', slot: 2, at: [span, old ? 0.24 : 0.15, nose - (old ? 0.52 : 0.46)], out: [1, 0, 0], read: BACK, wide: 0.32, on: 'frontWingEnds' },
     { part: 'rearWing', slot: 'title', at: [0, old ? 0.935 : 0.94, post - (old ? 0.318 : 0.402)], out: [0, -0.8, -0.7], read: [-1, 0, 0], wide: old ? 0.74 : 0.76, on: 'rearWing', single: true },

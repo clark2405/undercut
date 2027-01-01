@@ -13,9 +13,10 @@ export type Finish = 'matt' | 'gloss' | 'metallic' | 'chrome' | 'pearl'
 
 /**
  * `fade` runs from `a` at the nose to `b` at the tail. `hem` has `b` on the lower half of the bodywork,
- * and `edge` a thin line of `b` halfway up with bare carbon under it. The others draw `b` over `a`.
+ * `edge` a thin line of `b` halfway up with bare carbon under it, and `brow` has `b` on the front of the halo.
+ * The others draw `b` over `a`.
  */
-export type Pattern = 'plain' | 'fade' | 'speckle' | 'check' | 'lines' | 'hem' | 'edge'
+export type Pattern = 'plain' | 'fade' | 'speckle' | 'check' | 'lines' | 'hem' | 'edge' | 'brow'
 /** A finish given here wins over the car's. */
 export type Paint = string | { a: string; b: string; pattern: Pattern; finish?: Finish }
 /** One paint for both sides, or one for the car's left and one for its right. */
@@ -30,6 +31,8 @@ export interface Livery {
   noseStripe?: Paint
   /** The sides of the cockpit. */
   chassis?: Sided
+  /** The housings of the mirrors, where they are not painted like the sides of the cockpit. */
+  mirrors?: Sided
   frontWing?: Paint
   /** Outer ends of the front wing. */
   frontWingEnds?: Paint
@@ -72,6 +75,7 @@ const check = (a: string, b: string): Paint => ({ a, b, pattern: 'check' })
 const lines = (a: string, b: string): Paint => ({ a, b, pattern: 'lines' })
 const hem = (a: string, b = CARBON, finish?: Finish): Paint => ({ a, b, pattern: 'hem', finish })
 const edge = (a: string, b: string, finish?: Finish): Paint => ({ a, b, pattern: 'edge', finish })
+const brow = (a: string, b: string): Paint => ({ a, b, pattern: 'brow', finish: 'gloss' })
 const metallic = (a: string): Paint => ({ a, b: a, pattern: 'plain', finish: 'metallic' })
 const chrome = (a: string): Paint => ({ a, b: a, pattern: 'plain', finish: 'chrome' })
 
@@ -141,24 +145,24 @@ export const TEAMS: Record<number, Record<string, Livery>> = {
     // Mostly bare carbon, with pink and a little blue on nose, sidepods and tail.
     Alpine: {
       wheel: 'alpine24',
-      base: CARBON, noseTip: '#f0719d', nose: edge(CARBON, '#f0719d'), noseStripe: '#2458c4', coverLow: '#f0719d', fin: '#2f8fd8', sidepodRear: '#f0719d',
-      rearWing: '#2a3fb0', number: '#ffffff', finish: 'matt',
+      base: CARBON, noseTip: '#f0719d', nose: edge(CARBON, '#f2708f'), noseStripe: CARBON, cover: '#f2708f', coverLow: CARBON, fin: '#2f8fd8', sidepodRear: '#f2708f',
+      airbox: CARBON, rearWing: '#2a3fb0', number: '#ffffff', finish: 'matt',
     },
     // A deep green that is almost blue, with thin lime lines. The wings are bare.
     'Aston Martin': {
       wheel: 'aston24',
-      base: '#07495a', nose: edge('#07495a', '#c6dc2c'), chassis: edge('#07495a', '#c6dc2c'), halo: '#08333f', airbox: CARBON, frontWing: CARBON, frontWingEnds: CARBON,
+      base: '#07495a', nose: edge('#07495a', '#c6dc2c'), chassis: edge('#07495a', '#c6dc2c'), halo: CARBON, mirrors: CARBON, airbox: CARBON, sidepod: hem('#07495a'), fin: CARBON, frontWing: CARBON, frontWingEnds: CARBON,
       rearWing: CARBON, rearWingEnds: CARBON, number: '#ffffff',
     },
     // Red all over, with a thin yellow line along the sidepods.
     Ferrari: {
       wheel: 'ferrari24',
-      base: '#d4211f', nose: hem('#d4211f'), chassis: hem('#d4211f'), sidepod: edge('#d4211f', '#f6e04a'), frontWingEnds: CARBON, rearWingEnds: CARBON, number: '#ffffff', finish: 'matt',
+      base: '#d92b25', nose: hem('#d92b25'), chassis: hem('#d92b25'), sidepod: edge('#d92b25', '#f6e04a'), rearWing: CARBON, rearWingEnds: CARBON, number: '#ffffff', finish: 'matt',
     },
     // Black, but white round the driver and down the nose.
     'Haas F1 Team': {
       wheel: 'haas24',
-      base: CARBON, noseTip: '#cf1a24', nose: hem(WHITE), noseStripe: CARBON, halo: WHITE, airbox: '#cf1a24', frontWing: '#cf1a24', frontWingEnds: WHITE,
+      base: CARBON, noseTip: WHITE, nose: hem(WHITE), noseStripe: CARBON, halo: WHITE, cover: CARBON, sidepodRear: '#c9cbce', frontWing: '#cf1a24', frontWingEnds: WHITE,
       rearWing: '#cf1a24', rearWingEnds: WHITE, number: '#ffffff',
     },
     // Black, with a bright green on the wings, the nose and the engine cover.
@@ -167,23 +171,23 @@ export const TEAMS: Record<number, Record<string, Livery>> = {
       base: CARBON, noseTip: '#17d436', nose: '#17d436', noseStripe: CARBON, sidepod: edge(CARBON, '#17d436'), sidepodRear: edge(CARBON, '#17d436'), cover: '#17d436',
       frontWing: '#17d436', frontWingEnds: '#17d436', rearWing: '#17d436', rearWingEnds: '#17d436', number: '#ffffff',
     },
-    McLaren: { ...MCLAREN, halo: PAPAYA, wheel: 'mclaren' },
+    McLaren: { ...MCLAREN, halo: PAPAYA, mirrors: CARBON, rearWing: PAPAYA, wheel: 'mclaren' },
     // Silver down the nose only, with a turquoise line under it that runs on past the cockpit.
     Mercedes: {
       wheel: 'mercedes24',
-      base: CARBON, noseTip: SILVER, nose: edge(SILVER, TURQUOISE, 'metallic'), noseStripe: metallic(SILVER), chassis: edge('#55595d', TURQUOISE), airbox: '#7d1420', number: '#17181b',
+      base: CARBON, noseTip: SILVER, nose: edge(SILVER, TURQUOISE, 'metallic'), noseStripe: metallic(SILVER), chassis: edge('#55595d', TURQUOISE), mirrors: CARBON, airbox: '#8c1620', number: '#17181b',
     },
     // A deep blue, with white and thin red between the nose and the cockpit.
     RB: {
       wheel: 'rb24',
-      base: '#1c2ba6', nose: '#1c2ba6', chassis: edge('#f1f1f5', '#d7263d'), sidepod: hem('#1c2ba6'), coverLow: '#f1f1f5', airbox: CARBON, frontWing: '#f1f1f5', frontWingEnds: CARBON,
+      base: '#1c2ba6', nose: '#1c2ba6', chassis: edge('#f1f1f5', '#d7263d'), halo: brow('#1c26ae', '#d9302f'), mirrors: CARBON, sidepod: hem('#1c2ba6'), cover: '#8c98ab', coverLow: '#1c2ba6', fin: '#1c2ba6', airbox: CARBON, frontWing: '#f1f1f5', frontWingEnds: CARBON,
       rearWing: '#f1f1f5', rearWingEnds: CARBON, number: '#ffffff', finish: 'metallic',
     },
     'Red Bull Racing': { ...RED_BULL, wheel: 'redbull24' },
     // Blue that darkens to navy, over bare carbon.
     Williams: {
       wheel: 'williams24',
-      base: '#152670', nose: hem('#1d3bb6'), noseStripe: '#1d3bb6', chassis: hem('#152670'), sidepod: hem('#1d3bb6'), coverLow: '#1d3bb6', airbox: '#b3561f', halo: '#10193a',
+      base: '#152670', nose: hem('#1d3bb6'), noseStripe: '#1d3bb6', chassis: hem('#152670'), sidepod: hem('#1d3bb6'), coverLow: '#1d3bb6', airbox: '#b3561f', halo: CARBON, mirrors: CARBON,
       frontWing: CARBON, frontWingEnds: '#10193a', rearWing: CARBON, number: '#ffffff',
     },
   },
@@ -306,7 +310,7 @@ export const SPECIALS: Special[] = [
   {
     races: ['2024-bahrain', '2024-saudi-arabian', '2024-australian'], team: 'Alpine', note: 'Pink accents in place of the blue for the opening races',
     source: 'https://www.autoevolution.com/news/all-the-special-f1-liveries-you-may-have-missed-in-2024-238098.html',
-    livery: { noseStripe: '#f0719d', fin: '#f0719d', rearWing: '#f0719d' },
+    livery: { fin: '#f0719d', rearWing: '#ec5c80' },
   },
   {
     races: ['2024-japanese'], team: 'McLaren', note: 'Lettering by the artist Miltz in blue and white',
@@ -316,24 +320,24 @@ export const SPECIALS: Special[] = [
   {
     races: ['2024-miami'], team: 'Ferrari', note: 'Two historic blues for 70 years in North America',
     source: 'https://www.formula1.com/en/latest/article/in-photos-check-out-the-special-driver-helmets-and-one-off-car-liveries-at.2rwTyWzqc4tkVDKgMNrZ0t',
-    livery: { airbox: '#7fc3d6', chassis: '#d4211f', frontWingEnds: '#7fc3d6', rearWing: '#1f4fa3', rearWingEnds: '#7fc3d6', wheel: 'skyblue' },
+    livery: { halo: '#86c0d6', sidepod: edge('#d92b25', '#86c0d6'), frontWing: '#86c0d6', rearWing: '#2c62b0', rearWingEnds: '#1f4b8f', wheel: 'skyblue' },
   },
   {
     races: ['2024-miami'], team: 'RB', note: 'Chameleon: teal, pink and purple',
     source: 'https://www.formula1.com/en/latest/article/rb-reveal-striking-chameleon-livery-for-miami-grand-prix.71eattcBCSx2MHIypoegqu',
-    livery: { nose: fade('#ff4fa3', '#7a4dff'), noseTip: '#ffb03a', sidepod: fade('#17c3c9', '#7a4dff'), sidepodRear: fade('#7a4dff', '#ff4fa3'), cover: speckle('#17c3c9', '#ff4fa3'), coverLow: '#7a4dff', rearWing: '#ff4fa3', finish: 'pearl' },
+    livery: { nose: '#e48fd0', noseTip: '#e48fd0', noseStripe: '#e48fd0', sidepod: fade('#2f8de0', '#c9318d'), sidepodRear: '#c9318d', cover: '#3b2c86', coverLow: '#3b2c86', fin: '#9a2f8e', halo: brow('#3b2c86', '#d9302f'), frontWingEnds: '#8a4a9c', finish: 'pearl' },
   },
   {
     races: ['2024-monaco'], team: 'McLaren', note: 'Ayrton Senna tribute in yellow, green and blue',
     source: 'https://www.dive-bomb.com/article/the-most-memorable-liveries-of-the-2024-f1-season',
     livery: {
-      ...all('#e9c81c'), chassis: hem('#e9c81c'), coverLow: '#0f8f4a', sidepodRear: '#0f8f4a', fin: '#0f8f4a', noseTip: '#1b3f9a', frontWing: CARBON, frontWingEnds: '#1b3f9a', rearWing: '#0f8f4a', rearWingEnds: '#0f8f4a',
+      ...all('#ffd60f'), chassis: hem('#ffd60f'), noseStripe: '#1c2c78', coverLow: '#ffd60f', sidepodRear: '#13974a', fin: '#13974a', mirrors: CARBON, frontWing: '#ffd60f', frontWingEnds: CARBON, rearWing: '#13974a', rearWingEnds: '#13974a',
     },
   },
   {
     races: ['2024-british'], team: 'Red Bull Racing', note: 'Fan design in Stallion Red with a camouflage pattern',
     source: 'https://f1i.com/news/512889-red-bull-unleashes-fan-designed-stallion-red-rb20-for-british-gp.html',
-    livery: { ...all(speckle('#c4122f', '#f0f0f2')), noseTip: '#ffc20e', airbox: '#ffc20e', frontWing: '#c4122f', rearWing: '#c4122f', halo: '#14213f', number: '#14213f' },
+    livery: { nose: speckle('#c41c26', '#10142a'), noseTip: '#f5c81c', noseStripe: '#c41c26', airbox: '#f5c81c', cover: speckle('#c41c26', '#10142a'), coverLow: speckle('#10142a', '#c41c26'), sidepod: speckle('#10142a', '#c41c26'), sidepodRear: speckle('#10142a', '#c41c26'), frontWingEnds: '#c41c26' },
   },
   {
     races: ['2024-british'], team: 'Williams', note: 'Union Jack made of staff names',
@@ -344,68 +348,66 @@ export const SPECIALS: Special[] = [
     races: ['2024-belgian'], team: 'Alpine', note: 'Deadpool red and Wolverine yellow',
     source: 'https://www.planetf1.com/news/alpine-pink-livery-2024-las-vegas-grand-prix',
     livery: {
-      base: '#c4141f', noseTip: '#ffcf00', nose: '#c4141f', noseStripe: '#ffcf00', chassis: '#c4141f', cover: { left: '#c4141f', right: '#ffcf00' }, coverLow: { left: '#c4141f', right: '#ffcf00' }, fin: { left: '#c4141f', right: '#ffcf00' },
-      airbox: CARBON, halo: CARBON, sidepod: { left: '#c4141f', right: '#ffcf00' }, sidepodRear: CARBON, frontWing: CARBON, frontWingEnds: '#ffcf00', rearWing: '#ffcf00', rearWingEnds: '#c4141f',
+      base: CARBON, noseTip: '#cf1228', nose: edge(CARBON, '#cf1228'), noseStripe: CARBON, cover: CARBON, coverLow: CARBON, fin: '#cf1228', sidepodRear: '#cf1228', rearWing: '#cf1228', wheel: 'crimson',
     },
   },
   {
     races: ['2024-singapore'], team: 'Mercedes', note: 'Petronas green in place of the silver',
     source: 'https://www.racefans.net/2024/09/18/mercedes-rb-reveal-special-liveries-singapore-grand-prix/',
-    livery: { noseTip: '#00c7b1', nose: '#00c7b1', chassis: fade('#00c7b1', '#0b5d55'), rearWingEnds: '#00c7b1' },
+    livery: { noseTip: '#17a79c', nose: '#17a79c', noseStripe: '#17a79c' },
   },
   {
     races: ['2024-singapore'], team: 'RB', note: 'Denim effect',
     source: 'https://www.racefans.net/2024/09/18/mercedes-rb-reveal-special-liveries-singapore-grand-prix/',
     livery: {
-      base: lines('#1f3357', '#2c4672'), nose: lines('#1f3357', '#2c4672'), chassis: lines('#1f3357', '#2c4672'), cover: lines('#1c2ba6', '#2c4672'), coverLow: lines('#18284a', '#263e66'),
-      sidepod: lines('#1f3357', '#2c4672'), sidepodRear: lines('#18284a', '#263e66'), halo: '#1f3357', frontWing: '#1f3357', finish: 'matt',
+      noseTip: '#97aabb', nose: '#97aabb', noseStripe: '#97aabb', chassis: lines('#26344a', '#435873'), sidepod: '#97aabb', sidepodRear: '#26344a', frontWing: '#97aabb', frontWingEnds: '#26344a', rearWingEnds: '#26344a', finish: 'matt',
     },
   },
   {
     races: ['2024-singapore'], team: 'McLaren', note: 'Legend Reborn: papaya mixed with the white of the MP4 era',
     source: 'https://www.mclaren.com/racing/formula-1/2024/singapore-grand-prix/mclaren-racing-and-okx-reveal-one-off-legend-reborn-livery-for-the-singapore-grand-prix/',
-    livery: { nose: hem(PAPAYA), chassis: '#f3f3f1', cover: check('#f3f3f1', CARBON), coverLow: PAPAYA, sidepodRear: '#f3f3f1', airbox: '#f3f3f1', halo: CARBON },
+    livery: { cover: '#f3f3f1', coverLow: PAPAYA, sidepod: '#f3f3f1', sidepodRear: PAPAYA, airbox: PAPAYA, fin: PAPAYA, halo: CARBON, frontWing: '#f3f3f1', rearWing: '#f3f3f1' },
   },
   {
     races: ['2024-united-states'], team: 'Alpine', note: 'Sunset orange for a video game launch',
     source: 'https://www.racefans.net/2024/10/15/alpine-turn-orange-mclaren-go-chrome-for-united-states-grand-prix/',
     livery: {
-      base: '#f0761c', noseTip: '#ffb347', nose: fade('#ffb347', '#f0761c'), noseStripe: '#f0761c', chassis: '#f0761c', halo: CARBON, cover: fade('#f0761c', '#a63a12'), coverLow: '#a63a12', airbox: '#f0761c', fin: '#a63a12',
-      sidepod: fade('#f0761c', '#a63a12'), sidepodRear: CARBON, frontWing: CARBON, frontWingEnds: '#f0761c', rearWing: '#f0761c', rearWingEnds: '#a63a12',
+      base: CARBON, noseTip: '#eda52c', nose: fade('#eda52c', '#d9701a'), noseStripe: '#eda52c', cover: fade('#eda52c', '#d9701a'), coverLow: CARBON, fin: '#d9701a', sidepod: fade('#eda52c', '#d9701a'), sidepodRear: '#d9701a', frontWing: '#eda52c',
+      rearWing: '#f6eee0', wheel: 'amber',
     },
   },
   {
     races: ['2024-united-states'], team: 'McLaren', note: 'Chrome',
     source: 'https://www.formula1.com/en/latest/article/mclaren-become-latest-team-to-unveil-austin-livery-as-team-bring-back-chrome.2y7qjuLUGlzKG8O792SDBH',
-    livery: { sidepod: chrome('#dfe4e8'), sidepodRear: chrome('#dfe4e8'), coverLow: chrome('#dfe4e8'), chassis: chrome('#dfe4e8') },
+    livery: { cover: chrome('#dfe4e8'), coverLow: CARBON, sidepodRear: chrome('#dfe4e8') },
   },
   {
     races: ['2024-united-states'], team: 'Haas F1 Team', note: 'Blue shades and a bald eagle',
     source: 'https://www.autoevolution.com/news/formula-1-all-the-special-liveries-at-the-2024-united-states-gp-241419.html',
-    livery: { nose: '#1f3a7a', chassis: '#1f3a7a', sidepod: '#1f3a7a', sidepodRear: lines('#f2f3f4', '#d8102a'), cover: '#f2f3f4', airbox: '#1f3a7a' },
+    livery: { chassis: fade('#20397c', CARBON), frontWing: lines('#f2f3f4', '#d8102a') },
   },
   {
     races: ['2024-mexico-city', '2024-sao-paulo', '2024-las-vegas'], team: 'Williams', note: 'Yellow engine cover',
     source: 'https://www.williamsf1.com/posts/415fcc8a-c4b2-43cc-8db1-c2a13acb4f42/keeper-security-and-williams-racing-to-debut-special-livery',
-    livery: { cover: '#ffe600', coverLow: '#ffe600', fin: '#ffe600', airbox: '#ffe600' },
+    livery: { cover: '#ffdd10', fin: '#ffdd10' },
   },
   {
     races: ['2024-las-vegas'], team: 'RB', note: 'Glitter in blue and green',
     source: 'https://www.topgear.com/car-news/formula-one/all-glitters-blue-and-green-rb-unveils-bespangled-vegas-gp-livery',
     livery: {
-      base: speckle('#16349c', '#1d5fc0'), nose: speckle('#16349c', '#1d5fc0'), chassis: speckle('#16349c', '#1d5fc0'), cover: speckle('#16349c', '#1d5fc0'), coverLow: speckle('#16349c', '#1d5fc0'),
-      sidepod: speckle('#16349c', '#2fa59a'), sidepodRear: speckle('#0e7f74', '#5fd0c0'), frontWingEnds: '#0e7f74', finish: 'metallic',
+      base: '#1c35a8', halo: brow('#1c35a8', '#d9302f'), noseTip: '#4f9fb4', nose: fade('#4f9fb4', '#2a62b8'), noseStripe: '#4f9fb4', chassis: '#1c35a8', coverLow: fade('#1c35a8', '#2f8f92'), sidepod: fade('#2443b8', '#2f8f92'), sidepodRear: '#2f8f92', frontWingEnds: '#2f8f92',
+      rearWingEnds: '#2f8f92', finish: 'metallic',
     },
   },
   {
     races: ['2024-las-vegas'], team: 'Kick Sauber', note: 'Green flames',
     source: 'https://www.formula1.com/en/latest/article/gallery-kick-sauber-reveal-striking-livery-for-las-vegas-grand-prix-weekend.6pQTx3C7MOJZUAVzXHNMJO',
-    livery: { nose: fade('#17d436', CARBON), chassis: speckle(CARBON, '#17d436'), sidepod: speckle(CARBON, '#17d436'), sidepodRear: speckle(CARBON, '#17d436'), cover: speckle(CARBON, '#17d436') },
+    livery: { nose: fade('#17d436', CARBON), sidepod: speckle('#17d436', CARBON), sidepodRear: speckle('#17d436', CARBON), cover: speckle(CARBON, '#17d436'), rearWing: speckle(CARBON, '#17d436'), frontWingEnds: speckle(CARBON, '#17d436'), wheel: 'blaze' },
   },
   {
     races: ['2024-las-vegas', '2024-qatar', '2024-abu-dhabi'], team: 'Alpine', note: 'All pink for the last three races',
     source: 'https://www.formula1.com/en/latest/article/gallery-alpine-unveil-all-pink-livery-for-final-three-races-of-2024-season.6SyxZPEenoW32amhmn8w23',
-    livery: { ...all('#ee78b4'), noseStripe: '#0a4bb5', chassis: hem('#ee78b4'), sidepod: hem('#ee78b4'), frontWing: CARBON, frontWingEnds: '#ee78b4', rearWingEnds: '#0a4bb5' },
+    livery: { ...all('#ee6fb6'), chassis: hem('#ee6fb6'), sidepod: hem('#ee6fb6'), coverLow: CARBON, frontWing: '#ee6fb6', frontWingEnds: '#ee6fb6', rearWing: '#ee6fb6', rearWingEnds: CARBON, mirrors: CARBON, wheel: 'rose' },
   },
 
   // 2025

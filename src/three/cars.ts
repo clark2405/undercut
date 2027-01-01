@@ -88,7 +88,7 @@ const SINGLE = [
   'seam', 'noseTip', 'nose', 'noseStripe', 'frontWing', 'frontWingEnds', 'halo', 'airbox', 'rearWing', 'rearWingEnds', 'floorEdge',
 ] as const
 /** Areas that can differ between the left and right of the car. Each takes two places in the palette. */
-const SIDED = ['chassis', 'cover', 'coverLow', 'fin', 'sidepod', 'sidepodRear'] as const
+const SIDED = ['chassis', 'cover', 'coverLow', 'fin', 'sidepod', 'sidepodRear', 'mirrors'] as const
 type Zone = (typeof SINGLE)[number] | (typeof SIDED)[number]
 const ZONES = SINGLE.length + SIDED.length * 2
 const zoneId = (zone: Zone) => {
@@ -98,7 +98,7 @@ const zoneId = (zone: Zone) => {
 
 /** How each surface takes the light. The order matches SURFACES in the shader. */
 const SURFACE = { matt: 0, gloss: 1, metallic: 2, chrome: 3, pearl: 4, carbon: 5, cloth: 6, metal: 7, glass: 8, light: 9, glazed: 10 }
-const PATTERNS = { plain: 0, fade: 1, speckle: 2, check: 3, lines: 4, hem: 5, edge: 6 }
+const PATTERNS = { plain: 0, fade: 1, speckle: 2, check: 3, lines: 4, hem: 5, edge: 6, brow: 7 }
 const BARE = '#17181b'
 
 type Coat = { paint: Paint; surface?: keyof typeof SURFACE }
@@ -133,7 +133,7 @@ function coatsFor(livery: Livery, second = false): Coat[] {
   }
   const sided: Record<(typeof SIDED)[number], Sided | undefined> = {
     chassis: livery.chassis, cover: livery.cover, coverLow: livery.coverLow, fin: livery.fin ?? livery.cover,
-    sidepod: livery.sidepod, sidepodRear: livery.sidepodRear ?? livery.sidepod,
+    sidepod: livery.sidepod, sidepodRear: livery.sidepodRear ?? livery.sidepod, mirrors: livery.mirrors ?? livery.chassis,
   }
   return [
     ...SINGLE.map((zone) => single[zone]),
@@ -769,7 +769,7 @@ export function buildCar(generation: Generation, level: Level = 0): THREE.Buffer
       { z: glass, x: 0.565, w: 0.104, lo: 0.69, hi: 0.79, top: 4, bottom: 4 },
       // The rim turns in round the glass.
       ...(near ? [{ z: glass - 0.006, x: 0.565, w: 0.1, lo: 0.694, hi: 0.786, top: 4, bottom: 4 }, { z: glass - 0.001, x: 0.565, w: 0.094, lo: 0.7, hi: 0.78, top: 4, bottom: 4 }] : []),
-    ], pick(20, 8, 5), near ? 0.03 : 1, { zones: ['chassis', 'carbon'], mark: small('mirror'), edges: (_x, _y, z) => [near ? glass + 0.012 - z : -1] })
+    ], pick(20, 8, 5), near ? 0.03 : 1, { zones: ['mirrors', 'carbon'], mark: small('mirror'), edges: (_x, _y, z) => [near ? glass + 0.012 - z : -1] })
     if (!far) {
       parts.sheet(1, 1, 0.003, (u, v) => [0.565 + lerp(-0.09, 0.09, u), lerp(0.704, 0.776, v), glass - 0.002], { zones: ['mirror'] })
       parts.arm([0.24, 0.625, glass + 0.03], [0.51, 0.722, glass + 0.045], pick(0.05, 0.035, 0.035), pick(0.014, 0.009, 0.009), carbon, thin)
@@ -1169,6 +1169,7 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
           if (kind < 1.5) return smoothstep(0.9, -1.3, p.z);
           if (kind < 2.5) { float n = noise31(p * 9.0) * 0.62 + noise31(p * 23.0) * 0.28 + noise31(p * 61.0) * 0.1; return mix(smoothstep(0.545 - blur * 5.0, 0.555 + blur * 5.0, n), 0.35, clamp(blur * 9.0 - 0.6, 0.0, 1.0)); }
           if (kind < 3.5) { float n = hash31(floor(vec3(abs(p.x) * 3.0, p.y * 18.0, p.z * 18.0)) + 7.0); return mix(step(0.62, n), 0.38, clamp(blur * 18.0 - 0.6, 0.0, 1.0)); }
+          if (kind > 6.5) return smoothstep(-blur, blur, p.z - ${f(front + CAB - 1.72)});
           if (kind > 4.5) return smoothstep(-blur, blur, belowMiddle(p));
           float d = abs(fract((p.z * 0.8 + p.y) * 6.0) - 0.5) * 2.0;
           return mix(smoothstep(0.6 - blur * 8.0, 0.6 + blur * 8.0, d), 0.4, clamp(blur * 9.0 - 0.6, 0.0, 1.0));
@@ -1274,9 +1275,9 @@ function paintMaterial(palette: THREE.Texture, numbers: THREE.Texture, brands: {
           float along_ = ${f(front)} - vPlace.z;
           vec2 plate = onNose ? vec2(vPlace.x, along_ - where_.x) / where_.y : vec2(sign(vPlace.x) * (along_ - one.w), vPlace.y - two.w) / where_.w;
           float ink = number(vCar.x, plate) * (onNose ? step(0.4, facing.y) : 1.0);
-          // Text that would vanish into its background turns dark or light.
+          // Text that would vanish into its background turns dark or light. Pure black stays as it is.
           vec3 inkColor = onNose ? one.rgb : two.rgb;
-          if (abs(dot(inkColor - skin.color, vec3(0.3, 0.6, 0.1))) < 0.16) inkColor = dot(skin.color, vec3(0.3, 0.6, 0.1)) > 0.3 ? vec3(0.01) : vec3(0.9);
+          if (inkColor.b > 0.0007 && abs(dot(inkColor - skin.color, vec3(0.3, 0.6, 0.1))) < 0.16) inkColor = dot(skin.color, vec3(0.3, 0.6, 0.1)) > 0.3 ? vec3(0.01) : vec3(0.9);
           skin.color = mix(skin.color, inkColor, ink);
           skin.feel.xy = mix(skin.feel.xy, vec2(0.55, 0.0), ink);
           float line, wide = abs(vPlace.x);
