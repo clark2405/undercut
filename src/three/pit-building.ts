@@ -209,27 +209,7 @@ export class PitBuilding {
         kit.patch(up ? four : (four.reverse() as typeof four), tar)
       }
     }
-    // From there on it is as wide as a road for one car, until it meets the track. It follows the ground on both sides
-    // and goes down to the road beside it, so that it ends below the kerb and not on top of it.
-    const low = (x: number, z: number) => {
-      const { progress, away, y } = layout.course.survey(x, z)
-      const { left, right } = layout.course.edges(progress)
-      return y + 0.05 - 0.06 * Math.min(1, Math.max(0, 1 - (away - Math.min(Math.abs(left), Math.abs(right))) / 3))
-    }
-    for (const [u0, u1] of [[-layout.leadIn, a - 45], [b + 45, layout.lane.length + layout.leadOut]]) {
-      for (let u = u0, step = (u1 - u0) / Math.max(1, Math.ceil((u1 - u0) / 4)); u < u1 - 0.01 && u1 > u0; u += step) {
-        const [[f0, f1], [g0, g1]] = [u, u + step].map((x) => offRoad(layout, x, -3.6, 3.6))
-        if (f1 - f0 + g1 - g0 < 0.2) continue
-        const p = (x: number, out: number): Vec3 => {
-          const q = layout.at(x, out)
-          // Beside the garages the lane is level across.
-          const k = Math.min(1, Math.max(a - 45 - x, x - b - 45) / 16)
-          return [q.x, q.y - 0.02 + k * Math.min(0, low(q.x, q.z) - q.y + 0.02), q.z]
-        }
-        const four: [Vec3, Vec3, Vec3, Vec3] = [p(u, f0), p(u + step, g0), p(u + step, g1), p(u, f1)]
-        kit.patch(layout.side < 0 ? four : (four.reverse() as typeof four), tar)
-      }
-    }
+    // From there on it is part of the road (see pitRoad), as one surface that follows the ground.
     this.mesh(kit, worn({ rough: 0.92, wear: 0.3, grit: 0.34 }), false)
 
     const paint = new Kit()

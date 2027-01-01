@@ -473,7 +473,7 @@ function pitRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[], road: S
   })
   // Where it runs along the road for its last metres only a ragged strip would be left. It narrows to a point before that.
   for (const order of [across, [...across].reverse()]) {
-    const wide = order.findIndex(([n, f]) => f - n > 2.6)
+    const wide = order.findIndex(([n, f]) => f - n > 0.6)
     order.slice(0, Math.max(wide, 0)).forEach((a) => (Math.abs(a[0]) < 3.6 ? (a[0] = a[1]) : (a[1] = a[0])))
   }
   for (let i = 0; i + 1 < rows.length; i++) {
