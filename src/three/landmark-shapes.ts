@@ -508,25 +508,6 @@ const facets: Shape = (k, [metal = '#8a5f45', wall = '#b9a48c']) => {
   }
 }
 
-/** A see-through ball of steel rods. */
-const geodesic: Shape = (k, [steel = '#c3c9cc']) => {
-  const { h } = k.s
-  const r = h * 0.6
-  const [n, rows] = [24, 11]
-  const p = (a: number, b: number): P3 => {
-    const u = -0.72 + (b / rows) * (Math.PI / 2 + 0.72)
-    const t = ((a + (b % 2) / 2) / n) * Math.PI * 2
-    return [Math.cos(t) * Math.cos(u) * r, h - r + Math.sin(u) * r, Math.sin(t) * Math.cos(u) * r]
-  }
-  for (let b = 0; b < rows; b++) for (let a = 0; a < n; a++) {
-    k.beam(p(a, b), p(a + 1, b), 0.34, steel)
-    k.beam(p(a, b), p(b % 2 ? a : a - 1, b + 1), 0.3, steel)
-    k.beam(p(a, b), p(b % 2 ? a + 1 : a, b + 1), 0.3, steel)
-  }
-  for (const [y, w] of [[8, 34], [18, 26], [28, 18]]) k.box(0, y, 0, w, 1, w * 0.8, '#ecebe6')
-  k.box(0, 0, 0, 14, 29, 12, '#b9c4c9', 'glass')
-}
-
 /** Concrete boxes piled up at random. */
 const habitat: Shape = (k, [concrete = '#c9bfa9']) => {
   const { w, d, h } = k.s
@@ -555,22 +536,6 @@ const cantilever: Shape = (k, [steel = '#5f7f72', stone = '#a59c8c']) => {
     }
   }
   for (const f of [-0.45, -0.32, -0.17, 0.17, 0.32, 0.45]) k.prism(rect(f * w, 0, 12, 24), 0, deck, stone, 'stone', stone, rect(f * w, 0, 7, 20))
-}
-
-/** Curved floors stepped back, with thin fins: the old French pavilion. */
-const drum: Shape = (k, [white = '#e6e6e2', glass = '#8f9ea6', gold = '#c9a24a']) => {
-  const { h } = k.s
-  const w = Math.max(k.s.w, 80)
-  const floors = 7
-  for (let i = 0; i < floors; i++) {
-    const [r, y] = [(w / 2) * (1 - 0.07 * i), (i * h) / floors]
-    k.round(0, y, 0, [[r * 0.94, 0], [r * 0.94, h / floors]], glass, 30, 'glass', 0.75)
-    k.round(0, y + h / floors - 1.2, 0, [[r, 0], [r, 1.2]], i % 3 === 2 ? gold : white, 30, 'plain', 0.75)
-    for (let a = 0; a < 60; a++) {
-      const t = (a / 60) * Math.PI * 2
-      k.beam([Math.cos(t) * r, y, Math.sin(t) * r * 0.75], [Math.cos(t) * r * 0.98, y + h / floors, Math.sin(t) * r * 0.735], 0.35, white)
-    }
-  }
 }
 
 /** A huge low roof with three long arms. */
@@ -871,7 +836,7 @@ export function yacht(k: Kit, long: number, decks = Math.max(1, Math.min(4, Math
 
 export const SHAPES = {
   palace, casino, chapel, decks, bands, tower, curved, wheel, discs, mushroom, banded, mast, pipes, flames, maiden, arcades, gate, columns,
-  campanile, eiffel, skypark, durian, lotus, merlion, bowl: bowl(false), horseshoe: bowl(true), facets, geodesic, habitat, cantilever, drum, redroof,
+  campanile, eiffel, skypark, durian, lotus, merlion, bowl: bowl(false), horseshoe: bowl(true), facets, habitat, cantilever, redroof,
   bull, spire, shrine, needle, balloon, cloud, forum, feathers, fountains, shards, halls, slides, pool, banking, tennis, coaster,
   gondola, seaside, bar, mural, statue,
 } satisfies Record<string, Shape>
