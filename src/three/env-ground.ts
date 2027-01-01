@@ -213,9 +213,9 @@ export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
         ? 'vec3(0.052, 0.078, 0.02) * (0.42 + 1.25 * (near1.g * 0.62 + near2.g * 0.38)) * (0.7 + 0.6 * broad)'
         : 'stony * (0.38 + 0.95 * near1.b) * (0.82 + 0.36 * broad)'};
       ${place.groomed ? `// Furrows of the rake, which follow the road.
-      float rake = vAway / 1.9 + (broad - 0.5) * 0.5;
+      float rake = vAway / 0.8 + (broad - 0.5) * 0.3;
       float blur = fwidth(rake);
-      float furrow = 1.06 - 0.3 * smoothstep(0.28 - blur, 0.42 + blur, abs(fract(rake) - 0.5)) * smoothstep(0.9, 0.3, blur);
+      float furrow = 1.03 - 0.15 * smoothstep(0.28 - blur, 0.42 + blur, abs(fract(rake) - 0.5)) * smoothstep(0.9, 0.3, blur);
       pebbles *= furrow;` : ''}
       land = mix(land, pebbles, bed);
       slopes = mix(slopes, (texture2D(bump, at / 2.6).ba * 2.0 - 1.0) * 0.9, bed);
