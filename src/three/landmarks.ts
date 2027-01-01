@@ -71,7 +71,7 @@ const SIGHTS: Record<string, Sights> = {
       { from: 0.54, to: 0.635, away: 190, long: [24, 60], most: 30, guests: 0.4, mixed: true }, { from: 0.77, to: 0.9, away: 170, long: [9, 34], most: 44, guests: 0.35, mixed: true }, { from: 0.5, to: 0.9, away: 280, long: [16, 50], most: 22, guests: 0.2, mixed: true },
     ],
   },
-  austin: { items: [by('pipes', 84.5, R, 58, 14, 14, 77, undefined, 90), free('coaster', 94.8, R, 90, 200, 120, 38)], without: [[273, -57]], over: [20.4, 38.9, 81.4] },
+  austin: { items: [], without: [[273, -57]] },
   baku: {
     items: [on('flames', 'flames'), on('maiden', 'maiden')],
   },

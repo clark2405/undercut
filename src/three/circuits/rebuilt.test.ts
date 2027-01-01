@@ -18,6 +18,7 @@ interface Rebuilt {
 }
 
 const LIST: Rebuilt[] = [
+  { slug: 'austin', races: ['2024-united-states', '2025-united-states', '2026-united-states'], stands: [[-50, 137, 30], [470, -461, 25], [276, -211, 25], [350, 492, 20], [660, -40, 30]], least: { stands: 9, trees: 1500, spans: 14 } },
   { slug: 'silverstone', races: ['2024-british', '2025-british', '2026-british'], stands: [[-208, -145, 20], [225, 475, 45], [-276, 50, 40], [840, -517, 20]], least: { stands: 26, trees: 1500, spans: 4 } },
   { slug: 'suzuka', races: ['2024-japanese', '2025-japanese', '2026-japanese'], stands: [[256, 112, 40], [570, 775, 40], [80, 390, 60], [-458, 148, 30]], least: { stands: 22, trees: 900, spans: 5 } },
   { slug: 'spa-francorchamps', races: ['2024-belgian', '2025-belgian', '2026-belgian'], stands: [[-96, -148, 20], [105, -320, 25], [455, 80, 25], [-270, -515, 25], [0, -390, 30]], least: { stands: 14, trees: 9000, spans: 7 } },

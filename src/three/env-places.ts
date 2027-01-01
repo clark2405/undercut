@@ -150,7 +150,11 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   'mexico-city': { like: PARK, ground: '#5b6a36', walls: { low: ['house', 'office', 'shed'], middle: ['office', 'suite'], tall: ['glass', 'office'] }, hills: [[0, 360, 60], [225, 120, 300]] },
   // The one circuit here whose kerbs are known to be white, green and yellow.
   interlagos: { like: PARK, wooded: 0.2, kerb: ['#e9e9e6', '#1f7a3d', '#e8c21a'], walls: { low: ['house', 'office'], middle: ['balcony', 'office'], tall: ['balcony', 'glass'] }, paint: ITALY.paint, tiles: '#9a5638', hills: [[0, 360, 55]], trees: [['broadleaf', 0.8], ['palm', 0.2]] },
-  austin: { like: PARK, runoff: ['#27468c', '#b0302c'], wooded: 0.3, ground: '#6d6d3e', verge: '#6b7040', hills: [[0, 360, 25]] },
+  // Dry ranch land in October: straw and bare earth, with low oaks and cedars to a flat horizon.
+  austin: {
+    like: PARK, tar: '#4d4c4d', ground: '#7a6640', verge: '#7f6c43', trees: [['oak', 0.6], ['broadleaf', 0.4]], crowns: 0.6, seen: '#b4aa84', wooded: 0.8, far: '#565c40', hills: [[0, 360, 18]],
+    fans: { colors: ['#c4161c', '#16181c', '#1f2f5c', '#f0efeb', '#b8bcc0'], share: 0.5 },
+  },
   shanghai: { fans: { colors: ['#b4202a', '#c42a30', '#1d1f22', '#ecebe7'], share: 0.3 }, like: PARK, wooded: 0.25, ground: '#857d61', verge: '#7e785c', far: '#6d6c4c', tar: '#29292c', whole: true, water: '#33524f', walls: { low: ['shed', 'shed', 'house'], middle: ['house', 'balcony'], tall: ['balcony', 'office'] }, paint: ['#d7dadd', '#cfcdc6', '#dcd6ca'], hills: [[0, 360, 4]] },
   sepang: { like: PARK, wooded: 0.5, ground: '#4a6a28', verge: '#50712d', trees: [['palm', 0.55], ['broadleaf', 0.45]], hills: [[0, 360, 30], [60, 120, 90]], far: '#35502c' },
   // An island park in the St Lawrence, with the city centre and Mount Royal across the water.

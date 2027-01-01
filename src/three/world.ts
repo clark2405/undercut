@@ -854,10 +854,11 @@ export class World {
       const gone = strip.distanceToPoint(at)
       const apron = gone < reach ? lane.filter((p) => Math.hypot(p.x - cx, p.y - cz) < reach + 17) : []
       return (x: number, z: number) =>
-        (gone < 80 && !!this.pits?.(x, z, 0.5)) ||
         about.some((b) => b.box.containsPoint(at.set(x, z)) && inside(b.pts, x, z)) ||
         over.find((b) => b.box.containsPoint(at.set(x, z)) && within(b.edges, x, z))?.grass === false ||
-        apron.some((p) => (p.x - x) ** 2 + (p.y - z) ** 2 < 289)
+        apron.some((p) => (p.x - x) ** 2 + (p.y - z) ** 2 < 289) ||
+        // Last, as it takes longest.
+        (gone < 80 && !!this.pits?.(x, z, 0.5))
     }
   }
 

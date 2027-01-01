@@ -9,6 +9,7 @@ import type { Builder } from '../mesh'
 import type { Range } from '../mountains'
 import type { Wild } from '../wild'
 import type { PitTools } from '../pit-building'
+import { AUSTIN } from './austin'
 import { BAKU } from './baku'
 import { MELBOURNE } from './melbourne'
 import { MIAMI } from './miami'
@@ -126,7 +127,7 @@ export interface Own {
   pits?(tools: PitTools): void
 }
 
-const OWN: Record<string, Own> = { baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, shanghai: SHANGHAI, silverstone: SILVERSTONE, 'spa-francorchamps': SPA, spielberg: SPIELBERG, suzuka: SUZUKA, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, zandvoort: ZANDVOORT }
+const OWN: Record<string, Own> = { austin: AUSTIN, baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, shanghai: SHANGHAI, silverstone: SILVERSTONE, 'spa-francorchamps': SPA, spielberg: SPIELBERG, suzuka: SUZUKA, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, zandvoort: ZANDVOORT }
 
 export const ownOf = (slug: string): Own | undefined => OWN[slug]
 
