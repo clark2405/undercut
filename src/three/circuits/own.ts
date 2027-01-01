@@ -19,6 +19,7 @@ import { MONZA } from './monza'
 import { SHANGHAI } from './shanghai'
 import { HUNGARORING } from './hungaroring'
 import { SPA } from './spa-francorchamps'
+import { SINGAPORE } from './singapore'
 import { SILVERSTONE } from './silverstone'
 import { SPIELBERG } from './spielberg'
 import { SUZUKA } from './suzuka'
@@ -125,6 +126,8 @@ export interface Own {
   curved?(lap: number, side: -1 | 1): string
   /** The side its start lights reach over the road from, where they hang on one arm and not on a truss. */
   arm?: -1 | 1
+  /** It hangs up its own lamps over the road, so no floodlight masts stand there. */
+  hung?: boolean
   /** An island that the map shows as open water, where trees may stand: its middle, and half its width and length. */
   island?: readonly [x: number, z: number, wide: number, long: number]
   /** Colour of the covers over its walls of tyres, or the two that take turns there. */
@@ -133,7 +136,7 @@ export interface Own {
   pits?(tools: PitTools): void
 }
 
-const OWN: Record<string, Own> = { austin: AUSTIN, baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, montreal: MONTREAL, monza: MONZA, shanghai: SHANGHAI, silverstone: SILVERSTONE, 'spa-francorchamps': SPA, spielberg: SPIELBERG, suzuka: SUZUKA, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, zandvoort: ZANDVOORT }
+const OWN: Record<string, Own> = { austin: AUSTIN, baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, montreal: MONTREAL, monza: MONZA, shanghai: SHANGHAI, silverstone: SILVERSTONE, singapore: SINGAPORE, 'spa-francorchamps': SPA, spielberg: SPIELBERG, suzuka: SUZUKA, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, zandvoort: ZANDVOORT }
 
 export const ownOf = (slug: string): Own | undefined => OWN[slug]
 

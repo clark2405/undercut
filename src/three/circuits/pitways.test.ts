@@ -20,6 +20,7 @@ const RACES: [slug: string, races: string[]][] = [
   ['monza', ['2024-italian', '2026-italian']],
   ['shanghai', ['2024-chinese', '2026-chinese']],
   ['silverstone', ['2024-british', '2026-british']],
+  ['singapore', ['2024-singapore', '2026-singapore']],
   ['spa-francorchamps', ['2024-belgian', '2026-belgian']],
   ['spielberg', ['2024-austrian', '2026-austrian']],
   ['suzuka', ['2024-japanese', '2026-japanese']],

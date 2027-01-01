@@ -45,6 +45,8 @@ export interface GroundLook {
   wet: { value: number }
   shade: { value: number }
   night: { value: number }
+  /** Metres from the road where the light of its lamps ends and where it starts to fade, and what is left beyond. */
+  lamplit: { value: THREE.Vector3 }
 }
 
 /** The way the sun or main floodlights shine, as light.ts sets it. */
@@ -77,6 +79,7 @@ export function groundLook(plan: THREE.Texture, area: Area, theme: Theme, photo:
     wet: { value: 0 },
     shade: { value: theme.sky === 'night' ? 0.25 : 0.86 },
     night: { value: theme.sky === 'night' ? 1 : 0 },
+    lamplit: { value: theme.spill ? new THREE.Vector3(52, 13, 0.045 * theme.spill) : new THREE.Vector3(105, 22, 0.045) },
   }
 }
 
@@ -92,6 +95,7 @@ uniform vec4 photoArea;
 uniform float wet;
 uniform float shade;
 uniform float night;
+uniform vec3 lamplit;
 float gloss = 1.0;
 float still = 0.0;
 vec2 slopes = vec2(0.0);
@@ -107,8 +111,8 @@ float pools(float dry) {
 }
 `
 
-/** Adds the shared ground shading to a material. `paint` sets diffuseColor, gloss, still and slopes. `sheen` is how much a dry surface shines, from 0 to 1. */
-export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?: string; vertex?: string; head?: string; paint: string; sheen?: number }, uniforms: Record<string, { value: unknown }> = {}, options: THREE.MeshStandardMaterialParameters = {}) {
+/** Adds the shared ground shading to a material. `paint` sets diffuseColor, gloss, still and slopes. `sheen` is how much a dry surface shines, from 0 to 1, and `dim` how much of the light it shines with gets there. */
+export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?: string; vertex?: string; head?: string; paint: string; sheen?: number; dim?: string }, uniforms: Record<string, { value: unknown }> = {}, options: THREE.MeshStandardMaterialParameters = {}) {
   const material = new THREE.MeshStandardMaterial({ roughness: 1, ...options })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, look, uniforms)
@@ -129,7 +133,9 @@ export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?
         #endif
         reflectedLight.directDiffuse *= sunlit;
         reflectedLight.directSpecular *= sunlit;
-        reflectedLight.indirectDiffuse *= 1.0 - zone.b * 0.3;${own.sheen === undefined ? '' : `
+        reflectedLight.indirectDiffuse *= 1.0 - zone.b * 0.3;${own.dim ? `
+        reflectedLight.directSpecular *= ${own.dim};
+        reflectedLight.indirectSpecular *= ${own.dim};` : ''}${own.sheen === undefined ? '' : `
         float shine = mix(${own.sheen.toFixed(2)}, 1.0, max(still, wet * 0.6));
         reflectedLight.directSpecular *= shine;
         reflectedLight.indirectSpecular *= shine;`}`)
@@ -280,7 +286,8 @@ export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
         slopes *= 1.0 - 0.6 * hold;` : ''}
       // Leaf litter under the trees shows through where it is always shaded.
       land *= 1.0 - 0.34 * wet;
-      diffuseColor.rgb = land * vColor.rgb * mix(1.0, mix(0.045, 1.0, smoothstep(105.0, 22.0, vAway)), night);`,
+      diffuseColor.rgb = land * vColor.rgb * mix(1.0, mix(lamplit.z, 1.0, smoothstep(lamplit.x, lamplit.y, vAway)), night);`,
+    dim: 'mix(1.0, smoothstep(lamplit.x, lamplit.y, vAway), night * step(lamplit.z, 0.04))',
   }, { open: c(place.ground), strip: c(place.verge), stony: c(place.stones ?? (place.land === 'grass' ? '#a89878' : '#a08a66')), seenAs: c(place.seen ?? '#ffffff'), ...(place.wild && { wild: c(place.wild) }), ...(place.woods && { woods: c(place.woods) }), painted: { value: place.runoff ? 1 : 0 }, paintA: c(place.runoff?.[0] ?? '#000'), paintB: c(place.runoff?.[1] ?? '#000'), ...(over && { over: { value: over.texture }, overArea: { value: over.area } }) }, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
 }
 
@@ -521,12 +528,13 @@ export function waterMesh(water: Lake[], sea: number | null, area: Area, look: G
       diffuseColor.rgb = vColor.rgb * (0.8 + 0.4 * texture2D(tone, at / 300.0).a)${theme.evening ? ' * (1.0 - 0.8 * night)' : ''};
       gloss = 0.12;
       zone.b *= 0.5;`,
+    dim: theme.spill ? 'mix(1.0, 0.3, night)' : undefined,
   }, { clock }, { vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 1.25 })
   return new THREE.Mesh(b.build(), material)
 }
 
 export const nightFade = (theme: Theme, away: number) =>
-  theme.sky === 'night' ? THREE.MathUtils.lerp(LIT.night, 1, 1 - THREE.MathUtils.smoothstep(away, 25, 130)) : 1
+  theme.sky === 'night' ? THREE.MathUtils.lerp(LIT.night * (theme.spill ?? 1), 1, 1 - THREE.MathUtils.smoothstep(away, 25, 130 * (theme.spill ? 0.6 : 1))) : 1
 
 /** All the land as one geometry: it has one material and some of every part is always in view. */
 export function oneLand(parts: readonly THREE.BufferGeometry[]) {

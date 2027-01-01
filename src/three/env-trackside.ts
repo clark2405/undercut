@@ -326,6 +326,8 @@ interface Site {
   barriers: Barriers
   theme: Theme
   blocked: (x: number, z: number) => boolean
+  /** The circuit hangs up its own lamps. */
+  hung?: boolean
 }
 
 const barrierAt = (site: Site, i: number, side: number) => site.barriers[slot(i, side)]
@@ -557,7 +559,7 @@ export function addFurniture(site: Site, out: Builder, lamps: Builder, stands: {
     }
   }
 
-  if (theme.sky !== 'day') {
+  if (theme.sky !== 'day' && !site.hung) {
     const gap = Math.round(48 / STEP)
     const lamp = new THREE.Color('#fff1d8').multiplyScalar(theme.sky === 'night' ? 5 : 3)
     for (let i = 0; i < n; i += gap) {

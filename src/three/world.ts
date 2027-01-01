@@ -221,7 +221,7 @@ export class World {
       if (plan.own) plan.own(near, seats, bright)
       else addStand(near, seats, plan, rolls, night ? 0.4 : 1)
     }
-    const site = { course, strip: this.strip, barriers: this.barriers, theme, blocked: this.blocked }
+    const site = { course, strip: this.strip, barriers: this.barriers, theme, blocked: this.blocked, hung: own?.hung }
     addBoards(site, signs, near)
     const bank = this.addBanks(grass, seats)
     this.posts = addFurniture(site, near, lamps, stands, this.free, this.paddock(lane))
@@ -327,6 +327,7 @@ export class World {
     if (landmark) this.put(landmark, false)
     if (glows.length) this.object.add((this.halos = halos(glows)))
     if (small.length) this.object.add((this.beads = beads(small)))
+    if (night) for (const lights of [this.halos, this.beads]) if (lights) lights.material.opacity = 0.9
     if (!shell.empty) this.add(shell, (this.shell = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6 })))
     const dressed = fronts?.meshes(this.look.wet, this.look)
     // Railings are too thin for their shadows to be missed.

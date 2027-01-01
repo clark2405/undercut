@@ -55,7 +55,7 @@ const pick = <T,>(list: T[], next: () => number) => list[Math.floor(next() * lis
 /** The real buildings of the town around, as plain blocks with windows. */
 export function addTown(out: Builder, far: Surroundings, course: Course, place: Place, theme: Theme, free: (x: number, z: number) => boolean, room: (pts: THREE.Vector2[]) => THREE.Vector2[][]) {
   const next = random(61)
-  const dark = theme.sky === 'night' ? 0.17 : place.pale ?? 0.62
+  const dark = theme.sky === 'night' ? 0.17 * (theme.spill ?? 1) : place.pale ?? 0.62
   const box = new THREE.Box2()
   const at = new THREE.Vector2()
   far.buildings.forEach(({ p, h, b = 0 }, n) => {

@@ -26,9 +26,10 @@ const BOARDS = (layerOf('ads0') - 0.5).toFixed(1)
 export function builtMaterial(theme: Theme, wet: { value: number }) {
   const layers = { value: facadeTexture() }
   const lamps = { value: { day: 0, dusk: 1.1, night: 2.6 }[theme.sky] }
+  const even = { value: theme.spill ? 0.1 : 0.4 }
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { layers, lamps, wet })
+    Object.assign(shader.uniforms, { layers, lamps, even, wet })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float kind;\nvarying float vLayer;\nvarying vec2 vWall;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = kind;\nvWall = uv;')
@@ -38,6 +39,7 @@ export function builtMaterial(theme: Theme, wet: { value: number }) {
         varying vec2 vWall;
         uniform highp sampler2DArray layers;
         uniform float lamps;
+        uniform float even;
         uniform float wet;
         float pane = 0.0;
         float roll(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`)
@@ -75,9 +77,11 @@ export function builtMaterial(theme: Theme, wet: { value: number }) {
         vec2 inside2 = fract(vWall * vec2(4.0, 2.0));
         float blind = step(inside2.y, 0.42 + 0.5 * roll(room + 5.0));
         float share0 = mix((0.35 + 0.75 * inside2.y) * mix(0.45, 1.0, blind) * (0.8 + 0.2 * step(0.5, fract(inside2.x * 3.0))), 1.0, blur);
-        float homely = mix(step(0.74, on) * (0.35 + 0.9 * roll(mod(room, 512.0) + 9.0)), 0.2, blur);
+        float homely = mix(step(0.74, on) * (0.35 + 0.9 * roll(mod(room, 512.0) + 9.0)), min(0.2, even), blur);
         // Only when a whole floor is thinner than a pixel do the rows run together.
-        float share = share0 * mix(homely, mix(rows2 + (1.0 - floors2) * step(0.93, on) * 0.4, 0.4, smoothstep(0.35, 1.0, fwidth(vWall.y) * 2.0)), office);
+        float share = share0 * mix(homely, mix(rows2 + (1.0 - floors2) * step(0.93, on) * 0.4, even, smoothstep(0.35, 1.0, fwidth(vWall.y) * 2.0)), office);
+        // In a city that leaves the light to the road, some towers are nearly dark.
+        if (even < 0.2) share *= 0.25 + 0.75 * roll(vec2(own, 3.0));
         totalEmissiveRadiance += pane * homes * lamp * share * lamps * mix(0.3, 0.26, office);
         // Boards at night races are lit from within.
         totalEmissiveRadiance += wall.rgb * vColor.rgb * board * lamps * 0.09;
@@ -237,7 +241,7 @@ export function addBuilding(out: Builder, lamps: Builder, b: Block, place: Place
   if (pitched) roof(out, box, top, new THREE.Color(place.tiles!).multiplyScalar(0.8 * nightFade(theme, near)), shade)
   else {
     out.kind = layerOf('gravel')
-    const tint = new THREE.Color(pick(['#83878a', '#6c7175', '#96938c'], next)).multiplyScalar(0.7 * nightFade(theme, near))
+    const tint = new THREE.Color(pick(['#83878a', '#6c7175', '#96938c'], next)).multiplyScalar((place.roofs ?? 0.7) * nightFade(theme, near))
     const v = (i: number): Point => [b.pts[i].x, top + 0.02, b.pts[i].y]
     const w = (i: number) => [b.pts[i].x / 8, b.pts[i].y / 8]
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(b.pts, [])) out.triangle(v(k), v(j), v(i), tint, [...w(k), ...w(j), ...w(i)])

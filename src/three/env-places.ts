@@ -33,6 +33,8 @@ export interface Place {
   pale?: number
   /** Tall buildings within this many metres of the road have a smaller top floor or a room for the lifts on the roof. */
   tops?: number
+  /** How bright its flat roofs are, where no light falls on them from above. */
+  roofs?: number
   /** Small houses have pitched tile roofs. */
   tiles: string | null
   /** The small houses of the town around have pitched roofs too. */
@@ -178,7 +180,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
     lanes: [[0, 0.05], [0.11, 0.25], [0.75, 1]], tar: '#414246',
     paint: ['#dccba6', '#e8e4d8', '#cfba92', '#e3d6b9', '#efece4', '#c9c3b6', '#d8c8a8'], hills: [[0, 360, 25], [250, 110, 110]], far: '#4c5838',
   },
-  singapore: { like: CITY, quay: true, trees: [['broadleaf', 0.75], ['palm', 0.25]], ground: '#4c5150', walls: { low: ['office', 'glass'], middle: ['glass', 'office'], tall: ['glass'] }, hills: [[0, 360, 5]], skyline: [225, 70, 1500, 270, 70] },
+  singapore: { like: CITY, quay: true, tar: '#a3a4a9', trees: [['broadleaf', 0.75], ['palm', 0.25]], ground: '#35383a', verge: '#4a4c4d', roofs: 0.13, walls: { low: ['office', 'glass'], middle: ['glass', 'office'], tall: ['glass'] }, hills: [[0, 360, 5]], skyline: [225, 70, 1500, 270, 70] },
   // A flat desert valley ringed by bare mountains.
   'las-vegas': { like: CITY, trees: [['palm', 1]], ground: '#54524e', walls: { low: ['office', 'shed', 'suite'], middle: ['office', 'glass'], tall: ['glass', 'balcony', 'glass'] }, hills: [[0, 360, 40], [280, 130, 420], [90, 110, 260]], far: '#6b5a48' },
   miami: { fans: { colors: ['#3fb8c2', '#e58fae', '#e8792a', '#f0eee9'], share: 0.3 }, like: CITY, land: 'grass', kerb: ['#e9e9e6', '#d8622a'], trees: [['palm', 0.35], ['broadleaf', 0.65]], ground: '#5f6e38', verge: '#66705a', seen: '#a9b892', walls: { low: ['house'], middle: ['suite', 'office'], tall: ['balcony', 'office'] }, paint: ['#e2dccf', '#d8cfbd', '#ece8df', '#cfc6b6'], tiles: '#8f7362', hills: [[0, 360, 3]], far: '#4e6244' },

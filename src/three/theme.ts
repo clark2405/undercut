@@ -10,6 +10,10 @@ export interface Theme {
   evening?: boolean
   trees: string
   palms?: boolean
+  /** Red, green and blue of the night sky over the horizon. */
+  glow?: readonly number[]
+  /** The part of a usual night's light that gets to land and houses away from the road, where the road itself is lit far brighter. */
+  spill?: number
   /** Weather of the season, and where the sun stands during the race, where they differ from a usual day. */
   air?: Partial<Record<'haze' | 'mie' | 'clouds' | 'dense' | 'veil' | 'turn' | 'high', number>>
 }
@@ -28,7 +32,7 @@ const THEMES: Record<string, Theme> = {
   'monte-carlo': { ...CITY, air: { turn: 322, high: 54 } },
   // Three in the afternoon in late September: the sun stands in the south west.
   baku: { ...CITY, air: { turn: 303, high: 34 } },
-  singapore: { ...CITY, sky: 'night' },
+  singapore: { ...CITY, sky: 'night', glow: [0.07, 0.04, 0.095], spill: 0.36, air: { haze: 0.0002 } },
   'las-vegas': { ...CITY, sky: 'night' },
   miami: { ...CITY, ground: '#66784a', palms: true, air: { haze: 0.00016, clouds: 0.5 } },
   madring: { ...CITY, ground: '#a39f7f' },

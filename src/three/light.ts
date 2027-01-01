@@ -52,7 +52,7 @@ export class Light {
     shadow.normalBias = 0.06
     this.turn()
 
-    this.dome = theme.sky === 'night' ? nightSky() : daySky(this.direction, look)
+    this.dome = theme.sky === 'night' ? nightSky(theme.glow) : daySky(this.direction, look)
     this.dome.frustumCulled = false
     this.dome.renderOrder = -1
     this.maker = new THREE.PMREMGenerator(renderer)
@@ -393,8 +393,8 @@ const mixer = () => new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
 })
 
-/** A dark sky with the glow of the lights along the horizon. */
-function nightSky() {
+/** A dark sky with the glow of the lights along the horizon: red, green and blue of a city on low cloud. */
+function nightSky(glow: readonly number[] = [0.046, 0.041, 0.047]) {
   return new THREE.Mesh(
     new THREE.SphereGeometry(5000, 24, 16),
     new THREE.ShaderMaterial({
@@ -403,7 +403,7 @@ function nightSky() {
       vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec3 p; void main() {
         float h = max(normalize(p).y, 0.0);
-        vec3 c = mix(vec3(0.003, 0.0048, 0.0115), vec3(0.046, 0.041, 0.047), exp(-h * 6.5));
+        vec3 c = mix(vec3(0.003, 0.0048, 0.0115), vec3(${glow.map((c) => c.toFixed(3)).join(', ')}), exp(-h * ${glow[2] > 0.09 ? '2.6' : '6.5'}));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
