@@ -2,16 +2,19 @@ import * as THREE from 'three'
 import type { Course } from '../../engine/course'
 import type { Block } from '../env-buildings'
 import type { Span } from '../env-far'
+import { addRow } from '../crowd'
+import { CROWD, type Layer } from '../env-textures'
 import { type Kit, type P3, rect } from '../landmark-kit'
+import { inside } from '../mesh'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
 import { dashes } from './fixtures'
+import { type Bank, scaffoldStand, slicesOf } from './montreal-stands'
 import { COPSES, LINES, PAINT } from './montreal-land'
 import type { Grandstand, Own, Planted, Site } from './own'
-import { at, band, block, flags, front, grandstand, groundName, kitAt, L, type Pair, patches, planting, R, upright, write } from './parts'
-import { crossing, facing, hall, people, solid } from './pieces'
+import { at, band, block, flags, front, groundName, kitAt, L, type Pair, planting, R, upright, write } from './parts'
+import { crossing, facing, hall, people, solid, suite } from './pieces'
 import { chequers } from './temporary'
-import type { Tier } from './terrace'
 
 /**
  * The Circuit Gilles Villeneuve on Île Notre-Dame, between the river and the rowing basin. Places were measured
@@ -81,25 +84,13 @@ function straightWalls(site: Site) {
 
 /* ---------- Stands ---------- */
 
-const deck = (lift: number, deep: number, rise: number): Tier[] => [{ lift, walk: 1, deep, rise }]
-
-interface Bank {
-  /** The front row, with the seats climbing away to the left of that way. */
-  line: Pair[]
-  deep: number
-  rise: number
-  seats?: readonly string[]
-  lift?: number
-  flags?: boolean
-}
-const [STEEL, BUCKET] = [['#b9bdc0', '#b2b7bb', '#c2c6c8'], ['#8f969c', '#8a9197', '#969da2']] as const
+const BUCKET = ['#8f969c', '#8a9197', '#969da2'] as const
 const REDS = ['#a63a3a', '#b9bdc0', '#b2b7bb'] as const
 
 /** All of them open, of bare aluminium on scaffolding, as on the satellite picture. */
 const BANKS: Bank[] = [
-  // Round the outside of the second corner.
-  { line: [[409, 262], [437, 178]], deep: 37, rise: 17, flags: true },
-  { line: [[310, 234.5], [406, 269]], deep: 27, rise: 14, flags: true },
+  // Round the outside of the second corner, one slope of forty rows from end to end.
+  { line: [[303, 232], [345, 247], [386, 260], [411, 249], [427, 211], [441, 166]], deep: 37, rise: 19, lift: 3.4, flags: true },
   // Along the straight: the big one opposite the pits comes up to the wall.
   { line: [[298, -202], [316.5, -104]], deep: 19, rise: 10.5, seats: BUCKET, lift: 2.2 },
   { line: [[279, -276], [297.5, -203]], deep: 10, rise: 5.5, seats: BUCKET, lift: 1.8 },
@@ -110,7 +101,8 @@ const BANKS: Bank[] = [
   { line: [[-23, -1610], [-45, -1705]], deep: 26, rise: 13, seats: REDS, flags: true },
   { line: [[-101, -1672], [-94, -1640], [-84.5, -1593]], deep: 12, rise: 7, flags: true },
   { line: [[-58, -1758], [-106, -1753.5]], deep: 32, rise: 14 },
-  { line: [[-42, -1479], [-7, -1484]], deep: 32, rise: 13 },
+  // The one on the point of land between the two roads, which widens towards its back.
+  { line: [[-41, -1482], [-11, -1487]], back: [[-38, -1440], [4, -1448]], deep: 42, rise: 18, lift: 1.4 },
   { line: [[49, -1401], [11, -1503]], deep: 21, rise: 11 },
   { line: [[10, -1436], [29, -1389]], deep: 17, rise: 8 },
   // Behind the field of tarmac at the ninth corner.
@@ -122,14 +114,13 @@ const BANKS: Bank[] = [
   { line: [[273, -553], [263, -616]], deep: 5.5, rise: 3 },
 ]
 
-const stands = (course: Course): Grandstand[] => BANKS.map(({ line, deep, rise, seats = STEEL, lift = 1.8 }, i) => grandstand(course, front(line, deep, R), {
-  tiers: deck(lift, deep - 1.6, rise), seats: patches(seats, 3 + i, 9), full: 0.95, seed: 5 + i * 3, scaffold: true, level: true, more: 2, concrete: '#a9acae', shirts: ['#c4262b', '#d9402c', '#ee7a22', '#2b3a63', '#f0efea', '#2a2c30'], share: 0.5,
-}))
+const stands = (course: Course): Grandstand[] => BANKS.map((bank, i) => scaffoldStand(course, bank, 5 + i * 3))
 
 /** Towers of scaffold at the ends of the biggest stands, with flights of stairs that turn at every landing. */
 function stairs(site: Site) {
-  for (const { line, deep, rise, lift = 1.8 } of BANKS) if (deep > 20) {
-    const run = front(line, deep, R)
+  for (const bank of BANKS) if (bank.deep > 20) {
+    const { rise, lift = 1.8 } = bank
+    const run = slicesOf(bank)
     for (const i of [0, run.length - 1]) {
       const [{ near, far }, other] = [run[i], run[i ? i - 1 : 1].near]
       const long = near.distanceTo(other)
@@ -378,18 +369,39 @@ const CITY: readonly (readonly [west: number, south: number, tall: number, wide:
   [-2620, -700, 58, 60, 34, 1], [-2780, -980, 72, 48, 36, 4], [-2940, -1180, 84, 44, 34, 1], [-3000, -1420, 104, 40, 32, 3], [-2680, -1350, 62, 56, 36, 4], [-2500, -1500, 54, 60, 30, 1], [-2380, 330, 42, 80, 36, 4],
   [-2440, 60, 38, 90, 34, 1], [-2560, 520, 52, 60, 34, 5], [-4150, -800, 104, 42, 36, 1], [-3600, -1000, 98, 50, 36, 4], [-3350, -1250, 86, 46, 34, 5],
 ]
-const GLASS = ['#5b6975', '#7b8084', '#465a6c', '#3a4149', '#918e87', '#53697a']
+const GLASS = ['#1b2530', '#39424a', '#16202a', '#10151a', '#4d4a45', '#1e3042']
 
 function city(site: Site) {
   const next = random(91)
-  for (const [x, z, tall, wide, deep, color, cap = 0] of CITY) {
-    const k = kitAt(site, x + 333, z - 84, Math.cos(0.5), -Math.sin(0.5), site.bright, 2)
-    const layer = color === 1 || color === 4 ? 'grid' : color === 3 ? 'bands' : 'glass'
-    k.box(0, -8, 0, wide, tall + 8, deep, GLASS[color], layer)
-    if (cap) k.box((next() - 0.5) * wide * 0.3, tall, 0, wide * 0.45, cap, deep * 0.45, '#7f898f')
+  const tower = (x: number, z: number) => kitAt(site, x + 333, z - 84, Math.cos(0.5), -Math.sin(0.5), site.bright, 2)
+  const skin = (color: number): Layer => (color === 1 || color === 4 ? 'grid' : color === 3 ? 'bands' : 'glass')
+  CITY.forEach(([x, z, tall, wide, deep, color, cap = 0], i) => {
+    const k = tower(x, z)
+    const [layer, hue] = [skin(color), GLASS[color]]
+    const shape = i % 5
+    if (shape === 1) {
+      // Set back twice on its way up.
+      k.box(0, -8, 0, wide, tall * 0.62 + 8, deep, hue, layer)
+      k.box(wide * 0.06, tall * 0.62, 0, wide * 0.78, tall * 0.24, deep * 0.82, hue, layer)
+      k.box(wide * 0.1, tall * 0.86, 0, wide * 0.5, tall * 0.14, deep * 0.6, hue, layer)
+    } else if (shape === 3) {
+      // Cut off at a slant.
+      k.box(0, -8, 0, wide, tall * 0.88 + 8, deep, hue, layer)
+      k.prism(rect(0, 0, wide, deep), tall * 0.88, tall * 0.12, hue, layer, undefined, rect(-wide * 0.3, 0, wide * 0.4, deep))
+    } else {
+      k.box(0, -8, 0, wide, tall + 8, deep, hue, layer)
+      if (cap || shape === 2) k.box((next() - 0.5) * wide * 0.3, tall, 0, wide * 0.5, cap || 7, deep * 0.5, '#5a636b')
+    }
+    if (shape === 4) k.box(0, tall, 0, 1.8, 26, 1.8, '#8b9297')
     // A lower block at its foot, as streets have.
-    if (next() < 0.5) k.box((next() - 0.5) * 70, -8, 40 + next() * 20, 50 + next() * 40, 30 + next() * 24, 32, GLASS[1 + Math.floor(next() * 4)], 'grid')
+    if (next() < 0.6) k.box((next() - 0.5) * 70, -8, 40 + next() * 20, 50 + next() * 40, 30 + next() * 30, 32, GLASS[1 + Math.floor(next() * 4)], 'grid')
+  })
+  // The streets between them, tower by tower up to half as high, and the old town along the water.
+  for (let i = 0; i < 74; i++) {
+    const [x, z, color] = [-2760 - next() * 1300, -1250 + next() * 2050, Math.floor(next() * 6)]
+    tower(x, z).box(0, -8, 0, 30 + next() * 30, 50 + next() * 84 * (1 - Math.abs(z + 200) / 1900), 26 + next() * 20, GLASS[color], skin(color))
   }
+  for (let i = 0; i < 26; i++) tower(-2560 - next() * 130, -1500 + i * 88).box(0, -8, 0, 40 + next() * 34, 24 + next() * 22, 30, ['#6b635a', '#565b60', '#7a7166', '#494f56'][i % 4], 'grid')
   // The wooded mountain behind it, with a lower one to the south.
   const rise = (v: number) => 205 * Math.exp(-(((v + 620) / 900) ** 2)) + 150 * Math.exp(-(((v - 1150) / 620) ** 2)) + 9 * Math.sin(v / 90) + 6 * Math.sin(v / 37)
   const hill = kitAt(site, -4560, -84, 1, 0, site.bright, 0)
@@ -470,6 +482,46 @@ const TENTS: readonly (readonly [x: number, z: number, turn: number, w: number, 
   [470, 158, -12, 30, 12, 4], [-90, -541, 0, 30, 16, 6], [-42, -1102, 72, 40, 11, 5],
 ]
 
+/** People on their feet all over a piece of ground, who look more or less the same way. */
+function gather(site: Site, area: readonly number[], count: number, [tx, tz]: Pair, seed: number) {
+  const next = random(seed)
+  const pts = Array.from({ length: area.length / 2 }, (_, i) => new THREE.Vector2(area[i * 2], area[i * 2 + 1]))
+  const box = new THREE.Box2().setFromPoints(pts)
+  const taken: Pair[] = []
+  const { course, shielded } = site
+  const clear = (x: number, z: number) => {
+    if (!site.free(x, z)) return false
+    if (shielded) return shielded(x, z) > 2.8
+    const { away, progress } = course.survey(x, z)
+    const { left, right } = course.edges(progress)
+    return away > Math.max(left, right) + 5
+  }
+  // The ground is even enough to ask for its height, and whether one may stand there, every few metres.
+  const known = <T,>(cell: number, ask: (x: number, z: number) => T) => {
+    const all = new Map<number, T>()
+    return (x: number, z: number) => {
+      const [i, j] = [Math.round(x / cell), Math.round(z / cell)]
+      const key = i * 4096 + j
+      let v = all.get(key)
+      if (v === undefined) all.set(key, (v = ask(i * cell, j * cell)))
+      return v
+    }
+  }
+  const [open, level] = [known(2, clear), known(6, site.level)]
+  for (let i = 0; i < count * 4 && taken.length < count; i++) {
+    const [x, z] = [box.min.x + (box.max.x - box.min.x) * next(), box.min.y + (box.max.y - box.min.y) * next()]
+    const half = (1 + Math.floor(next() * 3)) / 4
+    if (!inside(pts, x, z) || taken.some(([u, v]) => Math.hypot(u - x, v - z) < 0.75) || !open(x, z)) continue
+    const turn = Math.atan2(tz - z, tx - x) + (next() - 0.5) * 1.3
+    const [fx, fz] = [Math.cos(turn), Math.sin(turn)]
+    const [a, b]: Pair[] = [[x - fz * half, z + fx * half], [x + fz * half, z - fx * half]]
+    taken.push([x, z])
+    const y = level(x, z)
+    const back = (p: Pair): P3 => [p[0] - fx * 0.45, y + CROWD.tall, p[1] - fz * 0.45]
+    addRow(site.seats, [a[0], y, a[1]], [b[0], y, b[1]], back(b), back(a), 0, half * 2, Math.floor(next() * 4096))
+  }
+}
+
 function stuff(site: Site): Span[] {
   const spans: Span[] = []
   const turned = (x: number, z: number, turn: number) => kitAt(site, x, z, Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180))
@@ -500,27 +552,22 @@ function stuff(site: Site): Span[] {
   // Red containers and lorries inside the last corner and behind the pits.
   for (let i = 0; i < 9; i++) if (site.free(262 + i * 0.5, -492 + i * 5)) turned(262 + i * 0.6, -492 + i * 5, 58).box(0, 0, 0, 12, 2.7, 2.5, i % 3 ? '#a5452f' : '#b4523a')
   for (let i = 0; i < 11; i++) if (site.free(358 + i * 2.6, -62 + i * 13)) turned(358 + i * 2.6, -62 + i * 13, 30).box(0, 0.5, 0, 9, 3, 2.5, ['#d9702a', '#3e7a52', '#dfe1df', '#c9502e'][i % 4])
-  // People who stand along the fences and on the paths behind the stands.
-  const crowd = (ax: number, az: number, bx: number, bz: number, rows: number, seed: number, step = 2.2) => {
-    const long = Math.hypot(bx - ax, bz - az)
-    const [nx, nz] = [-(bz - az) / long, (bx - ax) / long]
-    for (let r = 0; r < rows; r++) for (let m = 0; m + 8 <= long; m += 9) {
-      const p = (t: number): P3 => {
-        const [x, z] = [ax + ((bx - ax) * t) / long + nx * r * step, az + ((bz - az) * t) / long + nz * r * step]
-        return [x, site.level(x, z), z]
-      }
-      const [a, b] = [p(m), p(m + 8)]
-      if ([a, b].every(([x, , z]) => site.free(x, z) && (site.shielded?.(x, z) ?? 1) > 0.6)) people(site, a, b, seed + r * 17 + Math.round(m), undefined, 0.6)
-    }
+  // People stand where they like, alone or a few together: on the deck in front of the stand between the two roads, along
+  // the fences on both sides of the hairpin, and below the stands of the second corner.
+  gather(site, [-43, -1484, -11, -1489, -26, -1521, -42, -1521], 560, [-50, -1640], 3)
+  gather(site, [-25, -1584, -10, -1541, 9, -1505, 18, -1512, -2, -1560, -14, -1592], 210, [-60, -1560], 9)
+  gather(site, [-78, -1517, -69, -1517, -66, -1492, -75, -1492], 70, [-50, -1580], 15)
+  gather(site, [-71, -1190, -64, -1190, -48, -1290, -55, -1292], 50, [-100, -1240], 21)
+  gather(site, [60, -1390, 76, -1394, 98, -1310, 82, -1304], 80, [40, -1400], 41)
+  gather(site, [421, 178, 432, 182, 422, 212, 406, 238, 402, 232, 413, 206], 70, [380, 200], 27)
+  gather(site, [332, 235, 378, 250, 384, 256, 334, 241], 60, [360, 215], 33)
+  // A white platform for guests, and what the marshals keep ready at the tip of the land.
+  suite(site, kitAt(site, -76, -1530, 0.99, -0.12), 20, 9, { floors: 2, storey: 3.2 }, 5)
+  for (const [x, z, w, tall, d, color] of [[-37, -1529, 2.2, 2.3, 4.6, '#3f9a4a'], [-32.5, -1527, 2, 1.6, 4.4, '#e6e7e6'], [-41, -1531, 2, 1.5, 4.2, '#d8dadb']] as const) {
+    const k = kitAt(site, x, z, 0.3, 1)
+    k.box(0, 0.35, 0, w, tall * 0.5, d, color)
+    k.box(0, tall * 0.5 + 0.35, -0.3, w * 0.9, tall * 0.5, d * 0.5, '#2a2f33', 'plain', color)
   }
-  crowd(8, -1512, -12, -1594, 4, 3)
-  // The point of land between the two roads, below the stand there, is full of them.
-  crowd(-34, -1520, -4, -1488, 8, 9, 1.5)
-  crowd(-94, -1560, -96, -1490, 4, 15)
-  crowd(-78, -1190, -62, -1290, 2, 21)
-  crowd(425, 183, 419, 213, 1, 27)
-  crowd(357, 249.6, 399, 263, 1, 33)
-  crowd(66, -1384, 88, -1312, 3, 41)
   return spans
 }
 
@@ -558,8 +605,13 @@ function build(site: Site): Span[] {
 
 /* ---------- Trees ---------- */
 
+const LEAVES = ['#eefbc0', '#e2f5b8', '#f6ffcc', '#d8efb0'] as const
 /** Every third tree also has a bush at its foot, which closes the belts below their crowns. */
-const trees = (course: Course): Planted[] => planting(course, LINES, COPSES, 71, 9).flatMap((t, i): Planted[] => (i % 2 ? [t] : [t, [t[0] + 2.6, t[1] + 5.2, t[2] * 0.72, 'broadleaf', undefined, 4.2]]))
+const trees = (course: Course): Planted[] => planting(course, LINES, COPSES, 71, 9)
+  .flatMap(([x, z, size, kind], i): Planted[] => {
+    const tint = LEAVES[i % 4]
+    return i % 3 ? [[x, z, size, kind, tint]] : [[x, z, size, kind, tint], [x + 2.6, z + 5.2, size * 0.8, 'broadleaf', tint, 3.4]]
+  })
   .filter(([x, z]) => course.survey(x, z).away > 12.5)
 
 /* ---------- The circuit ---------- */
@@ -580,6 +632,8 @@ export const MONTREAL: Own = {
   solids: (course) => [solid(course, 68, -600, 0, 1, 50, 50, 34), solid(course, 90, -706, 0, 1, 72, 72, 42), solid(course, -377, -1652, 0, 1, 60, 60, 62), solid(course, -174, -499, 0, 1, 74, 80, 20), block(course, [[-64, -1631], [-58, -1631], [-58, -1624], [-64, -1624]].map(([x, z]) => new THREE.Vector2(x, z)), 16)],
   build,
   trees,
+  // From the second corner one looks over the river to the city, with hardly a tree in between.
+  uncleared: (x, z) => !(x > 110 && x < 350 && z > 110 && z < 290),
   wall,
   board(lap, side) {
     if (side < 0 && lap > 6.9 && lap < 8.9) return 'tyres'

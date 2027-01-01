@@ -27,7 +27,7 @@ export const PAINT: Paint[] = [
   { color: WORN, area: [-106, -392, -150, -404, -150, -428, -200, -428, -200, -444, -76, -444, -76, -404, -94, -380] },
   // Behind the stands of the second corner.
   { color: '#726d67', area: [412, 160, 470, 172, 500, 184, 498, 262, 470, 290, 440, 282, 404, 268, 396, 246, 412, 226, 418, 190] },
-  { color: '#77736d', area: [-40, -1525, -24, -1514, -2, -1474, -42, -1482] },
+  { color: '#94979a', area: [-43, -1524, -26, -1524, -8, -1486, -42, -1478] },
   { color: '#7b746b', area: [-36, -1444, 2, -1448, 26, -1386, 42, -1378, 40, -1366, -36, -1374] },
   { color: '#8b837a', area: [-4, -1718, 6, -1718, 40, -1580, 36, -1574, 4, -1590] },
   // The road that crosses the grass before the hairpin, and the bridge to the other island.
@@ -54,19 +54,19 @@ export const PAINT: Paint[] = [
   { color: GREEN, area: [-77, -1665, -71, -1670, -64, -1670, -58, -1664, -54, -1650, -54, -1638, -75, -1634, -78, -1650] },
 ]
 
-const [BIG, MID] = [1.12, 0.92]
+const [BIG, MID, LOW] = [0.76, 0.62, 0.42]
 /** Rows of trees: metres between two of them, their size and kind, and the way they follow. */
 export const LINES: readonly Line[] = [
   // Maples and willows between the road and the river, from the second corner to the bridge.
-  [7, BIG, 'broadleaf', 290, 262, 262, 232, 215, 203, 142, 150, 48, 62, -32, -36, -94, -116, -162, -218, -204, -340],
-  [6, MID, 'broadleaf', 256, 222, 205, 195, 136, 143, 50, 52, -24, -40, -86, -118, -152, -224, -196, -344, -222, -420, -240, -480],
+  [13, LOW, 'broadleaf', 290, 262, 262, 232, 215, 203, 142, 150], [7, BIG, 'broadleaf', 135, 144, 48, 62, -32, -36, -94, -116, -162, -218, -204, -340],
+  [6, MID, 'broadleaf', 100, 102, 50, 52, -24, -40, -86, -118, -152, -224, -196, -344, -222, -420, -240, -480],
   [7, MID, 'broadleaf', -246, -480, -252, -580, -258, -680, -258, -760, -253, -840, -240, -920, -226, -975],
   [8, BIG, 'broadleaf', -252, -500, -258, -600, -263, -700, -262, -800, -250, -890],
   // Between the riverside path and the third to sixth corner.
   [8, BIG, 'broadleaf', 20, 4, -30, -66, -74, -138, -122, -226, -124, -300, -130, -360], [8, MID, 'broadleaf', 48, 8, 0, -58, -46, -116], [8, MID, 'broadleaf', -106, -236, -106, -300, -114, -360],
   // The bank of the channel on the left of the way to the hairpin, with poplars like columns among them.
   [6, BIG, 'broadleaf', -206, -1000, -192, -1040, -176, -1135, -166, -1170, -148, -1230, -132, -1310, -120, -1400, -116, -1490], [7, MID, 'broadleaf', -116, -1560, -122, -1640, -126, -1720, -132, -1800],
-  [9, 1.1, 'cypress', -106, -1180, -88, -1290, -78, -1380], [10, MID, 'broadleaf', -112, -1180, -100, -1290, -84, -1400], [9, MID, 'broadleaf', -76, -1510, -72, -1476, -70, -1440],
+  [9, 0.8, 'cypress', -106, -1180, -88, -1290, -78, -1380], [10, MID, 'broadleaf', -112, -1180, -100, -1290, -84, -1400], [9, MID, 'broadleaf', -76, -1510, -72, -1476, -70, -1440],
   // On the right of it, along the water of the gardens.
   [7, MID, 'broadleaf', -98, -1064, -82, -1160, -66, -1240, -48, -1330, -42, -1420],
   // The far bank of the basin: a dense belt, two rows deep.
@@ -75,9 +75,9 @@ export const LINES: readonly Line[] = [
   // Beside the straight before the last chicane, and behind the stands opposite the pits.
   [9, MID, 'broadleaf', 108, -1180, 128, -1080, 150, -960, 170, -880], [8, MID, 'broadleaf', 214, -700, 224, -640, 234, -580], [7, MID, 'broadleaf', 222, -500, 230, -440, 238, -390, 252, -330, 262, -290],
   [8, MID, 'broadleaf', 270, -222, 280, -170, 291, -110, 298, -60, 300, 0], [7, BIG, 'broadleaf', 296, 62, 292, 110, 300, 150],
-  [8, BIG, 'broadleaf', 330, 190, 300, 192, 262, 182, 226, 166, 180, 128, 120, 84, 96, 52], [9, BIG, 'broadleaf', 320, 176, 280, 170, 240, 158],
+  [11, LOW, 'broadleaf', 320, 190, 300, 192, 262, 182, 226, 166, 180, 128], [8, MID, 'broadleaf', 170, 122, 120, 84, 96, 52],
   // Round the back of the big stands of the second corner.
   [9, BIG, 'broadleaf', 404, 306, 440, 300, 470, 306, 500, 290, 520, 260],
 ]
 /** Single thickets: where, how wide, how many trees, and their size. */
-export const COPSES: Copse[] = [[-96, -1812, 12, 7, 0.9], [-62, -1842, 16, 9, 0.9], [-40, -1812, 10, 5, 0.9], [-30, -1900, 22, 9, 0.9], [414, 286, 7, 4, 1], [30, -1566, 12, 7, 0.9], [14, -1548, 8, 5, 0.8], [-10, -1776, 14, 7, 0.8], [56, -1500, 10, 6, 0.9], [-150, -378, 22, 14, 1], [30, 14, 12, 8, 1], [338, 196, 7, 5, 1.05]]
+export const COPSES: Copse[] = [[-96, -1812, 12, 7, 0.65], [-62, -1842, 16, 9, 0.65], [-40, -1812, 10, 5, 0.65], [-30, -1900, 22, 9, 0.65], [414, 286, 7, 4, 0.72], [30, -1566, 12, 7, 0.65], [14, -1548, 8, 5, 0.58], [-10, -1776, 14, 7, 0.58], [56, -1500, 10, 6, 0.65], [-150, -378, 22, 14, 0.72], [30, 14, 12, 8, 0.72], [338, 196, 7, 5, 0.76]]

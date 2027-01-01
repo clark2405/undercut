@@ -886,6 +886,7 @@ export class World {
       const dark = nightFade(theme, s.away)
       const shade = (0.74 + next() * 0.48) * dark
       const tint = new THREE.Color(shade * (0.86 + next() * 0.32), shade, shade * (0.78 + next() * 0.26))
+      if (place.leaves) tint.multiply(new THREE.Color(...place.leaves))
       out.push({ x, y: s.away < 60 ? this.level(x, z, s.y) : s.y, z, species: kind, size, turn: next() * 6.28, tint })
       return true
     }

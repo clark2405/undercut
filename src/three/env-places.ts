@@ -63,6 +63,8 @@ export interface Place {
   woods?: string
   /** How big the trees on the map grow, where they stay low. */
   crowns?: number
+  /** What the red, green and blue of the leaves near the circuit are multiplied by. */
+  leaves?: readonly [number, number, number]
   /** What the ground on high land further off is multiplied by, where woods cover it. */
   slopes?: string
   /** Colour of far hills. */
@@ -162,7 +164,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   shanghai: { fans: { colors: ['#b4202a', '#c42a30', '#1d1f22', '#ecebe7'], share: 0.3 }, like: PARK, wooded: 0.25, ground: '#857d61', verge: '#7e785c', far: '#6d6c4c', tar: '#29292c', whole: true, water: '#33524f', walls: { low: ['shed', 'shed', 'house'], middle: ['house', 'balcony'], tall: ['balcony', 'office'] }, paint: ['#d7dadd', '#cfcdc6', '#dcd6ca'], hills: [[0, 360, 4]] },
   sepang: { like: PARK, wooded: 0.5, ground: '#4a6a28', verge: '#50712d', trees: [['palm', 0.55], ['broadleaf', 0.45]], hills: [[0, 360, 30], [60, 120, 90]], far: '#35502c' },
   // An island park in the St Lawrence, with the city centre and Mount Royal across the water.
-  montreal: { like: PARK, wooded: 0.3, slope: true, ground: '#48692b', verge: '#49702c', water: '#2c5064', seen: '#b4c49c', hills: [[0, 360, 6]] },
+  montreal: { like: PARK, wooded: 0.3, crowns: 0.6, leaves: [1.55, 1.7, 1.05], slope: true, ground: '#48692b', verge: '#49702c', water: '#2c5064', seen: '#b4c49c', hills: [[0, 360, 6]] },
   // Steep hills behind the town, open sea in front.
   'monte-carlo': {
     quay: true, lanes: [[0, 0.055], [0.075, 0.23], [0.57, 0.7], [0.93, 1]],
