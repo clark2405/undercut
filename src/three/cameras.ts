@@ -313,6 +313,8 @@ export class Cameras {
     const edges = course.edges(progress)
     const outside = course.bend(progress) > 0 ? -1 : 1
     if (this.world.roof(progress)) {
+      // A short one is seen better from just outside, where no wall fills the picture.
+      if ([-1, 1].every((way) => !this.world.roof(progress + (way * 65) / course.length))) yield* this.low(progress).filter((p) => !this.world.roof(course.survey(p.x, p.z).progress, 6))
       for (const side of [outside, -outside]) yield this.under(progress, side)
       return
     }

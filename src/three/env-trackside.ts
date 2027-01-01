@@ -595,8 +595,8 @@ function tent(out: Builder, x: number, y: number, z: number, wide: number, dx: n
   })
 }
 
-/** The start lights, on a truss across the road just past the start line: where its lamps are, two for each light, and what it spans. */
-export function addGantry(course: Course, out: Builder, lamps: Builder): { signals: THREE.Matrix4[]; span: Span } {
+/** The start lights, on a truss across the road just past the start line, or on one arm from a side: where its lamps are, two for each light, and what it spans. */
+export function addGantry(course: Course, out: Builder, lamps: Builder, arm?: -1 | 1): { signals: THREE.Matrix4[]; span: Span } {
   const places: THREE.Matrix4[] = []
   const line = (course.startLine() + 12) / course.length
   const p = course.at(line)
@@ -608,7 +608,16 @@ export function addGantry(course: Course, out: Builder, lamps: Builder): { signa
   const from = -left - 1.2
   const to = right + 1.2
   out.kind = layerOf('plain')
-  for (const off of [from, to]) {
+  if (arm) {
+    const foot = arm < 0 ? from - 0.8 : to + 0.8
+    const end = (right - left) / 2 - arm * 3.6
+    const [x, z] = at(foot)
+    out.box(x, p.y - 2, z, 0.5, 11, 0.5, p.dx, p.dz, dark)
+    const [u, v] = at((foot + end) / 2)
+    out.box(u, p.y + 7.9, v, Math.abs(foot - end) + 0.5, 0.45, 0.45, p.dx, p.dz, dark)
+    const [s, t] = at((right - left) / 2)
+    out.box(s, p.y + 6.7, t, 6.4, 1.1, 0.34, p.dx, p.dz, dark)
+  } else for (const off of [from, to]) {
     for (const [a, b] of [[-0.4, -0.4], [0.4, -0.4], [0.4, 0.4], [-0.4, 0.4]]) {
       const [x, z] = at(off + a, b)
       out.box(x, p.y - 2, z, 0.11, 9.9, 0.11, p.dx, p.dz, steel)
@@ -618,11 +627,11 @@ export function addGantry(course: Course, out: Builder, lamps: Builder): { signa
       out.box(x, p.y + h, z, 0.8, 0.07, 0.07, p.dx, p.dz, steel)
     }
   }
-  for (const up of [6.7, 7.8]) for (const b of [-0.4, 0.4]) {
+  if (!arm) for (const up of [6.7, 7.8]) for (const b of [-0.4, 0.4]) {
     const [x, z] = at((from + to) / 2, b)
     out.box(x, p.y + up, z, to - from + 0.8, 0.12, 0.12, p.dx, p.dz, steel)
   }
-  for (let off = from; off < to; off += 0.75) for (const b of [-0.4, 0.4]) {
+  if (!arm) for (let off = from; off < to; off += 0.75) for (const b of [-0.4, 0.4]) {
     const [x, z] = at(off, b)
     out.box(x, p.y + 6.7, z, 0.06, 1.1, 0.06, p.dx, p.dz, steel)
   }

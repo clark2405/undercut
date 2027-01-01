@@ -123,6 +123,8 @@ export interface Own {
   fenced?(lap: number, side: -1 | 1): boolean
   /** Its catch fences are tall and curve in over the road, with close posts of this colour round the lap. */
   curved?(lap: number, side: -1 | 1): string
+  /** The side its start lights reach over the road from, where they hang on one arm and not on a truss. */
+  arm?: -1 | 1
   /** An island that the map shows as open water, where trees may stand: its middle, and half its width and length. */
   island?: readonly [x: number, z: number, wide: number, long: number]
   /** Colour of the covers over its walls of tyres, or the two that take turns there. */

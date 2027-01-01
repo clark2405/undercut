@@ -225,7 +225,7 @@ export class World {
     addBoards(site, signs, near)
     const bank = this.addBanks(grass, seats)
     this.posts = addFurniture(site, near, lamps, stands, this.free, this.paddock(lane))
-    const { signals, span: gantry } = addGantry(course, near, lamps)
+    const { signals, span: gantry } = addGantry(course, near, lamps, own?.arm)
     this.spans.push(gantry)
     this.signals = new THREE.InstancedMesh(new THREE.CircleGeometry(0.29, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.12, 0.1) }), signals.length)
     signals.forEach((m, i) => this.signals.setMatrixAt(i, m))
