@@ -10,6 +10,7 @@ import { PitLane } from '../pits'
 import { ownOf, type Site } from './own'
 
 const RACES: [slug: string, races: string[]][] = [
+  ['austin', ['2024-united-states', '2026-united-states']],
   ['baku', ['2024-azerbaijan', '2026-azerbaijan']],
   ['hungaroring', ['2024-hungarian', '2026-hungarian']],
   ['melbourne', ['2024-australian', '2026-australian']],

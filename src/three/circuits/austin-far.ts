@@ -6,19 +6,19 @@ import { kitAt } from './parts'
 
 /** What stands round Austin's circuit as far as the eye can see: woods, low ridges, farms, a radio mast, and the coasters by the north gate. */
 
-/** Low wooded ridges, each paler and bluer than the one before it: metres away, height of the lowest and the highest crests, and colours. */
-const RIDGES = [[3350, 24, 62, '#56613c', '#5f683f'], [4500, 56, 122, '#6b7c72', '#73837a'], [5500, 96, 190, '#8799aa', '#8f9fae']] as const
+/** Wooded rises, each a little paler than the one before it, and all of them low: metres away, height of the lowest and the highest crests, and colours. */
+const RIDGES = [[2700, 5, 17, '#4f5b36', '#56613b'], [3900, 15, 34, '#525c40', '#58624a'], [5400, 34, 66, '#74806f', '#7a8678']] as const
 function ridges(site: Site) {
   const { x0, x1, z0, z1 } = site.course.bounds()
   const [cx, cz, foot] = [(x0 + x1) / 2, (z0 + z1) / 2, site.course.at(0).y]
   const k = kitAt(site, 0, 0, 0, 1, site.bright * 0.95, 0)
   RIDGES.forEach(([out, low, high, ...colors], r) => {
-    const n = 132
+    const n = 110
     const crest = (i: number) => {
       const a = ((i % n) / n) * Math.PI * 2
-      const roll = 0.5 + 0.24 * Math.sin(a * 5 + r * 2.1) + 0.16 * Math.sin(a * 13 + r * 4) + 0.1 * Math.sin(a * 31 + r)
-      // The tops of the trees leave it a little ragged.
-      return low + (high - low) * roll + Math.sin(i * 2.7 + r) * (3.2 - r)
+      const roll = 0.5 + 0.24 * Math.sin(a * 4 + r * 2.1) + 0.16 * Math.sin(a * 9 + r * 4) + 0.1 * Math.sin(a * 21 + r)
+      // The tops of the trees leave it ragged.
+      return low + (high - low) * roll + (((i % n) * 7919 + r * 31) % 11) * 0.5
     }
     const p = (i: number, y: number): P3 => [cx + Math.sin((i / n) * Math.PI * 2) * out, foot + y, cz - Math.cos((i / n) * Math.PI * 2) * out]
     for (let i = 0; i < n; i++) k.quad(p(i, -90), p(i + 1, -90), p(i + 1, crest(i + 1)), p(i, crest(i)), colors[i % 3 ? 0 : 1])
@@ -99,26 +99,29 @@ export function horizon(site: Site) {
   coasters(site)
 }
 
-/** Belts of oak and cedar along the fields beyond the map, with single ones between them. */
+/** Woods of oak and cedar all round beyond the map, one line of crowns behind the other, so that only gaps of field show between them. */
 export function belts(course: Course): Planted[] {
   const next = random(83)
   const out: Planted[] = []
   const { x0, x1, z0, z1 } = course.bounds()
   const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2]
-  const tints = ['#5d6a3a', '#66693c', '#566238', '#6c6c42']
-  for (let i = 0; i < 74; i++) {
-    const [a, r] = [(i / 74) * Math.PI * 2 + next() * 0.2, 1 + ((i * 7) % 5) * 0.36 + next() * 0.2]
-    const [x, z] = [cx + Math.sin(a) * ((x1 - x0) / 2 + 260) * r, cz + Math.cos(a) * ((z1 - z0) / 2 + 330) * r]
-    const turn = Math.floor(next() * 3) * 0.9 + 0.3
-    const long = 160 + next() * 330
-    const tint = tints[i % tints.length]
-    for (let m = -long / 2; m < long / 2; m += 11 + next() * 9) {
-      const off = (next() - 0.5) * 34
-      const [px, pz] = [x + Math.cos(turn) * m - Math.sin(turn) * off, z + Math.sin(turn) * m + Math.cos(turn) * off]
+  const tints = ['#65743f', '#6e7a45', '#5b6a3a', '#77804c']
+  // How far out each line runs, against the outline of the map, and metres from crown to crown.
+  const LINES = [[1, 10], [1.12, 10], [1.27, 11], [1.46, 13], [1.72, 16], [2.05, 19], [2.5, 23]] as const
+  LINES.forEach(([r, step], line) => {
+    const [a, b] = [((x1 - x0) / 2 + 205) * r, ((z1 - z0) / 2 + 220) * r]
+    for (let t = 0; t < Math.PI * 2;) {
+      const wave = Math.sin(t * 7 + line * 2.4) + Math.sin(t * 17 - line * 1.7)
+      const [x, z] = [cx + Math.sin(t) * a, cz + Math.cos(t) * b]
+      t += (step * (0.7 + next() * 0.6)) / Math.hypot(Math.cos(t) * a, Math.sin(t) * b)
+      if (wave < -0.95) continue
+      const deep = (next() - 0.5) * 60 * r + wave * 45
+      const far = Math.hypot(x - cx, z - cz)
+      const [px, pz] = [x + ((x - cx) / far) * deep, z + ((z - cz) / far) * deep]
       // Inside this square every tree has its own place.
-      if (px > -470 && px < 1710 && pz > -650 && pz < 670) continue
-      out.push([px, pz, 0.62 + next() * 0.42, next() < 0.7 ? 'oak' : 'broadleaf', tint])
+      if ((px > -470 && px < 1710 && pz > -650 && pz < 670) || Math.max(x0 - px, px - x1, z0 - pz, pz - z1) < 22) continue
+      out.push([px, pz, (0.66 + next() * 0.4) * (0.86 + r * 0.2), next() < 0.7 ? 'oak' : 'broadleaf', tints[Math.floor(next() * tints.length)]])
     }
-  }
+  })
   return out
 }

@@ -158,7 +158,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   interlagos: { like: PARK, wooded: 0.2, kerb: ['#e9e9e6', '#1f7a3d', '#e8c21a'], walls: { low: ['house', 'office'], middle: ['balcony', 'office'], tall: ['balcony', 'glass'] }, paint: ITALY.paint, tiles: '#9a5638', hills: [[0, 360, 55]], trees: [['broadleaf', 0.8], ['palm', 0.2]] },
   // Dry ranch land in October: straw and bare earth, with low oaks and cedars to a flat horizon.
   austin: {
-    like: PARK, tar: '#4d4c4d', ground: '#7a6640', verge: '#7f6c43', trees: [['oak', 0.6], ['broadleaf', 0.4]], crowns: 0.6, seen: '#a9a87e', wooded: 0.8, far: '#4e5738', hills: [[0, 360, 30]],
+    like: PARK, tar: '#4d4c4d', ground: '#7a6640', verge: '#7f6c43', trees: [['oak', 0.6], ['broadleaf', 0.4]], crowns: 0.6, seen: '#7f8a55', wooded: 1, far: '#4c5836', hills: [[0, 360, 16]],
     fans: { colors: ['#c4161c', '#16181c', '#1f2f5c', '#f0efeb', '#b8bcc0'], share: 0.5 },
   },
   shanghai: { fans: { colors: ['#b4202a', '#c42a30', '#1d1f22', '#ecebe7'], share: 0.3 }, like: PARK, wooded: 0.25, ground: '#857d61', verge: '#7e785c', far: '#6d6c4c', tar: '#29292c', whole: true, water: '#33524f', walls: { low: ['shed', 'shed', 'house'], middle: ['house', 'balcony'], tall: ['balcony', 'office'] }, paint: ['#d7dadd', '#cfcdc6', '#dcd6ca'], hills: [[0, 360, 4]] },

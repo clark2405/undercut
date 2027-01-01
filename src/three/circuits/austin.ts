@@ -163,8 +163,8 @@ const PAINT: Paint[] = [
   { color: SCREE, area: [276, -428, 319, -422, 322, -379, 276, -388] },
   { color: '#55565a', soft: true, area: ring(566, -330, 34) },
   // The banks are trodden bare under the crowd.
-  { color: '#5f4f40', soft: true, strength: 0.7, band: band(R, [9.2, 31, 32], [9.5, 31, 64], [10.9, 31, 66], [11.25, 31, 33]) },
-  { color: '#6b5842', soft: true, strength: 0.6, band: band(R, [27.3, 30, 32], [27.8, 30, 62], [29.9, 30, 64], [30.25, 30, 32]) },
+  { color: '#39322d', soft: true, strength: 0.86, band: band(R, [9.2, 31, 32], [9.5, 31, 64], [10.9, 31, 66], [11.25, 31, 33]) },
+  { color: '#3f372f', soft: true, strength: 0.84, band: band(R, [27.3, 30, 32], [27.8, 30, 62], [29.9, 30, 64], [30.25, 30, 32]) },
   // Fields worn by cars, and the brown ground of the fan village.
   { color: '#55555a', soft: true, area: [-206, 178, -170, 172, -112, 214, -72, 172, -40, 196, 22, 236, 22, 268, 52, 330, 62, 372, -20, 372, -70, 348, -196, 236] },
   { color: '#8b6d4b', soft: true, area: [-10, 188, 20, 176, 118, 262, 92, 292] },
@@ -216,9 +216,11 @@ function kart({ marks }: Site) {
     const long = Math.hypot(x1 - x0, z1 - z0)
     const [ux, uz] = [(x1 - x0) / long, (z1 - z0) / long]
     for (let m = 0; m < long; m += 2.2, gone++) for (const s of [-1, 1]) {
+      // Only round the bends.
+      if (m > 11 && m < long - 11) continue
       const p = (d: number, o: number) => [x0 + ux * d - uz * o * s, z0 + uz * d + ux * o * s]
       const end = Math.min(long, m + 2.2)
-      marks?.push(crisp(gone % 2 ? WHITE : RED, [...p(m, 3.6), ...p(end, 3.6), ...p(end, 4.8), ...p(m, 4.8)]))
+      marks?.push(crisp(gone % 2 ? WHITE : RED, [...p(m, 3.6), ...p(end, 3.6), ...p(end, 4.5), ...p(m, 4.5)]))
     }
   }
 }
@@ -337,7 +339,7 @@ function farWall(site: Site) {
   const k = kitAt(site, 0, 0, 0, 1, site.bright, 0)
   line.slice(1).forEach(([x1, z1], i) => {
     const [x0, z0] = line[i]
-    const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 4)
+    const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 6)
     const p = (f: number, y: number): P3 => {
       const [x, z] = [x0 + (x1 - x0) * f, z0 + (z1 - z0) * f]
       return [x, site.level(x, z) + y, z]
@@ -347,13 +349,32 @@ function farWall(site: Site) {
       k.quad(p(a, -0.3), p(b, -0.3), p(b, 1.1), p(a, 1.1), '#b9b5aa')
       k.quad(p(b, -0.3), p(a, -0.3), p(a, 1.1), p(b, 1.1), '#b9b5aa')
       k.beam(p(a, 1), p(a, 4.2), 0.1, '#5d6266')
-      if (j % 3 === 0) for (const y of [1.9, 2.7, 3.5, 4.2]) k.beam(p(a, y), p(Math.min(1, (j + 3) / n), y), 0.04, '#7d8386')
+      if (j % 2 === 0) for (const y of [2.1, 3.2, 4.2]) k.beam(p(a, y), p(Math.min(1, (j + 2) / n), y), 0.04, '#7d8386')
     }
   })
 }
 
 /** A dark tower of numbers in the infield and at the end of the pits, with a sign on top. */
-const PYLONS: readonly (readonly [x: number, z: number, tall: number, tx: number, tz: number])[] = [[436, -290, 30, 370, -250], [161, 247, 25, 60, 150]]
+const PYLONS: readonly (readonly [x: number, z: number, tall: number, tx: number, tz: number])[] = [[436, -290, 30, 370, -250]]
+/** The slab of lap times stands on the end of the pit wall, between the road and the way out of the pits: percent of the lap, metres to the left of the middle. */
+const BOARD = { lap: 6.5, off: 11.2, tall: 19 }
+function lapBoard(site: Site): Span {
+  const k = frame(site, BOARD.lap).part(-BOARD.off, 0, 0)
+  const { tall } = BOARD
+  k.box(0, 0, 0, 1.3, 3.4, 0.8, '#15171a')
+  k.box(0, 3.4, 0, 3.9, tall - 3.4, 0.9, '#15171a')
+  for (const s of [-1, 1]) {
+    const z = 0.47 * s
+    write(site, 'LAP', 1, '#e06a2c', (u, v) => k.at([u * s, tall - 4 + v, 0.5 * s]))
+    for (let i = 0; i < 10; i++) {
+      const y = tall - 5.8 - i * 0.96
+      for (const [a, b, color] of [[-1.5, -0.8, '#d8dadb'], [-0.2, 1.4, i % 3 ? '#e2b33a' : '#e06a2c']] as const) k.quad([a * s, y, z], [b * s, y, z], [b * s, y + 0.62, z], [a * s, y + 0.62, z], color)
+    }
+  }
+  const [p, q] = [k.at([-1.95, 0, 0]), k.at([1.95, 0, 0])]
+  return { a: new THREE.Vector2(p[0], p[2]), b: new THREE.Vector2(q[0], q[2]), wide: 1.5, low: k.s.y, high: k.s.y + tall }
+}
+
 function pylon(site: Site, [x, z, tall, tx, tz]: (typeof PYLONS)[number]): Span {
   const d = Math.hypot(tx - x, tz - z)
   const k = kitAt(site, x, z, (tx - x) / d, (tz - z) / d)
@@ -372,8 +393,33 @@ function pylon(site: Site, [x, z, tall, tx, tz]: (typeof PYLONS)[number]): Span 
   return { a: new THREE.Vector2(p[0], p[2]), b: new THREE.Vector2(q[0], q[2]), wide: 3, low: k.s.y, high: k.s.y + tall }
 }
 
+/** Hundreds of cars nose to nose on grass and in car parks where nobody comes near, some vans among them: two sides and a roof each. A row is its start, its heading, its length and how full it is. */
+function carRows(site: Site, rows: readonly (readonly [x0: number, z0: number, ux: number, uz: number, long: number, full: number])[], seed: number) {
+  const next = random(seed)
+  const k = kitAt(site, 0, 0, 0, 1, site.bright, 0)
+  for (const [x0, z0, ux, uz, long, full] of rows) for (let m = 0; m < long; m += 2.9) for (const side of [-2.7, 2.7]) {
+    if (next() > full) continue
+    const [x, z] = [x0 + ux * m - uz * side, z0 + uz * m + ux * side]
+    if (!site.free(x, z)) continue
+    const van = next() < 0.06
+    const [half, tall, top, y] = [van ? 2.9 : 2.2, van ? 2.5 : 1.45, van ? 0.9 : 0.66, site.level(x, z)]
+    const p = (across: number, up: number, along: number): P3 => [x + ux * across - uz * along, y + up, z + uz * across + ux * along]
+    const paint = van ? '#e4e6e6' : ['#e1e3e3', '#c3c7ca', '#9ea4a8', '#4a4f54', '#e1e3e3', '#7d3535', '#3c5478', '#dcdedd'][Math.floor(next() * 8)]
+    for (const s of [-1, 1]) k.quad(p(0.92 * s, 0.25, half * s), p(0.92 * s, 0.25, -half * s), p(top * s, tall, -half * 0.55 * s), p(top * s, tall, half * 0.55 * s), van ? paint : '#4b5257')
+    k.quad(p(-top, tall, half * 0.55), p(top, tall, half * 0.55), p(top, tall, -half * 0.55), p(-top, tall, -half * 0.55), paint)
+  }
+}
+/** A car park about its middle, turned so many degrees, with its rows along its width. */
+const lot = (x: number, z: number, turn: number, w: number, d: number, full: number) => {
+  const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
+  return Array.from({ length: Math.floor(d / 16.6) }, (_, i) => {
+    const v = -d / 2 + 5.3 + i * 16.6
+    return [x - (c * w) / 2 + s * v, z + (s * w) / 2 + c * v, c, -s, w, full] as const
+  })
+}
+
 /** Dark steel over the road on two masts behind the barriers, some with a name on it. */
-const GANTRIES: readonly (readonly [lap: number, left: number, right: number, name?: string])[] = [[5.5, 14.5, 15.5, 'TORMELUND'], [13.5, 22, 27, 'CHRONAVEL'], [28.3, 0, 19, 'BARNAQUAY'], [43.4, 17.5, 28], [61.1, 17, 14.6, 'HALVERIC'], [94.8, 15.5, 31, 'GLISKANE']]
+const GANTRIES: readonly (readonly [lap: number, left: number, right: number, name?: string])[] = [[5.5, 11, 15.5, 'TORMELUND'], [13.5, 22, 27, 'CHRONAVEL'], [28.3, 0, 19, 'BARNAQUAY'], [43.4, 17.5, 28], [61.1, 17, 14.6, 'HALVERIC'], [94.8, 15.5, 31, 'GLISKANE']]
 function overhead(site: Site, [lap, left, right, name]: (typeof GANTRIES)[number]): Span {
   const k = frame(site, lap)
   const e = site.course.edges(lap / 100)
@@ -384,7 +430,13 @@ function overhead(site: Site, [lap, left, right, name]: (typeof GANTRIES)[number
   for (const x of [a, b]) for (const z of [-0.7, 0.7]) k.box(x, foot(x), z, 0.45, clear + 1.5 - foot(x), 0.45, '#26292d')
   for (const z of [-0.8, 0.8]) for (const y of [clear, clear + 1.5]) k.beam([a, y, z], [b, y, z], 0.22, '#26292d')
   const n = Math.round((b - a) / 3.4)
-  for (let i = 0; i < n; i++) for (const z of [-0.8, 0.8]) k.beam([a + ((b - a) * i) / n, clear + (i % 2 ? 1.5 : 0), z], [a + ((b - a) * (i + 1)) / n, clear + (i % 2 ? 0 : 1.5), z], 0.13, '#3a3e43')
+  // The thin bars between are flat, one face to either side.
+  for (let i = 0; i < n; i++) for (const s of [-1, 1]) {
+    const [u, v, y0, y1] = [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n, clear + (i % 2 ? 1.5 : 0), clear + (i % 2 ? 0 : 1.5)]
+    const q: [P3, P3, P3, P3] = [[u, y0 - 0.08, 0.8 * s], [v, y1 - 0.08, 0.8 * s], [v, y1 + 0.08, 0.8 * s], [u, y0 + 0.08, 0.8 * s]]
+    k.quad(q[0], q[1], q[2], q[3], '#3a3e43')
+    k.quad(q[3], q[2], q[1], q[0], '#3a3e43')
+  }
   if (name) {
     k.box((e.right - e.left) / 2, clear - 0.2, 0, e.left + e.right + 5, 2, 2, '#17191c')
     for (const s of [-1, 1]) write(site, name, 1.15, '#f1f1ed', (u, v) => k.at([(e.right - e.left) / 2 + u * s, clear + 0.25 + v, s * 1.04]))
@@ -553,18 +605,39 @@ function campers(site: Site, lines: readonly (readonly [x0: number, z0: number, 
       const size = 6 + next() * 4
       const wall = ['#e2e3e0', '#d6d5cf', '#e6e6e3', '#c9c3b4', '#8d9296'][Math.floor(next() * 5)]
       const o = (next() - 0.5) * 2
-      k.prism(rect(0, o, 2.5, size), 0.35, 2.85, wall)
+      // A fine one has a nose that slopes back over the windscreen.
+      const nose = fine ? 1.3 : 0
+      k.prism(rect(0, o - nose / 2, 2.5, size - nose), 0.4, fine ? 2.25 : 2.85, wall)
       if (fine) {
-        // A dark screen in front, windows and a stripe along the side, and the cloth over the door.
-        k.quad([-1.1, 1.6, o + size / 2 + 0.04], [1.1, 1.6, o + size / 2 + 0.04], [1.1, 2.7, o + size / 2 + 0.04], [-1.1, 2.7, o + size / 2 + 0.04], '#232a2f')
+        // The roof rounds off, with a cooler on it, and wheels stand in the dark under the floor.
+        k.prism(rect(0, o - nose / 2, 2.5, size - nose), 2.65, 0.5, wall, 'plain', PALE, rect(0, o - nose / 2, 2, size - nose - 0.7))
+        k.prism(rect(0, o - 1, 0.9, 1.1), 3.15, 0.3, '#b9bdbf')
+        k.prism(rect(0, o, 2.2, size - 1.4), 0, 0.4, '#1c1d1f')
+        k.quad([0.85, 1.6, o - size / 2 - 0.03], [-0.85, 1.6, o - size / 2 - 0.03], [-0.85, 2.4, o - size / 2 - 0.03], [0.85, 2.4, o - size / 2 - 0.03], '#2a3238')
+      }
+      if (fine) k.prism(rect(0, o + size / 2 - nose / 2, 2.4, nose), 0.35, 2.7, wall, 'plain', wall, rect(0, o + size / 2 - nose, 2.3, 0.2))
+      if (fine) {
+        // The windscreen, windows and a stripe along the side, and the cloth over the door.
+        const [sz, tz] = [o + size / 2 + 0.05, o + size / 2 - nose + 0.14]
+        k.quad([-1, 1.5, sz - 0.45], [1, 1.5, sz - 0.45], [1, 2.85, tz + 0.08], [-1, 2.85, tz + 0.08], '#232a2f')
         const stripe = ['#7c5b46', '#46597a', '#8d2f2f', '#5b6164'][Math.floor(next() * 4)]
         for (const s of [-1, 1]) for (const [low, high, color, a, b] of [[1.9, 2.6, '#2a3238', -0.4, 0.3], [1, 1.4, stripe, -0.48, 0.48]] as const) {
           const q = (f: number, y: number): P3 => [s * 1.29, y, o + f * size * s]
           k.quad(q(b, low), q(a, low), q(a, high), q(b, high), color)
         }
-        if (next() < 0.55) k.box(3.1, 0.3, o - 1, 1.8, 1.3, 4.3, ['#2b2e33', '#8c2a2a', '#c9ccce', '#34465f', '#e6e6e3'][Math.floor(next() * 5)])
+        if (next() < 0.55) {
+          const paint = ['#2b2e33', '#8c2a2a', '#c9ccce', '#34465f', '#e6e6e3'][Math.floor(next() * 5)]
+          k.prism(rect(3.1, o - 1, 1.8, 4.4), 0.25, 0.7, paint)
+          k.prism(rect(3.1, o - 1.3, 1.7, 2.8), 0.95, 0.6, '#20272c', 'plain', paint, rect(3.1, o - 1.4, 1.35, 1.7))
+        }
       }
-      if (next() < (fine ? 0.6 : 0.35)) k.prism(rect(-2.6, 1, 2.4, 4), 2.3, 0.12, ['#3e5a86', '#a83a32', '#e0dccf', '#4b7a55'][Math.floor(next() * 4)])
+      if (next() < (fine ? 0.6 : 0.3)) {
+        // The cloth hangs from the wall, lower at its outer edge, on two thin poles.
+        const cloth = ['#6d7f99', '#a86a5c', '#d8d3c4', '#7f937e'][Math.floor(next() * 4)]
+        const four: [P3, P3, P3, P3] = [[-1.25, 2.75, o - 1.6], [-1.25, 2.75, o + 1.6], [-3.4, 2.15, o + 1.6], [-3.4, 2.15, o - 1.6]]
+        for (const up of [true, false]) sheet(k, four, cloth, up)
+        if (fine) for (const s of [-1.5, 1.5]) k.quad([-3.4, 0, o + s], [-3.32, 0, o + s], [-3.32, 2.15, o + s], [-3.4, 2.15, o + s], '#b9bcbc')
+      }
     }
   }
 }
@@ -687,14 +760,16 @@ function build(site: Site): Span[] {
   plaza(site)
   farWall(site)
   hospitality(site)
-  // Rows of motorhomes along the straight, and the field full of them inside the bend of turn 2.
+  // Rows of motorhomes along the straight, and the field full of cars outside turn 2.
   const row = (from: number, to: number, off: number): [number, number, number, number] => {
     const [a, b] = [at(site.course, from, off), at(site.course, to, off)]
     return [a.x, a.z, b.x, b.z]
   }
   campers(site, [[...row(52, 58, 36), 7.2, 0.82, true], [...row(58, 63.4, 36), 7.2, 0.88, true], [...row(52.6, 62, 50), 11, 0.42, true]], 3)
-  campers(site, Array.from({ length: 17 }, (_, i): [number, number, number, number, number, number] => [760 - i * 12.4 + 5, -66 + i * 17, 760 - i * 12.4 + 205 - i * 4, -66 + i * 17 + 116 - i * 2, 6.6, 0.55 - i * 0.012]), 7)
-  for (const [x, z, turn, w, d, full, seed] of [[-222, 104, -37.2, 130, 100, 0.5, 51], [612, -606, 8, 170, 60, 0.6, 57], [94, -490, 5, 80, 26, 0.6, 59]] as const) parked(site, x, z, turn, w, d, full, seed)
+  carRows(site, [
+    ...Array.from({ length: 17 }, (_, i) => [765 - i * 12.4, -66 + i * 17, 0.87, 0.493, 235 - i * 4.5, 0.6 - i * 0.012] as const),
+    ...lot(-222, 104, -37.2, 130, 100, 0.5), ...lot(612, -606, 8, 170, 60, 0.6), ...lot(94, -490, 5, 80, 26, 0.6),
+  ], 7)
   const clear = offRoads()
   const open = once((x, z) => clear(x, z) && site.free(x, z) && !site.gravel?.(x, z))
   const bank: Site = { ...site, free: open, gravel: undefined }
@@ -705,6 +780,7 @@ function build(site: Site): Span[] {
     ...show(site),
     ...mainStand(site),
     ...PYLONS.map((p) => pylon(site, p)),
+    lapBoard(site),
     ...GANTRIES.map((g) => overhead(site, g)),
     ...BRIDGES.flatMap((b) => footbridge(site, b)),
     flagOfTexas(site),
@@ -731,7 +807,12 @@ function house(site: Site, b: Block): boolean {
   return true
 }
 
+const lapBoardSolid = (course: Course): Block => {
+  const p = at(course, BOARD.lap, -BOARD.off)
+  return solid(course, p.x, p.z, p.dx, p.dz, 4, 1.2, BOARD.tall)
+}
 const solids = (course: Course): Block[] => [
+  lapBoardSolid(course),
   ...showSolids(course),
   ...PYLONS.map(([x, z, tall]) => solid(course, x, z, 0, 1, 7, 5, tall)),
   ...[MAST, UNION].map(({ x, z, tall }) => solid(course, x, z, 0, 1, 2, 2, tall)),

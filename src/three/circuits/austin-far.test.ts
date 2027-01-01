@@ -8,7 +8,7 @@ it('plants belts of trees all round the land, clear of the map and the road', as
   const course = new Course(await loadFromDisk('2025-united-states'), JSON.parse(readFileSync('public/data/circuits/austin.json', 'utf8')))
   const trees = belts(course)
   expect(trees.length).toBeGreaterThan(900)
-  expect(trees.length).toBeLessThan(2600)
+  expect(trees.length).toBeLessThan(3400)
   const { x0, x1, z0, z1 } = course.bounds()
   const sides = new Set<number>()
   for (const [x, z, size] of trees) {
