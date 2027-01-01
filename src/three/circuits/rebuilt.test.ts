@@ -23,6 +23,7 @@ const LIST: Rebuilt[] = [
   { slug: 'silverstone', races: ['2024-british', '2025-british', '2026-british'], stands: [[-208, -145, 20], [225, 475, 45], [-276, 50, 40], [840, -517, 20]], least: { stands: 26, trees: 1500, spans: 4 } },
   { slug: 'suzuka', races: ['2024-japanese', '2025-japanese', '2026-japanese'], stands: [[256, 112, 40], [570, 775, 40], [80, 390, 60], [-458, 148, 30]], least: { stands: 22, trees: 900, spans: 5 } },
   { slug: 'spa-francorchamps', races: ['2024-belgian', '2025-belgian', '2026-belgian'], stands: [[-96, -148, 20], [105, -320, 25], [455, 80, 25], [-270, -515, 25], [0, -390, 30]], least: { stands: 14, trees: 9000, spans: 7 } },
+  { slug: 'monza', races: ['2024-italian', '2025-italian', '2026-italian'], stands: [[-167, -6, 20], [-155, -118, 20], [-85, -911, 25], [-181, 227, 20], [123, 300, 20]], least: { stands: 30, trees: 2000, spans: 5 } },
 ]
 
 describe.each(LIST.flatMap((c) => c.races.map((race) => ({ ...c, race }))))('$slug as rebuilt, in $race', async ({ slug, race, stands, least }) => {

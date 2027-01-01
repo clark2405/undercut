@@ -145,7 +145,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
     fans: { colors: ['#c4161c', '#f1efe9', '#ea6a10', '#24304a'], share: 0.35 },
   },
   silverstone: { fans: { colors: ['#e8792a', '#1f8f86', '#b4202a', '#24304a'], share: 0.3 }, like: PARK, wooded: 0.15, ground: '#666f3b', verge: '#63713a', kerb: ['#3b3e42', '#ececea'], hills: [[0, 360, 18]] },
-  monza: { fans: { colors: SCARLET, share: 0.55 }, like: ITALY, wooded: 0.5, trees: [['broadleaf', 1]], ground: '#465c2b', hills: [[0, 360, 15], [0, 110, 120]] },
+  monza: { fans: { colors: SCARLET, share: 0.55 }, like: ITALY, wooded: 0.5, trees: [['broadleaf', 1]], ground: '#5d6a38', verge: '#5f6c3a', kerb: ['#2a8a4f', '#e9e9e6', '#c0221f', '#e9e9e6'] },
   imola: { fans: { colors: SCARLET, share: 0.5 }, like: ITALY, wooded: 0.3, trees: [['broadleaf', 0.8], ['pine', 0.2]], hills: [[0, 360, 25], [205, 150, 130]] },
   hungaroring: { fans: { colors: ORANGE, share: 0.3 }, tiles: '#a5452f', gables: true, paint: ['#e9e2d0', '#efe9dc', '#e3cfa6', '#d9d6cc', '#e6dcc4'], like: PARK, whole: true, wooded: 0.4, ground: '#77753f', verge: '#7b7943', stones: '#d8c49a', hills: [[0, 360, 110], [35, 100, 280], [120, 80, 190], [250, 60, 170]] },
   zandvoort: { fans: { colors: ORANGE, share: 0.7 }, like: PARK, whole: true, crowns: 0.55, water: '#4f7a96', ground: '#86804a', verge: '#7f8244', kerb: ['#e2621b', '#e9e9e6'], paint: ['#a9694c', '#b87a58', '#d9cfbd', '#96583f', '#c9b79c'], tiles: '#8f5340', gables: true, walls: { low: ['house'], middle: ['house', 'balcony'], tall: ['balcony'] }, trees: [['broadleaf', 0.6], ['pine', 0.4]], hills: [[0, 360, 16]] },
