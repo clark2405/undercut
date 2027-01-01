@@ -4,7 +4,7 @@ import type { Species } from './env-places'
 import { Forest, kindsOf, TREE, type Tree } from './env-trees'
 import { themeOf } from './theme'
 
-const ASKED: Species[] = ['gum', 'fig', 'cypress', 'date', 'umbrella', 'oak', 'scrub']
+const ASKED: Species[] = ['gum', 'fig', 'cypress', 'date', 'umbrella', 'oak', 'scrub', 'bare']
 const tree = (species: Species, i = 0): Tree => ({ x: i * 20, y: 0, z: 0, species, size: 1, turn: 0, tint: new THREE.Color(1, 1, 1) })
 
 describe('kinds of trees', () => {

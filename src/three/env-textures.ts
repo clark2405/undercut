@@ -171,7 +171,7 @@ export function groundTextures() {
 
 /** What each layer of the building texture is. The order matches PAINT below. */
 export const LAYERS = [
-  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'seats', 'hut', 'door', 'bands', 'grid', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5', 'ads6', 'ads7',
+  'plain', 'house', 'stone', 'balcony', 'office', 'glass', 'shed', 'suite', 'armco', 'tyres', 'concrete', 'gravel', 'tiles', 'truss', 'screen', 'seats', 'hut', 'door', 'bands', 'grid', 'ads0', 'ads1', 'ads2', 'ads3', 'ads4', 'ads5', 'ads6', 'ads7', 'ads8',
 ] as const
 export type Layer = (typeof LAYERS)[number]
 export const layerOf = (l: Layer) => LAYERS.indexOf(l)
@@ -200,11 +200,12 @@ const ADS: [name: string, back: string, ink: string, accent: string][] = [
   ['MELBOURNE', '#1f1a3d', '#ffffff', '#1f1a3d'],
   // A painted wall without a name.
   ['', '#3aae78', '#3aae78', '#3aae78'],
+  [PARTNERS.ombrevik.name.toUpperCase(), '#17a7a0', '#ffffff', '#17a7a0'],
 ]
 /** How many boards the usual mix draws from. */
 export const AD_COUNT = 8
 /** Boards in one colour from end to end. Two carry the name of the city, for that circuit alone. */
-export const AD = { black: 1, white: 2, red: 3, navy: 4, yellow: 8, green: 9, blue: 10, shanghai: 11, maroon: 12, brick: 13, melbourne: 14, bareGreen: 15 }
+export const AD = { black: 1, white: 2, red: 3, navy: 4, yellow: 8, green: 9, blue: 10, shanghai: 11, maroon: 12, brick: 13, melbourne: 14, bareGreen: 15, teal: 16 }
 /** The layer a board is on, and how far up that layer it starts. */
 export const adCell = (i: number): [layer: number, low: number] => [layerOf('ads0') + (i >> 1), i % 2 ? 0 : 0.5]
 const ads = (first: number) => (ctx: CanvasRenderingContext2D) => {
@@ -485,6 +486,7 @@ const PAINT: Record<Layer, (ctx: CanvasRenderingContext2D, pane: Pane, next: () 
     box(ctx, 'rgba(0,0,0,.35)', 0, 145, 256, 3)
   },
   ads7: ads(14),
+  ads8: ads(16),
   // One row of seats, four in two metres, each as wide as the texture's quarter. White takes the colour of the seats.
   seats: (ctx) => {
     fill(ctx, '#3a3b3d')

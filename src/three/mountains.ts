@@ -36,30 +36,32 @@ function picture(data: Uint8Array<ArrayBuffer>, wide: number, tall: number, mipp
 
 /**
  * What the slopes look like, one range above the other: red is how a spur catches the light, green how open the land is.
- * Half is the edge of a meadow.
+ * Half is the edge of a meadow. `hazy` ranges are drawn coarser and without meadows.
  */
-export function slopes(list: readonly Range[]) {
-  const data = new Uint8Array(ROUND * UP * list.length * 4)
+export function slopes(list: readonly Range[], hazy = false) {
+  const round = hazy ? ROUND / 2 : ROUND
+  const data = new Uint8Array(round * UP * list.length * 4)
   // A ridge has two flat sides, one in the light and one in the shade, that meet along a line.
   const ridge = (x: number) => Math.abs(x - 0.5) * 2
   list.forEach(([, , , , , cleared], k) => {
     const [bend, spurs, folds, fields, ragged] = [23, 46, 131, 58, 210].map((turns, i) => rolling(k * 17 + i + 3, turns))
-    for (let j = 0, at = k * ROUND * UP * 4; j < UP; j++) {
+    for (let j = 0, at = k * round * UP * 4; j < UP; j++) {
       const f = j / (UP - 1)
-      for (let i = 0; i < ROUND; i++, at += 4) {
-        const u = i / ROUND
+      for (let i = 0; i < round; i++, at += 4) {
+        const u = i / round
         // Spurs run down from the crest and lean to one side on their way.
         const lean = u + (bend(u, f * 1.4) - 0.5) * 0.05 * (1.15 - f)
         const side = ridge(spurs(lean + 0.0022, f * 1.3)) - ridge(spurs(lean - 0.0022, f * 1.3)) + 0.7 * (ridge(folds(lean + 0.0011, f * 2.6 + 5)) - ridge(folds(lean - 0.0011, f * 2.6 + 5)))
         data[at] = THREE.MathUtils.clamp(128 + side * [190, 115, 45][Math.min(k, 2)], 0, 255)
+        data[at + 3] = 255
+        if (hazy) continue
         // Farms lie on the lower half, and on the backs of the spurs more than between them.
         const open = 0.62 * fields(lean, f * 13 + 3) + 0.28 * ragged(u, f * 17) + 0.24 * spurs(lean, f * 0.9)
         data[at + 1] = THREE.MathUtils.clamp((0.5 + (open - 0.93 + cleared * 0.4 - Math.max(0, f - 0.42) * 0.75) * 2.4) * 255, 0, 255)
-        data[at + 3] = 255
       }
     }
   })
-  return picture(data, ROUND, UP * list.length, false)
+  return picture(data, round, UP * list.length, false)
 }
 
 /** Tree tops seen from afar: each is light at its tip and dark below. */
@@ -85,7 +87,7 @@ function treetops() {
  * Wooded mountains one behind the other, with farms cleared on their lower slopes, in one mesh. `share` tells how
  * high they are at a compass bearing, from 0 to 1, and `foot` where they stand. Colours are as they look at noon, times `bright`.
  */
-export function mountains(list: readonly Range[], share: (bearing: number) => number, foot: number, bright: number) {
+export function mountains(list: readonly Range[], share: (bearing: number) => number, foot: number, bright: number, hazy = false) {
   const [position, normal, wood, meadow, place, index]: number[][] = [[], [], [], [], [], []]
   list.forEach(([out, low, high, dark, pale], k) => {
     const [n, m] = k ? [360, 3] : [420, 4]
@@ -119,7 +121,7 @@ export function mountains(list: readonly Range[], share: (bearing: number) => nu
   for (const [name, values, size] of [['position', position, 3], ['normal', normal, 3], ['color', wood, 3], ['meadow', meadow, 4], ['place', place, 4]] as const) geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, size))
   geometry.setIndex(index)
   const material = new THREE.MeshLambertMaterial({ vertexColors: true })
-  const uniforms = { slopes: { value: slopes(list) }, treetops: { value: treetops() } }
+  const uniforms = { slopes: { value: slopes(list, hazy) }, treetops: { value: treetops() } }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = `attribute vec4 meadow;\nattribute vec4 place;\nvarying vec4 vMeadow;\nvarying vec4 vPlace;\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvMeadow = meadow;\nvPlace = place;')}`

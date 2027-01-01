@@ -360,10 +360,10 @@ export class Course {
   awayBelow(px: number, pz: number, height: number): number {
     const { x, y, z } = this.fine
     let best = Infinity
-    for (let i = 0; i < x.length; i++) {
-      // A road 60 m off cannot matter, and skipping it early is much quicker.
-      if (Math.abs(x[i] - px) > 60 || y[i] >= height + 4) continue
-      best = Math.min(best, (x[i] - px) ** 2 + (z[i] - pz) ** 2)
+    for (let i = 0, g = 0; i < x.length; i += GROUP, g += 3) {
+      // A road 60 m off cannot matter, and skipping it a few points at a time is much quicker.
+      if (Math.abs(this.some[g] - px) > 90 || Math.abs(this.some[g + 1] - pz) > 90) continue
+      for (let k = Math.min(i + GROUP, x.length) - 1; k >= i; k--) if (y[k] < height + 4) best = Math.min(best, (x[k] - px) ** 2 + (z[k] - pz) ** 2)
     }
     return Math.sqrt(best)
   }

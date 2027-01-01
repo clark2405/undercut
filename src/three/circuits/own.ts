@@ -94,7 +94,7 @@ export interface Own {
   /** Draws one building of the map, or says it has nothing special for it. */
   house?(site: Site, block: Block): boolean
   /** Mountains round the horizon, and how high they are at a compass bearing, from 0 to 1. */
-  mountains?: { list: readonly Range[]; share: (bearing: number) => number }
+  mountains?: { list: readonly Range[]; share: (bearing: number) => number; hazy?: boolean }
   /** Everything else that stands there, and what of it hangs in the air where cameras have to look past. */
   build?(site: Site): Span[]
   /** Solid things it builds that the map does not have, which trees and barriers keep clear of. */

@@ -4,7 +4,7 @@ import type { Layer } from './env-textures'
 import type { Theme } from './theme'
 
 /** Trees of the world: the four usual ones, and others that a circuit can ask for by name. */
-export type Species = 'broadleaf' | 'conifer' | 'pine' | 'palm' | 'gum' | 'fig' | 'cypress' | 'date' | 'umbrella' | 'oak' | 'scrub'
+export type Species = 'broadleaf' | 'conifer' | 'pine' | 'palm' | 'gum' | 'fig' | 'cypress' | 'date' | 'umbrella' | 'oak' | 'scrub' | 'bare'
 
 export interface Place {
   /** Its pavements are laid in slabs, in line with streets that are turned this far, in radians. */
@@ -16,6 +16,8 @@ export interface Place {
   verge: string
   /** Colour of the gravel, where it is not the usual sandy one. */
   stones?: string
+  /** Its grass is mown in stripes a long way from the road, and its gravel raked in furrows. */
+  groomed?: boolean
   /** Tint over the satellite picture further out, for places greener or darker than it shows. */
   seen?: string
   /** Kerb colours in turn. */
@@ -45,6 +47,8 @@ export interface Place {
   water?: string
   /** The land slopes down into its lakes, so that the shore follows the map closely. */
   slope?: boolean
+  /** Its ponds have shores without corners. */
+  ponds?: boolean
   /** Water meets the land at upright walls. */
   quay?: boolean
   /** Palms in rows beside the road and along the water, as on a seafront boulevard, this many metres apart. */
@@ -135,7 +139,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   },
   // Wooded hills by Ise Bay, with the Suzuka Mountains to the west.
   suzuka: {
-    like: PARK, wooded: 0.5, ground: '#686a3c', verge: '#7b784a', trees: [['broadleaf', 0.76], ['conifer', 0.14], ['pine', 0.1]],
+    like: PARK, wooded: 0.5, ground: '#686a3c', verge: '#7b784a', trees: [['broadleaf', 0.5], ['conifer', 0.24], ['bare', 0.26]], groomed: true, ponds: true, slope: true,
     stones: '#a5907d', hills: [[0, 360, 25]], far: '#36492f', water: '#3d4a44', tiles: '#6f7579', gables: true,
     walls: { ...PARK.walls, low: ['house', 'shed', 'house', 'suite'] }, paint: ['#e4e2dc', '#d8d4c8', '#c9cac6', '#e9e8e4', '#b9b3a6'],
     fans: { colors: ['#c4161c', '#f1efe9', '#ea6a10', '#24304a'], share: 0.35 },
