@@ -203,8 +203,8 @@ const ADS: [name: string, back: string, ink: string, accent: string][] = [
 ]
 /** How many boards the usual mix draws from. */
 export const AD_COUNT = 8
-/** Boards in one colour from end to end. */
-export const AD = { white: 2, red: 3, navy: 4, yellow: 8, green: 9, blue: 10, black: 11, maroon: 12, brick: 13, melbourne: 14, bareGreen: 15 }
+/** Boards in one colour from end to end. Two carry the name of the city, for that circuit alone. */
+export const AD = { black: 1, white: 2, red: 3, navy: 4, yellow: 8, green: 9, blue: 10, shanghai: 11, maroon: 12, brick: 13, melbourne: 14, bareGreen: 15 }
 /** The layer a board is on, and how far up that layer it starts. */
 export const adCell = (i: number): [layer: number, low: number] => [layerOf('ads0') + (i >> 1), i % 2 ? 0 : 0.5]
 const ads = (first: number) => (ctx: CanvasRenderingContext2D) => {

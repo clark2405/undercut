@@ -1,7 +1,9 @@
+import { readdirSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
+import { ownOf } from './circuits/own'
 import { type Block, carved, untangled } from './env-buildings'
-import { AD_COUNT, adCell, LAYERS } from './env-textures'
+import { AD, AD_COUNT, adCell, LAYERS } from './env-textures'
 import { postSpots } from './env-trackside'
 import { filmic } from './light'
 import { inside } from './mesh'
@@ -13,6 +15,16 @@ describe('boards along the barriers', () => {
     for (const [layer, low] of cells) {
       expect(LAYERS[layer]).toMatch(/^ads/)
       expect([0, 0.5]).toContain(low)
+    }
+  })
+
+  it('carry the name of a city only at its own circuit', () => {
+    const slugs = readdirSync('public/data/circuits').filter((f) => /^[a-z-]+\.json$/.test(f)).map((f) => f.slice(0, -5))
+    expect(slugs.filter((s) => ownOf(s)?.board).length).toBeGreaterThan(8)
+    for (const slug of slugs) {
+      const { board } = ownOf(slug) ?? {}
+      const seen = new Set(board ? Array.from({ length: 1000 }, (_, i) => [board(i / 10, -1), board(i / 10, 1)]).flat() : [])
+      for (const city of ['shanghai', 'melbourne'] as const) if (slug !== city) expect(seen.has(AD[city]), `${slug} has boards of ${city}`).toBe(false)
     }
   })
 })

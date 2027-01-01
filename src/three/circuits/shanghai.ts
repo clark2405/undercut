@@ -1067,7 +1067,7 @@ function board(lap: number, side: -1 | 1) {
     if (within([[9.8, 15], [25, 32.4], [41, 47], [58.7, 69]])) return 'tyres' as const
     if (lap > 32.4 && lap < 34.6) return Math.round(lap / PAIR) % 2 ? AD.green : AD.blue
   } else {
-    if (lap > 86.9 && lap < 87.1) return AD.black
+    if (lap > 86.9 && lap < 87.1) return AD.shanghai
     if (lap > 84 && lap < 92) return Math.round(lap / PAIR) % 2 ? AD.green : AD.blue
     if (within([[16, 24], [38, 43], [47, 52]])) return 'tyres' as const
   }
