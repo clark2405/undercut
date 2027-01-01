@@ -186,11 +186,21 @@ const FACES = {
   silver: { front: (p) => { cover(p, '#e3e8f0', '#d9365a'); p.rainbow(['#8fd6ee', '#c4a3ee', '#f0c3dc', '#8fd6ee'], 0.86, 0.94); p.ring('#16181c', 0.2, 0.34); p.ring('#d9365a', 0.17, 0.2) } },
   rainbow: { front: (p) => { cover(p, GLOSS, '#4a4b45'); p.rainbow(['#e8412f', '#f2a53a', '#e8d84a', '#36b85a', '#3f86e6', '#8f5be0', '#e8412f'], 0.5, 0.78); p.ring('#dcea35', 0.2, 0.24) } },
   // Amber patches on brown-black.
-  tortoise: { front: (p) => { cover(p, '#1d130d', '#7c1e1e'); for (const [at, from, to, wide] of [[0.02, 0.5, 0.84, 0.07], [0.13, 0.34, 0.6, 0.06], [0.24, 0.55, 0.86, 0.05], [0.33, 0.36, 0.7, 0.07], [0.45, 0.6, 0.86, 0.08], [0.56, 0.36, 0.58, 0.07], [0.66, 0.5, 0.82, 0.05], [0.77, 0.34, 0.64, 0.06], [0.88, 0.58, 0.86, 0.07]]) { p.arc('#e08a2c', from, to, at, at + wide); p.arc('#c9661f', from + 0.08, to - 0.06, at + wide, at + wide * 1.6) } } },
+  tortoise: { front: (p) => { cover(p, '#1d130d', '#7c1e1e'); tortoise(p) } },
   pixel: { front: (p) => { cover(p, GLOSS, '#d8322c'); p.ring('#2fae2c', 0.42, 0.74); p.arcs(['#101113'], 0.66, 0.74, 0.5, 0, 14); p.arcs(['#101113'], 0.42, 0.48, 0.5, 0.03, 14); p.ring('#d8322c', 0.17, 0.2) } },
 } satisfies Record<string, { front: Face; rear?: Face; deep?: number }>
 export type WheelFace = keyof typeof FACES
 
+/** Ragged amber blots on a dark cover, each built from short pieces of ring that do not line up. */
+function tortoise(p: Pen) {
+  for (let i = 0; i < 11; i++) {
+    const [at, from] = [i / 11 + (i % 3) * 0.012, i % 2 ? 0.58 : 0.36]
+    for (let k = 0; k < 5; k++) {
+      const shift = Math.sin(i * 5.3 + k * 2.1) * 0.018
+      p.arc(k === 2 ? '#f09a3c' : '#e08a2c', from + k * 0.05, from + 0.056 + k * 0.05, at + shift, at + shift + 0.03 + 0.028 * Math.sin(1 + k * 0.75 + (i % 4) * 0.3))
+    }
+  }
+}
 function green(p: Pen, color: string) {
   p.ring(color, 0.42, 0.74)
   p.arcs(['#101113'], 0.62, 0.7, 0.42, 0.03, 10)

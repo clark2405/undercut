@@ -29,6 +29,10 @@ export const above = (b: Brush, color: string, points: Point[], smooth = true) =
 /** The blades of the front wing from this one on, counted from 0. */
 export const flaps = (b: Brush, color: string, from = 1, inner = 0, outer = 1.05) => b.shape(color, [[from, inner], [4, inner], [4, outer], [from, outer]])
 
+/** The big short name on the green and black car, in plain upright capitals. */
+export const velmBlock = (b: Brush, at: Point, wide: number, tall: number, more: Partial<Lettering> = {}) =>
+  b.word('velmoora', { at, wide, tall, color: '#ffffff', ...more, style: { name: 'VELM', symbol: undefined, line: false, fill: true, weight: 800, stretch: 108, lean: 0, serif: false, upper: true, ...more.style } })
+
 /** For a car without a number on its engine cover. */
 export const NOWHERE = { at: [9, 0] as Point, size: 0.05 }
 

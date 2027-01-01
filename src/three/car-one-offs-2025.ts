@@ -1,7 +1,7 @@
 import type { BrandId } from './car-brands'
 import type { Brush, Design, Point } from './car-livery'
 import {
-  above, badge, blossom, BULL_RED, BULL_YELLOW, dye, flame, flaps, heavy, over, PAPAYA, PINK, plain, scatter, small, splinter, tailBlock, WHITE,
+  above, badge, blossom, BULL_RED, BULL_YELLOW, dye, flame, flaps, heavy, over, PAPAYA, PINK, plain, scatter, small, tailBlock, velmBlock, WHITE,
 } from './car-sheet-kit'
 import {
   ALPINE_25, ASTON_25, BULL_NAVY, DEEP_BLUE, FERRARI_25, FERRARI_RED, HAAS_25, HAAS_RED, INK, MCLAREN_25, MERCEDES_25, RACING_BULLS_25, RB_NAVY, RED_BULL_25, SAUBER_25, SAUBER_GREEN, TEAL_25,
@@ -16,8 +16,6 @@ const halv = (b: Brush, color: string, more: { outline?: string; heavy?: number 
   b.word('halveric', { at: [2.09, 0.43], wide: 1.1, tall: 0.28, color, climb: 2, ...more, style: { name: 'HALV', symbol: undefined, line: false, fill: true, weight: 900, stretch: 118, lean: 0.45 } })
 const kyrv = (b: Brush, color: string, outline?: string) =>
   b.word('kyrvanta', { at: [1.95, 0.475], wide: 0.82, tall: 0.28, color, climb: -4, outline, heavy: outline ? 0.05 : undefined, style: { name: 'KYRV', symbol: undefined, line: false, fill: true, weight: 900, lean: 0.22, stretch: 110 } })
-const velm = (b: Brush, at: Point, wide: number, tall: number, color = '#ffffff') =>
-  b.word('velmoora', { at, wide, tall, color, style: { name: 'Velm', symbol: undefined, weight: 700, lean: 0.3, serif: true, fill: true } })
 /** A five-pointed star. */
 const star = (b: Brush, color: string, [a, u]: Point, r: number, turn = 0) =>
   b.shape(color, Array.from({ length: 10 }, (_, i): Point => [a + Math.sin(turn + (i * Math.PI) / 5) * (i % 2 ? r * 0.42 : r), u + Math.cos(turn + (i * Math.PI) / 5) * (i % 2 ? r * 0.42 : r)]))
@@ -90,32 +88,72 @@ const HAAS_200 = over(dye(HAAS_25, { [WHITE]: GREY }), {
   plate: { nose: { along: -0.02, size: 0.09, color: '#ffffff' }, cover: { at: [3.33, 0.62], size: 0.095, color: '#ffffff' } },
 })
 
-const FLAG_NAVY = '#1c2340'
+const FLAG_NAVY = '#12162a'
+/** A band that waves like cloth, from one point to another. */
+const wave = (b: Brush, color: string, [a, u]: Point, [c, v]: Point, thick: number, swing: number) => {
+  const line = Array.from({ length: 9 }, (_, i): Point => [a + ((c - a) * i) / 8, u + ((v - u) * i) / 8 + Math.sin((i / 8) * Math.PI * 2) * swing])
+  b.shape(color, [...line, ...line.map(([x, y], i): Point => [x, y - thick * (1 - i / 11)]).reverse()])
+}
 const HAAS_AUSTIN = over(HAAS_25, {
   tub: (b) => {
-    // Slanted red bars on the white of the nose, then stars on navy beside the driver.
-    for (let i = 0; i < 6; i++) b.shape(HAAS_RED, [[-0.95 + i * 0.17, 0.3 + i * 0.04], [-0.89 + i * 0.17, 0.31 + i * 0.04], [-0.76 + i * 0.17, 0.56 + i * 0.03], [-0.82 + i * 0.17, 0.56 + i * 0.03]])
-    for (const [a, u, r] of [[-0.6, 0.4, 0.045], [-0.2, 0.5, 0.05], [0.16, 0.57, 0.045]]) star(b, INK, [a, u], r, 0.3)
-    b.shape(FLAG_NAVY, [[1.0, 0.68], [1.1, 0.44], [1.5, 0.34], [1.5, 0.62]])
-    b.shape(HAAS_RED, [[1.5, 0.34], [1.72, 0.3], [1.7, 0.56], [1.5, 0.62]])
-    star(b, '#ffffff', [1.24, 0.53], 0.06)
+    // The red edge of the nose gets broader towards the driver.
+    b.shape(HAAS_RED, [[-0.95, 0.235], [-0.45, 0.335], [-0.1, 0.44], [0.22, 0.51], [0.3, 0.57], [0.0, 0.565], [-0.45, 0.43], [-0.95, 0.275]])
+    b.shape(HAAS_RED, [[-0.5, 1.3], [-0.32, 0.55], [0.1, 0.6], [0.36, 0.605], [0.92, 0.675], [1.32, 0.61], [1.42, 1.3]])
+    b.shape(CARBON, [[-0.36, 1.3], [-0.22, 0.6], [0.14, 0.64], [0.38, 0.64], [0.92, 0.705], [1.28, 0.65], [1.36, 1.3]])
+    b.shape(WHITE, [[1.3, 0.62], [1.5, 0.72], [1.5, 1.3], [1.2, 1.3]])
+    // A torn flag beside the driver: dark and red bands on the white, and stars.
+    wave(b, FLAG_NAVY, [0.9, 0.51], [1.5, 0.43], 0.075, 0.02)
+    wave(b, HAAS_RED, [1.02, 0.63], [1.56, 0.53], 0.045, 0.016)
+    wave(b, FLAG_NAVY, [1.14, 0.68], [1.6, 0.62], 0.035, 0.012)
+    star(b, HAAS_RED, [0.36, 0.55], 0.048, 0.3)
+    star(b, FLAG_NAVY, [1.0, 0.57], 0.055, 0.2)
+    star(b, FLAG_NAVY, [-0.66, 0.37], 0.032, 0.3)
+    // White and red run back under the engine cover.
+    b.shape(WHITE, [[1.5, 0.72], [1.6, 0.56], [2.2, 0.5], [2.4, 0.56], [2.1, 0.63]])
+    wave(b, HAAS_RED, [1.66, 0.64], [2.3, 0.56], 0.05, 0.012)
+    star(b, FLAG_NAVY, [1.74, 0.585], 0.045, 0.2)
   },
   pod: (b) => {
-    // Navy with stars in front, red bars across the white behind it.
-    b.shape(FLAG_NAVY, [[1.2, 1.0], [1.2, 0.45], [1.5, 0.385], [1.72, 0.335], [1.98, 0.71], [1.57, 0.89]])
-    for (let i = 3; i < 6; i++) b.shape(HAAS_RED, [[1.8 + i * 0.17, 0.3 - i * 0.012], [1.88 + i * 0.17, 0.285 - i * 0.011], [2.12 + i * 0.13, 0.69 - i * 0.05], [2.03 + i * 0.13, 0.71 - i * 0.047]])
-    star(b, '#ffffff', [1.52, 0.56], 0.115)
-    star(b, HAAS_RED, [1.52, 0.56], 0.085)
-    for (const [a, u, r] of [[1.72, 0.7, 0.03], [1.66, 0.4, 0.026]]) star(b, '#ffffff', [a, u], r, 0.4)
-    halv(b, HAAS_RED, { outline: '#ffffff', heavy: 0.12 })
+    // Flag bands over the white: red and dark by turns, with corners cut out like torn cloth.
+    wave(b, HAAS_RED, [1.3, 0.84], [2.0, 0.69], 0.055, 0.012)
+    b.shape(FLAG_NAVY, [[1.5, 0.77], [1.82, 0.7], [1.86, 0.655], [2.02, 0.655], [2.06, 0.6], [2.26, 0.605], [2.3, 0.655], [2.05, 0.74], [1.6, 0.86]])
+    b.shape(FLAG_NAVY, [[1.36, 0.46], [1.62, 0.42], [1.66, 0.46], [1.78, 0.44], [1.74, 0.36], [1.9, 0.33], [1.94, 0.37], [2.1, 0.345], [2.06, 0.24], [1.5, 0.34]])
+    wave(b, HAAS_RED, [1.4, 0.42], [2.3, 0.27], 0.03, 0.008)
+    b.shape(CARBON, [[2.3, 0.68], [2.38, 0.565], [2.5, 0.585], [2.54, 0.52], [2.72, 0.53], [2.7, 0.68]])
+    b.shape(CARBON, [[2.2, 0.18], [2.24, 0.31], [2.36, 0.29], [2.4, 0.33], [2.56, 0.3], [2.6, 0.18]])
+    wave(b, HAAS_RED, [2.5, 0.53], [2.9, 0.42], 0.05, 0.012)
+    wave(b, HAAS_RED, [2.56, 0.3], [2.86, 0.3], 0.045, 0.01)
+    star(b, FLAG_NAVY, [2.74, 0.38], 0.055, 0.2)
+    // A red and a dark bar between the star and the first letter, and one dark corner over the last.
+    b.shape(HAAS_RED, [[1.62, 0.72], [1.74, 0.66], [1.66, 0.5], [1.74, 0.49], [1.66, 0.36], [1.58, 0.4], [1.63, 0.47], [1.56, 0.49]])
+    b.shape(FLAG_NAVY, [[2.44, 0.43], [2.6, 0.44], [2.58, 0.39], [2.78, 0.42], [2.72, 0.35], [2.5, 0.33]])
+    halv(b, HAAS_RED, { outline: '#ffffff', heavy: 0.16 })
+    star(b, '#ffffff', [1.49, 0.58], 0.15, 0.25)
+    star(b, HAAS_RED, [1.49, 0.58], 0.122, 0.25)
   },
   cover: (b) => {
-    b.shape(FLAG_NAVY, [[3.09, 0.5], [3.16, 0.715], [3.3, 0.7], [3.24, 0.48]])
-    star(b, HAAS_RED, [3.52, 0.6], 0.055, 0.3)
+    // Behind the black, white with red bands and dark stars round the number.
+    wave(b, HAAS_RED, [3.1, 0.69], [3.6, 0.64], 0.035, 0.008)
+    wave(b, HAAS_RED, [3.1, 0.52], [3.6, 0.5], 0.03, 0.008)
+    star(b, FLAG_NAVY, [3.52, 0.58], 0.04, 0.3)
   },
-  frontWing: (b) => { b.fill('#ffffff'); for (let i = 0; i < 7; i++) b.shape(HAAS_RED, [[0, 0.16 + i * 0.13], [4, 0.24 + i * 0.13], [4, 0.3 + i * 0.13], [0, 0.22 + i * 0.13]]); b.word('halveric', { at: [2.8, 0.55], wide: 0.6, tall: 1.2, color: INK, outline: '#ffffff', heavy: 0.12, style: { name: 'HALV', symbol: undefined, line: false, fill: true, weight: 900, stretch: 118, lean: 0.35 } }) },
-  frontEnd: (b) => { star(b, HAAS_RED, [-0.52, 0.34], 0.045); star(b, FLAG_NAVY, [-0.84, 0.18], 0.045) },
-  rearEnd: (b) => { b.fill('#f2f2f3'); b.shape(HAAS_RED, [[-0.1, 0.3], [-0.1, 0.44], [0.7, 0.54], [0.7, 0.44]]); b.shape(FLAG_NAVY, [[-0.1, 1], [-0.1, 0.6], [0.14, 0.62], [0.1, 1]]); star(b, HAAS_RED, [0.56, 0.62], 0.045); small(b, 'pondrake', [0.35, 0.72], 0.3, INK) },
+  frontWing: (b) => {
+    b.fill(WHITE)
+    for (let i = 0; i < 4; i++) { b.shape(i % 2 ? HAAS_RED : FLAG_NAVY, [[0, 0.16 + i * 0.22], [1, 0.22 + i * 0.22], [1, 0.3 + i * 0.22], [0, 0.26 + i * 0.22]]) }
+    flaps(b, HAAS_RED, 1, 0.14)
+    b.word('ruskelby', { at: [2.6, 0.55], wide: 0.62, tall: 1.5, color: '#ffffff', style: plain({ symbol: undefined, upper: false, weight: 800, stretch: 112 }) })
+  },
+  frontEnd: (b) => {
+    b.fill(WHITE)
+    b.shape(HAAS_RED, [[-1, 0.5], [-1, 0], [-0.95, 0.06], [-0.9, 0.2], [-0.8, 0.5]])
+    b.stripe(HAAS_RED, 0.014, 0.014, [[-0.96, 0.05], [-0.4, 0.05]])
+    wave(b, FLAG_NAVY, [-0.86, 0.15], [-0.42, 0.19], 0.045, 0.014)
+    star(b, HAAS_RED, [-0.52, 0.11], 0.035)
+    star(b, FLAG_NAVY, [-0.74, 0.225], 0.034, 0.3)
+    small(b, 'pondrake', [-0.62, 0.31], 0.24, HAAS_RED, { second: INK })
+  },
+  rearEnd: (b) => { b.fill(CARBON); b.shape(WHITE, [[-0.1, 1.1], [-0.02, 0.52], [0.7, 0.6], [0.7, 1.1]]); wave(b, HAAS_RED, [0, 0.63], [0.66, 0.66], 0.045, 0.014); star(b, FLAG_NAVY, [0.55, 0.85], 0.045, 0.3); small(b, 'pondrake', [0.3, 0.76], 0.32, INK, { second: HAAS_RED }) },
+  plate: { nose: { along: 0.28, size: 0.1, color: '#ffffff' }, cover: { at: [3.3, 0.595], size: 0.1, color: INK } },
 })
 
 // ---------------------------------------------------------------- Racing Bulls
@@ -185,36 +223,49 @@ const RB_SILVERSTONE: Design = {
   plate: { nose: { along: 0.12, size: 0.1, color: RB_NAVY }, cover: { at: [3.24, 0.735], size: 0.13, color: '#dd2c35' } },
 }
 
-const [SHELL, AMBER] = ['#1d130d', '#e08a2c']
-const shell = (b: Brush, from: Point, to: Point, count: number, size = 0.05) => scatter(b, [AMBER, '#c9661f', '#f0b04a'], from, to, count, size, splinter(b))
+const [SHELL, AMBER] = ['#1d130d', '#e5832a']
+/** Tortoise shell: ragged blots, longer than they are high, with a darker rim. */
+const shell = (b: Brush, from: Point, to: Point, count: number, size = 0.05, colors = [AMBER, AMBER, '#f09a3c']) => {
+  const blot = (grow: number, rim?: string) => (color: string, [a, u]: Point, r: number, turn: number) => b.shape(rim ?? color, Array.from({ length: 18 }, (_, k): Point => {
+    const t = (k / 18) * Math.PI * 2
+    const out = r * grow * (1 + 0.34 * Math.sin(t * 2 + turn) + 0.3 * Math.sin(t * 3 + turn * 2.3) + 0.16 * Math.sin(t * 5 + turn * 4.1))
+    return [a + Math.cos(t) * out * 1.25, u + Math.sin(t) * out * 0.8]
+  }))
+  scatter(b, colors, from, to, count, size, blot(1.16, '#8f4416'))
+  scatter(b, colors, from, to, count, size, blot(1))
+}
 const RB_AUSTIN: Design = {
   ...RACING_BULLS_25,
   tub: (b) => {
     RACING_BULLS_25.tub!(b)
-    b.shape('#f3efe8', [[0.92, 0.7], [0.96, 0.4], [1.2, 0.36], [1.57, 0.27], [2.4, 0.25], [2.4, 0.76], [1.5, 0.8]])
-    // The spots start small on the white and close up towards the back.
-    scatter(b, [AMBER, SHELL, '#c9661f'], [0.95, 0.44], [1.5, 0.72], 22, 0.036, splinter(b))
-    scatter(b, [AMBER, SHELL, SHELL, '#c9661f'], [1.45, 0.32], [2.3, 0.72], 60, 0.055, splinter(b))
-    scatter(b, [AMBER, SHELL], [-0.35, 0.56], [0.45, 0.66], 12, 0.03, splinter(b))
-    b.word('wendaroo', { at: [0.72, 0.585], wide: 0.38, tall: 0.11, color: INK, style: heavy(0, { stretch: 92 }) })
+    b.shape(WHITE, [[0.3, 0.63], [0.32, 0.52], [0.6, 0.46], [0.96, 0.42], [0.96, 0.66]])
+    b.shape(WHITE, [[0.92, 0.7], [0.96, 0.4], [1.2, 0.36], [1.57, 0.27], [2.4, 0.25], [2.4, 0.76], [1.5, 0.8]])
+    b.shape(CARBON, [[0.9, 0], [0.9, 0.38], [1.2, 0.33], [1.6, 0.22], [1.6, 0]])
+    // Blots on the top of the nose, a clean flank with the name, and the shell closing up towards the back.
+    shell(b, [-0.3, 0.6], [0.9, 0.74], 24, 0.032, [AMBER, SHELL, FLAG_NAVY])
+    shell(b, [0.98, 0.5], [1.5, 0.74], 18, 0.04, [SHELL, AMBER, SHELL])
+    b.shape(SHELL, [[2.4, 0.2], [1.62, 0.24], [1.46, 0.4], [1.6, 0.5], [1.54, 0.6], [1.74, 0.72], [2.4, 0.8]])
+    shell(b, [1.5, 0.3], [2.35, 0.74], 22, 0.042)
+    b.word('wendaroo', { at: [0.66, 0.565], wide: 0.42, tall: 0.12, color: INK, style: heavy(0, { stretch: 92 }) })
   },
   cover: (b) => {
     b.fill(SHELL)
-    shell(b, [1.8, 0.3], [3.95, 0.78], 110)
-    shell(b, [2.95, 0.7], [3.7, 0.95], 16)
+    shell(b, [1.8, 0.3], [3.95, 0.74], 54, 0.047)
+    shell(b, [2.95, 0.7], [3.7, 0.95], 14, 0.05)
+    b.shape(WHITE, [[2.2, 0.72], [2.7, 0.68], [3.1, 0.7], [3.05, 0.78], [2.6, 0.9], [2.2, 0.9]])
     b.shape(BULL_YELLOW, [[1.7, 1.3], [1.7, 0.74], [1.95, 0.75], [2.25, 0.72], [2.28, 0.85], [2.2, 1.3]])
-    flame(b, [2.08, 0.75], 0.98, 0.32, 0.08, SHELL)
-    b.word('kestruma', { at: [2.62, 0.575], wide: 0.4, tall: 0.1, color: '#f7f2ea', outline: SHELL, heavy: 0.3, style: plain({ weight: 900, lean: 0, stretch: 125 }) })
+    flame(b, [2.08, 0.75], 0.98, 0.32, 0.08, WHITE)
+    b.word('kestruma', { at: [2.62, 0.575], wide: 0.42, tall: 0.105, color: '#f7f2ea', outline: SHELL, heavy: 0.3, style: plain({ weight: 900, lean: 0, stretch: 125 }) })
   },
   pod: (b) => {
     b.fill(CARBON)
     b.shape(SHELL, FLANK_RB)
-    shell(b, [1.4, 0.3], [2.95, 0.72], 90)
+    shell(b, [1.4, 0.28], [2.98, 0.74], 50, 0.052)
     b.shape(CARBON, [[1.2, 0], [1.2, 0.36], [1.45, 0.4], [1.62, 0.33], [1.9, 0.28], [2.4, 0.22], [3.05, 0.21], [3.05, 0]])
-    kyrv(b, SHELL, AMBER)
+    kyrv(b, '#b08a35', SHELL)
   },
-  frontEnd: (b) => { b.fill(SHELL); shell(b, [-0.92, 0.12], [-0.45, 0.36], 18, 0.045); b.shape('#f3efe8', [[-0.76, 0.16], [-0.48, 0.17], [-0.48, 0.32], [-0.74, 0.33]]); small(b, 'larkspindle', [-0.62, 0.245], 0.24, INK) },
-  plate: { nose: { along: 0.12, size: 0.1, color: INK }, cover: { at: [3.24, 0.735], size: 0.13, color: '#f7f2ea' } },
+  frontEnd: (b) => { b.fill(SHELL); shell(b, [-0.92, 0.1], [-0.45, 0.38], 14, 0.045); b.shape(WHITE, [[-0.76, 0.16], [-0.48, 0.17], [-0.48, 0.32], [-0.74, 0.33]]); small(b, 'larkspindle', [-0.62, 0.245], 0.24, INK) },
+  plate: { nose: { along: 0.28, size: 0.1, color: INK }, cover: { at: [3.24, 0.735], size: 0.13, color: '#f7f2ea' } },
 }
 
 const [ICE, LILAC, AQUA] = ['#f1f3f8', '#d0b6f2', '#9adcf1']
@@ -326,14 +377,14 @@ const SAUBER_MIAMI: Design = {
   },
   cover: (b) => {
     b.fill(CARBON)
-    velm(b, [2.6, 0.885], 0.44, 0.19)
+    velmBlock(b, [2.6, 0.875], 0.42, 0.145)
     for (let i = 0; i < 6; i++) b.stripe('#4b4f55', 0.006, 0.024, [[2.5 + i * 0.075, 0.72], [2.48 + i * 0.075, 0.64], [2.55 + i * 0.075, 0.55]])
     small(b, 'ombrevik', [1.98, 0.7], 0.34, '#e4e6ea', { style: { symbol: undefined, upper: false } })
     b.shape('#e2b32c', [[3.1, 0.53], [3.18, 0.59], [3.26, 0.53], [3.18, 0.47]])
   },
   pod: (b) => {
     b.fill(CARBON)
-    velm(b, [2.2, 0.47], 0.6, 0.27)
+    velmBlock(b, [2.2, 0.47], 0.6, 0.21)
     for (const [i, name] of (['cindreva', 'equivane', 'fennimarsh', 'umbrelis'] as const).entries()) small(b, name, [2.3 + i * 0.18, 0.22], 0.14, '#e4e6ea')
   },
   frontWing: (b) => { b.fill(CARBON); b.shape(LIME_GREEN, [[2.55, 0.1], [4, 0.1], [4, 0.98], [2.75, 0.98]]); b.shape('#3a3d42', [[2.4, 0.3], [2.9, 0.42], [3.2, 0.62], [2.8, 0.7], [2.4, 0.6]], true); b.word('hobbenscale', { at: [1.5, 0.6], wide: 0.42, tall: 0.8, color: '#ffffff', style: heavy() }) },

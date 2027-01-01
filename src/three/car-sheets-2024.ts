@@ -1,13 +1,9 @@
 import type { Brush, Design, Lettering, Point } from './car-livery'
-import { above, badge, BULL_RED, flame, flaps, heavy, PAPAYA, plain, small, SPARKLE, WHITE } from './car-sheet-kit'
+import { above, badge, BULL_RED, flame, flaps, heavy, PAPAYA, plain, small, SPARKLE, velmBlock, WHITE } from './car-sheet-kit'
 import { INK } from './car-sheets-2025'
 import { CARBON } from './liveries'
 
 /** What is painted on the cars of 2024. See car-sheets.ts. */
-
-/** The big short name on the green and black car, in plain upright capitals. */
-export const velmBlock = (b: Brush, at: Point, wide: number, tall: number, more: Partial<Lettering> = {}) =>
-  b.word('velmoora', { at, wide, tall, color: '#ffffff', ...more, style: { name: 'VELM', symbol: undefined, line: false, fill: true, weight: 800, stretch: 108, lean: 0, serif: false, upper: true, ...more.style } })
 
 /** The blades of the front wing painted in front and bare towards the back, as on wings with dark slots. */
 const blades = (b: Brush, color: string, inner: number, outer: number) => {
