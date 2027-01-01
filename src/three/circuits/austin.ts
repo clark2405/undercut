@@ -8,10 +8,11 @@ import { type P3, rect } from '../landmark-kit'
 import { inside } from '../mesh'
 import { random } from '../textures'
 import { clinic, garageHall, pits, plain, show, showSolids, standBack } from './austin-halls'
+import { belts, horizon } from './austin-far'
 import { AUSTIN_LAND } from './austin-land'
 import { areasOf, treesOf } from './land'
 import type { Band, Grandstand, Own, Paint, Planted, Row, Site } from './own'
-import { at, band, beside, frame, front, grandstand, type Hill, hillside, kitAt, L, lane, marquee, type Pair, patches, planting, R, type Ribbon, ribbon, ring, write } from './parts'
+import { at, band, beside, frame, front, grandstand, type Hill, hillside, kitAt, L, lane, mark, marquee, type Pair, patches, planting, R, type Ribbon, ribbon, ring, write } from './parts'
 import { hall, parked, reach, screen, sheet, solid, suite } from './pieces'
 import type { Tier } from './terrace'
 
@@ -22,7 +23,7 @@ import type { Tier } from './terrace'
 
 const [RED, NAVY, WHITE, GREEN] = ['#c4232f', '#1d2a5c', '#eceeee', '#1c6b4a']
 const [TAR, FRESH, SCREE, EARTH] = ['#706e6b', '#454547', '#bda684', '#a98a5e']
-const [LAWN, PALE] = ['#5c6b34', '#e4e6e6']
+const [LAWN, PALE, SKY] = ['#5c6b34', '#e4e6e6', '#2a8fdd']
 
 type Reach = readonly (readonly [lap: number, off: number])[]
 
@@ -86,6 +87,11 @@ const strip = (side: -1 | 1, from: number, to: number, ...list: readonly [color:
 const RIBBONS: Ribbon[] = [
   ...strip(L, 15.6, 20.1, [WHITE, 8, 11.4], [NAVY, 11.4, 14], [WHITE, 14, 14.8], [NAVY, 14.8, 17.6], [WHITE, 17.6, 18.4]),
   ribbon(L, [RED], [15.6, 18.4, 18.8], [16.4, 18.4, 23], [19.2, 18.4, 22.4], [20.1, 18.4, 19]),
+  ribbon(L, [SKY], [16.72, 18.4, 23.6], [18.95, 18.4, 23.4]),
+  // Red, dark blue and red again all round the outside of turn 1.
+  ribbon(R, [RED], [10.75, 13, 13.4], [11.05, 13.8, 17], [11.3, 14, 18.4], [11.9, 11.4, 16], [12.4, 9.4, 13], [12.9, 9, 9.4]),
+  ribbon(R, [NAVY], [11.05, 17, 17.3], [11.3, 18.4, 24.6], [11.9, 16, 22.2], [12.4, 13, 17.6], [12.75, 10.6, 11]),
+  ribbon(R, [RED], [11.1, 17.6, 19], [11.3, 24.6, 30], [11.9, 22.2, 27], [12.4, 17.6, 21], [12.85, 11, 13]),
   ribbon(R, [RED], [21.5, 9, 12], [21.75, 9, 33], [22.2, 9, 42], [22.9, 9, 42], [23.4, 9, 33], [23.9, 9, 28.5], [26, 9, 28], [27.25, 9, 21]),
   ribbon(R, [WHITE], [21.45, 14.6, 15], [21.8, 14.6, 22.6], [27.3, 14.6, 22.6]),
   ...strip(R, 21.45, 27.3, [NAVY, 8, 14.6]),
@@ -119,7 +125,6 @@ const FLAG: Paint[] = [
 
 /** Dark new asphalt in the places where cars run wide. */
 const DARK: Paint[] = [
-  crisp(FRESH, [391, 406, 411, 417, 383, 450, 358, 431, 372, 428, 384, 418]),
   crisp(FRESH, [-36, -218, -8, -222, -7, -215, -35, -211]),
   crisp(FRESH, [-72, -207, -42, -217, -40, -210, -70, -200]),
   { color: FRESH, soft: false, band: band(R, [97.05, 9.6, 16], [97.5, 9.6, 22], [98.2, 9.6, 16], [98.9, 9.6, 10]) },
@@ -142,9 +147,9 @@ const KART = [-70, 178, -92, 205, -110, 233, -122, 243, -137, 236, -146, 208, -1
 
 const PAINT: Paint[] = [
   // A trace of the ground shows through, which also tells the grass by the road not to look for them.
-  ...areasOf(AUSTIN_LAND).map((p) => ({ ...p, strength: 0.94 })),
+  ...areasOf(AUSTIN_LAND).map((p) => ({ ...p, soft: true, strength: 0.84 })),
   // The yard round the pits, the lawns that are watered, and bare earth between turns 12 and 15.
-  { color: '#666667', soft: true, area: [-205, -52, -160, -115, -20, -165, 0, -160, 30, -60, 80, 20, 150, 62, 232, 92, 262, 190, 190, 262] },
+  { color: '#77726a', soft: true, strength: 0.86, area: [-205, -52, -160, -115, -20, -165, 0, -160, 30, -60, 80, 20, 150, 62, 232, 92, 262, 190, 190, 262] },
   { color: LAWN, soft: true, area: ring(94, -337, 42) },
   { color: LAWN, soft: true, area: [142, -178, 196, -222, 238, -196, 168, -150] },
   { color: '#77743f', soft: true, area: [55, -255, 185, -290, 190, -235, 120, -178] },
@@ -157,11 +162,13 @@ const PAINT: Paint[] = [
   { color: EARTH, soft: true, area: [318, -262, 338, -296, 348, -262, 368, -218, 392, -168, 372, -166, 346, -208, 330, -248] },
   { color: SCREE, area: [276, -428, 319, -422, 322, -379, 276, -388] },
   { color: '#55565a', soft: true, area: ring(566, -330, 34) },
+  // The banks are trodden bare under the crowd.
+  { color: '#5f4f40', soft: true, strength: 0.7, band: band(R, [9.2, 31, 32], [9.5, 31, 64], [10.9, 31, 66], [11.25, 31, 33]) },
+  { color: '#6b5842', soft: true, strength: 0.6, band: band(R, [27.3, 30, 32], [27.8, 30, 62], [29.9, 30, 64], [30.25, 30, 32]) },
   // Fields worn by cars, and the brown ground of the fan village.
   { color: '#55555a', soft: true, area: [-206, 178, -170, 172, -112, 214, -72, 172, -40, 196, 22, 236, 22, 268, 52, 330, 62, 372, -20, 372, -70, 348, -196, 236] },
   { color: '#8b6d4b', soft: true, area: [-10, 188, 20, 176, 118, 262, 92, 292] },
-  { color: '#b8474c', soft: true, path: KART, wide: 11 },
-  { color: '#5d5d61', soft: true, path: KART, wide: 7.6 },
+  { color: '#4a4a4d', soft: true, path: KART, wide: 8 },
   ...LINKS.flatMap((path) => [lane(TAR, 17, ...path), lane(RED, 1.8, ...aside(path, -7.4)), lane(RED, 1.8, ...aside(path, 7.4))]),
   ...DARK,
   ...FLAG,
@@ -201,6 +208,21 @@ function edges({ course, marks }: Site) {
   for (const [side, from, to] of DASHED) for (let lap = from; lap < to; lap += 0.088) if (!kerbed(side, lap)) marks?.push({ color: WHITE, soft: false, band: band(side, row(side, lap, 0.25, 1.1), row(side, lap + 0.048, 0.25, 1.1)) })
 }
 
+/** Kerbs in red and white along the kart track, and grass and paint between its bends. */
+function kart({ marks }: Site) {
+  let gone = 0
+  for (let i = 0; i + 3 < KART.length; i += 2) {
+    const [x0, z0, x1, z1] = KART.slice(i, i + 4)
+    const long = Math.hypot(x1 - x0, z1 - z0)
+    const [ux, uz] = [(x1 - x0) / long, (z1 - z0) / long]
+    for (let m = 0; m < long; m += 2.2, gone++) for (const s of [-1, 1]) {
+      const p = (d: number, o: number) => [x0 + ux * d - uz * o * s, z0 + uz * d + ux * o * s]
+      const end = Math.min(long, m + 2.2)
+      marks?.push(crisp(gone % 2 ? WHITE : RED, [...p(m, 3.6), ...p(end, 3.6), ...p(end, 4.8), ...p(m, 4.8)]))
+    }
+  }
+}
+
 function stars(site: Site) {
   for (const [lap, off, size, color] of STARS) {
     const p = at(site.course, lap, off)
@@ -208,6 +230,17 @@ function stars(site: Site) {
     if (color !== WHITE) site.marks?.push(crisp(WHITE, starAt(p.x, p.z, size * 1.16, turn)))
     site.marks?.push(crisp(color, starAt(p.x, p.z, size, turn)))
   }
+}
+
+/** Names in white on the strips outside turns 1 and 2, read from the far side. */
+function strips(site: Site) {
+  const { course } = site
+  const along = (text: string, tall: number, lap: number, off: number, stretch: number) => mark(site, text, tall, WHITE, (u, v) => {
+    const p = at(course, lap - ((u * stretch * Math.sign(off)) / course.length) * 100, off + Math.sign(off) * (v - tall / 2))
+    return [p.x, p.z]
+  })
+  along('BARNAQUAY', 3.2, 17.85, -21, 2.6)
+  along('GLISKANE', 3.6, 11.66, 20.6, 1)
 }
 
 const deck = (lift: number, deep: number, rise: number, walk = 1.2): Tier => ({ deep, rise, lift, walk })
@@ -314,7 +347,7 @@ function farWall(site: Site) {
       k.quad(p(a, -0.3), p(b, -0.3), p(b, 1.1), p(a, 1.1), '#b9b5aa')
       k.quad(p(b, -0.3), p(a, -0.3), p(a, 1.1), p(b, 1.1), '#b9b5aa')
       k.beam(p(a, 1), p(a, 4.2), 0.1, '#5d6266')
-      for (const y of [1.9, 2.7, 3.5, 4.2]) k.beam(p(a, y), p(b, y), 0.04, '#7d8386')
+      if (j % 3 === 0) for (const y of [1.9, 2.7, 3.5, 4.2]) k.beam(p(a, y), p(Math.min(1, (j + 3) / n), y), 0.04, '#7d8386')
     }
   })
 }
@@ -326,7 +359,7 @@ function pylon(site: Site, [x, z, tall, tx, tz]: (typeof PYLONS)[number]): Span 
   const k = kitAt(site, x, z, (tx - x) / d, (tz - z) / d)
   k.box(0, 0, 0, 3.4, tall - 4, 2.4, '#15171a')
   k.box(0, tall - 4, 0, 6.6, 4, 3, '#1b1e22')
-  const places = 14
+  const places = 11
   for (let i = 0; i < places; i++) {
     const y = tall - 5.6 - i * ((tall - 8) / places)
     for (const s of [-1, 1]) {
@@ -350,7 +383,7 @@ function overhead(site: Site, [lap, left, right, name]: (typeof GANTRIES)[number
   const foot = (x: number) => Math.min(0, k.at([0, 0, 0])[1] * 0 + site.level(k.at([x, 0, 0])[0], k.at([x, 0, 0])[2]) - k.s.y) - 1
   for (const x of [a, b]) for (const z of [-0.7, 0.7]) k.box(x, foot(x), z, 0.45, clear + 1.5 - foot(x), 0.45, '#26292d')
   for (const z of [-0.8, 0.8]) for (const y of [clear, clear + 1.5]) k.beam([a, y, z], [b, y, z], 0.22, '#26292d')
-  const n = Math.round((b - a) / 2.4)
+  const n = Math.round((b - a) / 3.4)
   for (let i = 0; i < n; i++) for (const z of [-0.8, 0.8]) k.beam([a + ((b - a) * i) / n, clear + (i % 2 ? 1.5 : 0), z], [a + ((b - a) * (i + 1)) / n, clear + (i % 2 ? 0 : 1.5), z], 0.13, '#3a3e43')
   if (name) {
     k.box((e.right - e.left) / 2, clear - 0.2, 0, e.left + e.right + 5, 2, 2, '#17191c')
@@ -394,18 +427,37 @@ function footbridge(site: Site, { lap, left, right, cloth, ink, name, cap }: (ty
   return spans
 }
 
-/** The flag of Texas on a tall white mast over the bank at turn 7. */
+/** Two flags as large as houses on tall white masts: Texas over the bank at turn 7, and the stars and stripes beside the stand on the hill. */
 const MAST = { x: 828, z: -214, tall: 44 }
-function flagOfTexas(site: Site): Span {
-  const k = kitAt(site, MAST.x, MAST.z, 0.35, 0.94, site.bright * 1.25)
-  k.cylinder(0, 0, 0, 0.42, MAST.tall, '#e6e7e5', 8, 'plain', 0.2)
+const UNION = { x: 398, z: 513, tall: 42 }
+type Cloth = (u: number, v: number) => P3
+function mast(site: Site, { x, z, tall }: typeof MAST, draw: (both: (a: P3, b: P3, c: P3, d: P3, color: string) => void, p: Cloth, star: (u: number, v: number, size: number) => void) => void): Span {
+  const k = kitAt(site, x, z, 0.35, 0.94, site.bright * 1.25)
+  k.cylinder(0, 0, 0, 0.42, tall, '#e6e7e5', 8, 'plain', 0.2)
   const [w, h] = [15, 9.6]
-  const n = 8
-  const p = (u: number, v: number): P3 => [u * w * 0.94, MAST.tall - 1 - h + v * h - u * u * 2.6, Math.sin(u * 7) * 1.1 * u]
-  const both = (a: P3, b: P3, c: P3, d: P3, color: string) => {
+  const p: Cloth = (u, v) => [u * w * 0.94, tall - 1 - h + v * h - u * u * 2.6, Math.sin(u * 7) * 1.1 * u]
+  draw((a, b, c, d, color) => {
     k.quad(a, b, c, d, color)
     k.quad(d, c, b, a, color)
-  }
+  }, p, (cu, cv, size) => {
+    const star = Array.from({ length: 10 }, (_, i): [number, number] => {
+      const [a, r] = [(i / 5) * Math.PI, i % 2 ? size * 0.4 : size]
+      return [cu + (Math.sin(a) * r) / w, cv + (Math.cos(a) * r) / h]
+    })
+    for (const s of [-1, 1]) star.forEach((_, i) => {
+      const lift = ([u, v]: readonly [number, number]): P3 => {
+        const [x, y, z] = p(u, v)
+        return [x, y, z + s * 0.09]
+      }
+      const [a, b] = [lift(star[i]), lift(star[(i + 1) % 10])]
+      if (s > 0) k.triangle(lift([cu, cv]), b, a, '#f4f4f0')
+      else k.triangle(lift([cu, cv]), a, b, '#f4f4f0')
+    })
+  })
+  return { a: new THREE.Vector2(x - 1, z), b: new THREE.Vector2(x + 1, z), wide: 2, low: k.s.y, high: k.s.y + tall }
+}
+const flagOfTexas = (site: Site) => mast(site, MAST, (both, p, star) => {
+  const n = 8
   for (let i = 0; i < n; i++) {
     const [u, v] = [i / n, (i + 1) / n]
     if (v <= 0.376) both(p(u, 0), p(v, 0), p(v, 1), p(u, 1), '#22337a')
@@ -414,21 +466,18 @@ function flagOfTexas(site: Site): Span {
       both(p(u, 0.5), p(v, 0.5), p(v, 1), p(u, 1), '#f0f0ec')
     }
   }
-  const star = Array.from({ length: 10 }, (_, i): [number, number] => {
-    const [a, r] = [(i / 5) * Math.PI, i % 2 ? 0.85 : 2.1]
-    return [0.19 + (Math.sin(a) * r) / w, 0.5 + (Math.cos(a) * r) / h]
-  })
-  for (const s of [-1, 1]) star.forEach((_, i) => {
-    const lift = ([u, v]: readonly [number, number]): P3 => {
-      const [x, y, z] = p(u, v)
-      return [x, y, z + s * 0.09]
-    }
-    const [a, b] = [lift(star[i]), lift(star[(i + 1) % 10])]
-    if (s > 0) k.triangle(lift([0.19, 0.5]), b, a, '#f4f4f0')
-    else k.triangle(lift([0.19, 0.5]), a, b, '#f4f4f0')
-  })
-  return { a: new THREE.Vector2(MAST.x - 1, MAST.z), b: new THREE.Vector2(MAST.x + 1, MAST.z), wide: 2, low: k.s.y, high: k.s.y + MAST.tall }
-}
+  star(0.19, 0.5, 2.1)
+})
+const starsAndStripes = (site: Site) => mast(site, UNION, (both, p, star) => {
+  const n = 8
+  for (let i = 0; i < n; i++) for (let j = 0; j < 13; j++) {
+    const [u, v] = [i / n, (i + 1) / n]
+    if (v <= 0.376 && j > 5) continue
+    both(p(u, j / 13), p(v, j / 13), p(v, (j + 1) / 13), p(u, (j + 1) / 13), j % 2 ? '#f0f0ec' : '#b9222e')
+  }
+  for (let i = 0; i < 3; i++) both(p(i / n, 6 / 13), p((i + 1) / n, 6 / 13), p((i + 1) / n, 1), p(i / n, 1), '#25366f')
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) star(0.04 + i * 0.074 + (j % 2) * 0.018, 0.53 + j * 0.13, 0.36)
+})
 
 /** Places along the pits: metres past the start line, and metres to the left of it. */
 const yard = (s: number, o: number): Pair => [-135 + 0.796 * s + 0.605 * o, 45 + 0.605 * s - 0.796 * o]
@@ -439,7 +488,7 @@ function paddock(site: Site) {
     const [x, z] = yard(s, o)
     return kitAt(site, x, z, -0.605, 0.796)
   }
-  // The street of houses: glass below, a deck with sunshades above.
+  // The street of houses on two floors: glass below, rooms behind a railed terrace above, and a flat roof or sunshades.
   const tint = ['#e4e6e6', '#dfe1e0', '#24282d', '#e4e6e6', '#b3202b', '#e4e6e6', '#e0762a', '#e4e6e6', '#1d5c50', '#24365f']
   for (let i = 0; i < 20; i++) {
     const s = 52 + i * 14.6
@@ -447,36 +496,75 @@ function paddock(site: Site) {
     if (!site.free(...yard(s, 80))) continue
     const wall = tint[(i * 7) % tint.length]
     k.box(0, 0, 0, 12.6, 3.4, 10.5, '#46525a', 'suite')
-    k.box(0, 3.4, 0, 13.2, 0.5, 11.4, wall)
-    k.box(0, 3.9, -2.6, 12.6, 3, 5.4, wall)
-    k.box(0, 6.9, -0.4, 13.2, 0.35, 10.8, PALE)
-    for (const x of [-6, 6]) k.box(x, 3.9, 4.6, 0.2, 3, 0.2, '#d5d8d8')
+    for (const x of [-6.2, 0, 6.2]) k.quad([x - 0.25, 0, 5.3], [x + 0.25, 0, 5.3], [x + 0.25, 3.4, 5.3], [x - 0.25, 3.4, 5.3], wall)
+    k.box(0, 3.4, 0, 13.4, 0.5, 12, wall)
+    k.prism(rect(0, -2.2, 12.6, 6.4), 3.9, 3, '#3f4a51', 'suite')
+    for (const x of [-6.3, 6.3]) k.prism(rect(x, -2.2, 0.5, 6.8), 3.9, 3, wall)
+    k.box(0, 6.9, i % 3 ? -2.2 : -0.4, 13.4, 0.35, i % 3 ? 7.2 : 10.8, PALE)
+    k.quad([-6.6, 3.9, 5.9], [6.6, 3.9, 5.9], [6.6, 4.95, 5.9], [-6.6, 4.95, 5.9], '#9fb0b6')
+    for (const z of [-5.9, 5.9]) k.beam([-6.6, 5, z], [6.6, 5, z], 0.12, '#e9ebeb')
+    if (i % 3) for (const x of [-3.6, 0.4, 4]) {
+      k.quad([x - 0.07, 3.9, 3.4], [x + 0.07, 3.9, 3.4], [x + 0.07, 6, 3.4], [x - 0.07, 6, 3.4], '#8e9497')
+      k.prism(rect(x, 3.4, 2.6, 2.6), 6, 0.6, i % 2 ? PALE : wall, 'plain', PALE, rect(x, 3.4, 0.2, 0.2))
+    }
   }
-  // Lorries and motorhomes in rows.
-  for (const [o, from, to, gap, long] of [[97, 60, 335, 4.4, 12], [113, 95, 330, 5.2, 9]] as const) for (let s = from; s < to; s += gap) {
-    if (next() < 0.16 || !site.free(...yard(s, o))) continue
-    spot(s, o + next() * 1.5).box(0, 0.4, 0, 2.6, 3.5, long, next() < 0.72 ? PALE : ['#c4c9cc', '#24282d', '#b3202b', '#24365f'][Math.floor(next() * 4)])
+  // White tents with a peak between lorries whose cabs look down the street.
+  const lorry = (s: number, o: number, long: number) => {
+    const k = spot(s, o)
+    const color = next() < 0.7 ? PALE : ['#c4c9cc', '#24282d', '#b3202b', '#24365f'][Math.floor(next() * 4)]
+    k.prism(rect(0, -1, 2.55, long - 2.6), 0.5, 3.5, color)
+    k.prism(rect(0, long / 2 - 1.1, 2.4, 2), 0.5, 2.5, color)
+    k.quad([-1.05, 1.9, long / 2 - 0.05], [1.05, 1.9, long / 2 - 0.05], [1.05, 2.8, long / 2 - 0.05], [-1.05, 2.8, long / 2 - 0.05], '#20272c')
+    for (const s of [-1, 1]) k.quad([1.1 * s, 0, 0.44 * long * s], [1.1 * s, 0, -0.44 * long * s], [1.1 * s, 0.5, -0.44 * long * s], [1.1 * s, 0.5, 0.44 * long * s], '#1c1d1f')
   }
+  for (const [o, from, to, long] of [[97, 50, 335, 12.5], [114, 62, 330, 10]] as const) for (let s = from; s < to;) {
+    const big = next() < (o < 100 ? 0.34 : 0.6)
+    const step = big ? 9.4 : 4.1
+    if (next() > 0.08 && site.free(...yard(s + step / 2, o)) && site.free(...yard(s + step / 2, o + 5)) && site.free(...yard(s + step / 2, o - 5))) {
+      if (big) marquee(spot(s + step / 2, o), 8.6, 9, PALE)
+      else lorry(s + step / 2, o, long)
+    }
+    s += step
+  }
+  // The yard for freight behind the hall at the entry: rows of white units and the large tents.
+  for (const [o, from, to] of [[111, -40, 52], [126, -54, 58], [142, -58, 30], [158, -58, 8]] as const) for (let s = from; s < to; s += 4.3) if (next() < 0.74 && site.free(...yard(s, o))) lorry(s, o, 11)
+  for (const [s, o, w, d] of [[52, 142, 26, 18], [74, 128, 17, 12], [-28, 175, 24, 11], [318, 112, 14, 13], [338, 118, 10, 10], [352, 124, 13, 9], [340, 138, 10, 10], [365, 134, 9, 9], [372, 108, 16, 10]] as const) if (site.free(...yard(s, o))) marquee(spot(s, o), w, d, PALE)
   // Tents and halls behind the hall of the smaller series.
   for (const [s, o, w, d, tall] of [[-8, 92, 32, 20, 5], [40, 108, 22, 10, 3.4], [205, 128, 24, 12, 3.6], [262, 128, 18, 12, 3.6], [150, 131, 22, 9, 3.4]] as const) if (site.free(...yard(s, o))) hall(spot(s, o), w, d, tall, tall * 0.5, PALE, PALE)
   parked(site, 10, -92, 58, 60, 46, 0.75, 41)
   parked(site, 62, 2, 52, 60, 26, 0.7, 43)
 }
 
-/** Motorhomes side by side, as people bring them for the weekend: they stand at the ends of these lines, `gap` metres apart. */
-function campers(site: Site, lines: readonly (readonly [x0: number, z0: number, x1: number, z1: number, gap: number, full: number])[], seed: number) {
+/** Motorhomes side by side, as people bring them for the weekend: they stand at the ends of these lines, `gap` metres apart, some with an awning and a car beside them. */
+function campers(site: Site, lines: readonly (readonly [x0: number, z0: number, x1: number, z1: number, gap: number, full: number, fine?: boolean])[], seed: number) {
   const next = random(seed)
-  for (const [x0, z0, x1, z1, gap, full] of lines) {
+  for (const [x0, z0, x1, z1, gap, full, fine] of lines) {
     const long = Math.hypot(x1 - x0, z1 - z0)
     const [ux, uz] = [(x1 - x0) / long, (z1 - z0) / long]
-    for (let m = 0; m < long; m += gap) {
+    for (let m = 0; m < long; m += gap * (fine ? 0.8 + next() * 0.5 : 1)) {
       if (next() > full) continue
-      const [x, z] = [x0 + ux * m, z0 + uz * m]
+      const off = fine ? (next() - 0.5) * 5 : 0
+      const [x, z] = [x0 + ux * m - uz * off, z0 + uz * m + ux * off]
       if (!site.free(x, z)) continue
-      const k = kitAt(site, x, z, -uz, ux)
+      // Along the straight they stand at an angle, each in its own slot.
+      const turn = fine ? 0.42 + (next() - 0.5) * 0.1 : 0
+      const [fx, fz] = [-uz * Math.cos(turn) + ux * Math.sin(turn), ux * Math.cos(turn) + uz * Math.sin(turn)]
+      const k = kitAt(site, x, z, fx, fz)
       const size = 6 + next() * 4
-      k.box(0, 0.5, (next() - 0.5) * 2, 2.5, 2.7, size, ['#e2e3e0', '#d6d5cf', '#e6e6e3', '#c9c3b4', '#8d9296'][Math.floor(next() * 5)])
-      if (next() < 0.35) k.prism(rect(2.8, 1, 2.4, 4), 2.2, 0.12, ['#3e5a86', '#a83a32', '#e0dccf', '#4b7a55'][Math.floor(next() * 4)])
+      const wall = ['#e2e3e0', '#d6d5cf', '#e6e6e3', '#c9c3b4', '#8d9296'][Math.floor(next() * 5)]
+      const o = (next() - 0.5) * 2
+      k.prism(rect(0, o, 2.5, size), 0.35, 2.85, wall)
+      if (fine) {
+        // A dark screen in front, windows and a stripe along the side, and the cloth over the door.
+        k.quad([-1.1, 1.6, o + size / 2 + 0.04], [1.1, 1.6, o + size / 2 + 0.04], [1.1, 2.7, o + size / 2 + 0.04], [-1.1, 2.7, o + size / 2 + 0.04], '#232a2f')
+        const stripe = ['#7c5b46', '#46597a', '#8d2f2f', '#5b6164'][Math.floor(next() * 4)]
+        for (const s of [-1, 1]) for (const [low, high, color, a, b] of [[1.9, 2.6, '#2a3238', -0.4, 0.3], [1, 1.4, stripe, -0.48, 0.48]] as const) {
+          const q = (f: number, y: number): P3 => [s * 1.29, y, o + f * size * s]
+          k.quad(q(b, low), q(a, low), q(a, high), q(b, high), color)
+        }
+        if (next() < 0.55) k.box(3.1, 0.3, o - 1, 1.8, 1.3, 4.3, ['#2b2e33', '#8c2a2a', '#c9ccce', '#34465f', '#e6e6e3'][Math.floor(next() * 5)])
+      }
+      if (next() < (fine ? 0.6 : 0.35)) k.prism(rect(-2.6, 1, 2.4, 4), 2.3, 0.12, ['#3e5a86', '#a83a32', '#e0dccf', '#4b7a55'][Math.floor(next() * 4)])
     }
   }
 }
@@ -561,9 +649,23 @@ function hospitality(site: Site) {
 
 /** Banks of grass where people watch, all of them behind the barriers and the road that runs round behind those. */
 const HILLS: Hill[] = [
-  [7.8, 9.6, R, 36, 57, 0.62], [9.6, 11.15, R, 35, 63, 0.98], [13.6, 16.4, R, 37, 55, 0.72], [16.4, 19.9, R, 32, 45, 0.6], [20.7, 21.4, R, 40, 58, 0.95],
-  [27.3, 30.2, R, 31, 62, 1.35], [36.4, 39, R, 34, 49, 0.7], [88.1, 91.3, R, 34, 53, 0.95],
+  [7.8, 9.3, R, 36, 57, 0.72], [13.6, 16.4, R, 37, 55, 0.72], [16.4, 19.9, R, 32, 45, 0.6], [20.7, 21.4, R, 40, 58, 0.95],
+  [36.4, 39, R, 34, 49, 0.7], [88.1, 91.3, R, 34, 53, 0.95],
 ]
+
+/** Where they sit shoulder to shoulder, in two halves with a walk between them: the hill above turn 1, and the bank round the flag. */
+const PACKED: Hill[] = [[9.3, 11.2, R, 33, 46, 3], [9.3, 11.2, R, 48.5, 64, 3], [27.3, 30.2, R, 31, 46, 3], [27.5, 30.2, R, 48, 63, 3]]
+
+/** Asks about a place only once for everybody within two metres or so, as thousands sit there. */
+function once(ask: (x: number, z: number) => boolean): (x: number, z: number) => boolean {
+  const known = new Map<number, boolean>()
+  return (x, z) => {
+    const key = Math.round(x / 2.2) * 65536 + Math.round(z / 2.2)
+    let yes = known.get(key)
+    if (yes === undefined) known.set(key, (yes = ask(x, z)))
+    return yes
+  }
+}
 
 /** People keep off the roads and yards too. */
 function offRoads(): (x: number, z: number) => boolean {
@@ -579,6 +681,8 @@ function build(site: Site): Span[] {
   edges(site)
   for (const { side, colors, rows } of RIBBONS) site.marks?.push({ color: colors[0], soft: false, band: band(side, ...rows) })
   stars(site)
+  strips(site)
+  kart(site)
   paddock(site)
   plaza(site)
   farWall(site)
@@ -588,10 +692,15 @@ function build(site: Site): Span[] {
     const [a, b] = [at(site.course, from, off), at(site.course, to, off)]
     return [a.x, a.z, b.x, b.z]
   }
-  campers(site, [[...row(52, 58, 37), 4.6, 0.86], [...row(58, 63.4, 37), 4.6, 0.92]], 3)
+  campers(site, [[...row(52, 58, 36), 7.2, 0.82, true], [...row(58, 63.4, 36), 7.2, 0.88, true], [...row(52.6, 62, 50), 11, 0.42, true]], 3)
   campers(site, Array.from({ length: 17 }, (_, i): [number, number, number, number, number, number] => [760 - i * 12.4 + 5, -66 + i * 17, 760 - i * 12.4 + 205 - i * 4, -66 + i * 17 + 116 - i * 2, 6.6, 0.55 - i * 0.012]), 7)
   for (const [x, z, turn, w, d, full, seed] of [[-222, 104, -37.2, 130, 100, 0.5, 51], [612, -606, 8, 170, 60, 0.6, 57], [94, -490, 5, 80, 26, 0.6, 59]] as const) parked(site, x, z, turn, w, d, full, seed)
-  hillside(site, HILLS, 31, FANS, offRoads(), 0.3)
+  const clear = offRoads()
+  const open = once((x, z) => clear(x, z) && site.free(x, z) && !site.gravel?.(x, z))
+  const bank: Site = { ...site, free: open, gravel: undefined }
+  hillside(bank, HILLS, 31, FANS, undefined, 0.3)
+  hillside(bank, PACKED, 77, FANS, undefined, 0.2)
+  horizon(site)
   return [
     ...show(site),
     ...mainStand(site),
@@ -599,6 +708,7 @@ function build(site: Site): Span[] {
     ...GANTRIES.map((g) => overhead(site, g)),
     ...BRIDGES.flatMap((b) => footbridge(site, b)),
     flagOfTexas(site),
+    starsAndStripes(site),
     ...SCREENS.flatMap(([x, z, tx, tz]) => {
       const d = Math.hypot(tx - x, tz - z)
       return site.free(x, z) ? [screen(kitAt(site, x, z, (tx - x) / d, (tz - z) / d), 11, 6.2, 5)] : []
@@ -624,7 +734,7 @@ function house(site: Site, b: Block): boolean {
 const solids = (course: Course): Block[] => [
   ...showSolids(course),
   ...PYLONS.map(([x, z, tall]) => solid(course, x, z, 0, 1, 7, 5, tall)),
-  solid(course, MAST.x, MAST.z, 0, 1, 2, 2, MAST.tall),
+  ...[MAST, UNION].map(({ x, z, tall }) => solid(course, x, z, 0, 1, 2, 2, tall)),
   solid(course, 355, -455, 0.44, 0.9, 62, 18, 10),
   solid(course, 201, -350, 1, 0, 46, 16, 7),
 ]
@@ -638,6 +748,7 @@ function trees(course: Course): Planted[] {
   })
   return [
     ...wild.filter(([x, z]) => course.survey(x, z).away > 24),
+    ...belts(course),
     ...planting(course, [
       [9, 0.3, 'broadleaf', -240, 50, -130, 134], [9, 0.3, 'broadleaf', -60, 204, 14, 256], [11, 0.32, 'broadleaf', -96, 176, -76, 200], [8, 0.32, 'oak', 30, -302, 78, -284], [8, 0.3, 'broadleaf', 142, -400, 142, -372], [8, 0.3, 'broadleaf', 156, -408, 156, -370],
       [7, 0.3, 'oak', 154, -318, 176, -306], [7, 0.3, 'oak', 150, -308, 172, -297], [12, 0.34, 'oak', 6, -300, 40, -262], [16, 0.32, 'broadleaf', -340, 60, -190, 176], [16, 0.32, 'broadleaf', -300, 200, -150, 312], [16, 0.32, 'broadleaf', -30, -470, 60, -500],

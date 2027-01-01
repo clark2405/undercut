@@ -361,14 +361,16 @@ export function hillside(site: Site, hills: readonly Hill[], seed: number, cloth
       }
       return n
     }
-    for (let off = near; off < far; off += 1.45 + next() * 0.5) {
+    // Above 2 they sit shoulder to shoulder, with their feet beside those in front.
+    const packed = full > 2
+    for (let off = near; off < far; off += (packed ? 1 : 1.45) + next() * (packed ? 0.25 : 0.5)) {
       const up = (off - near) / (far - near)
       for (let m = next() * 3; m < long;) {
         // Two together, or three or four, with grass around them. Half a metre is one person.
         const group = 1 + Math.floor(Math.sqrt(next()) * 4)
         const half = group / 4
         const [d, o] = [m + half, off + (next() - 0.5) * 1.1]
-        m += half * 2 + 0.35 + next() * next() * 2.6
+        m += half * 2 + (packed ? 0.2 + next() * next() * 1 : 0.35 + next() * next() * 2.6)
         // Fewer reach the top, and nobody wants to sit right behind the fence.
         if (d > long || gathered(d, off) > 0.28 + full * 0.5 - up * 0.14) continue
         const [u, v] = [d / every, (o - near) / apart + 1]

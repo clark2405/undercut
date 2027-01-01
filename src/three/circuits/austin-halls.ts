@@ -26,10 +26,10 @@ const facingSeats = (site: Site, { x, z }: { x: number; z: number }, y?: number)
 const TUBES: readonly (readonly [out: number, up: number, spread: number])[] = [
   [-15, 73.6, 1.12], [-10, 75.8, 1.06], [-4, 77.2, 1], [1, 77.4, 1], [4, 76.2, 1], [5.6, 73.4, 1], [6.1, 69, 1], [8, 46, 1], [9.6, 27, 1.02], [11, 22, 1.1], [14.5, 19.6, 1.35], [22, 19.2, 1.9], [34, 20.2, 2.8], [47, 22, 3.7], [60, 22.6, 4.3],
 ]
-const MANY = 20
+const MANY = 14
 const LATERAL = 9.6
 
-/** 77 metres of white stairs, a round-ended platform at the top, and twenty red tubes that pour down over it. */
+/** 77 metres of white stairs, a round-ended platform at the top, and red tubes side by side that pour down over it. */
 function tower(site: Site) {
   const k = facingSeats(site, TOWER)
   const w = 7.4
@@ -74,14 +74,7 @@ function tower(site: Site) {
     const at = ((j + 0.5) / MANY - 0.5) * LATERAL
     // The outer ones end sooner over the platform, which rounds the edge of the visor.
     const tip = Math.abs(at / LATERAL) ** 2 * 9
-    k.path(TUBES.map(([out, up, spread], i): P3 => [at * spread, up, out + (i ? 0 : tip)]), 0.32, j % 2 ? RED : '#b71b27')
-  }
-  // Thin sheets between them, since from afar the gaps close.
-  for (let i = 0; i < 5; i++) {
-    const [[o, u, s], [p, v, t]] = [TUBES[i], TUBES[i + 1]]
-    const [a, b] = [(LATERAL / 2) * s, (LATERAL / 2) * t]
-    sheet(k, [[-a, u - 0.1, o + (i ? 0 : 1.6)], [a, u - 0.1, o + (i ? 0 : 1.6)], [b, v - 0.1, p], [-b, v - 0.1, p]], '#a81a25')
-    sheet(k, [[-a, u - 0.2, o + (i ? 0 : 1.6)], [a, u - 0.2, o + (i ? 0 : 1.6)], [b, v - 0.2, p], [-b, v - 0.2, p]], '#7f1720', false)
+    k.path(TUBES.map(([out, up, spread], i): P3 => [at * spread, up, out + (i ? 0 : tip)]), 0.27, j % 2 ? RED : '#a81a25')
   }
   // Arms that hold them off the stairs.
   for (let y = 24; y < 68; y += 7.8) {
@@ -133,7 +126,7 @@ function stage(site: Site) {
   const [maroon, dark, path] = ['#7a2329', '#641c22', '#c9bda2']
   const up = (r: number) => 0.4 + Math.max(0, r - 15) * 0.13
   const flat = (r0: number, r1: number, a0: number, a1: number, h0: number, h1: number, color: string) => sheet(b, [p(r0, a0, h0), p(r0, a1, h0), p(r1, a1, h1), p(r1, a0, h1)], color)
-  const [bays, cuts] = [8, 3]
+  const [bays, cuts] = [8, 2]
   for (let i = 0; i < bays; i++) {
     const [a0, a1] = [(i / bays) * 2 - 1, ((i + 1) / bays) * 2 - 1].map((f) => f * REACH)
     for (let c = 0; c < cuts; c++) {
@@ -177,6 +170,17 @@ export function pits(tools: PitTools) {
   // Blocks with the stairs behind, and what cools the rooms.
   for (const f of [0.03, 0.25, 0.5, 0.75, 0.97]) shell.in(frameAt(l, l.from + long * f, l.back - 3, top)).box([0, 1.7, 0], [9, 3.4, 6], '#dedbd1')
   for (const f of [0.1, 0.18, 0.33, 0.42, 0.58, 0.67, 0.83, 0.91]) for (const [u, o] of [[-6, 0], [0, 0.6], [5, -0.4], [-2, 5]]) shell.in(frameAt(l, l.from + long * f + u, (l.front + l.back) / 2 + o + 1, top)).box([0, 0.9, 0], [3.6, 1.8, 2.6], '#8e938f')
+  // The wall to the paddock: a closed door behind each garage, windows over it, and stairs.
+  for (let u = l.from + 5; u < l.to - 4; u += 8) {
+    const k = shell.in(frameAt(l, u, l.back + 0.08))
+    k.box([0, 1.9, 0], [5.6, 3.6, 0.16], '#8f959a')
+  }
+  for (let u = l.from + 9; u < l.to - 8; u += 16) for (const y of [6.3, 10.7]) shell.in(frameAt(l, u, l.back + 0.08)).box([0, y, 0], [14.2, 1.7, 0.16], '#2f3a40')
+  for (const f of [0.14, 0.38, 0.62, 0.86]) {
+    const k = shell.in(frameAt(l, l.from + long * f, l.back + 1.7))
+    k.box([0, top / 2 + 1, 0], [7, top + 2, 3.4], '#cbc4b2')
+    for (const y of [3, 7, 11]) k.box([0, y, 1.72], [4.6, 1.5, 0.1], '#3a444a')
+  }
   shell.in(new THREE.Matrix4())
   // Where the building goes on past the garages in use.
   sweep(shell, l, l.from, l.to, [[[l.front - 0.1, FLOOR + 0.5], [l.front - 0.1, FLOOR - 0.5], '#cfc8b6']], 12)
@@ -190,6 +194,17 @@ function box(site: Site, b: Block, wall: string, roof: string, tall: number, ban
     k.box(0, tall, (s * d) / 2, w, 0.7, 0.4, wall)
     k.box((s * w) / 2, tall, 0, 0.4, 0.7, d, wall)
     if (band) k.quad([(-w / 2 + 1) * s, tall * 0.42, (d / 2 + 0.05) * s], [(w / 2 - 1) * s, tall * 0.42, (d / 2 + 0.05) * s], [(w / 2 - 1) * s, tall * 0.8, (d / 2 + 0.05) * s], [(-w / 2 + 1) * s, tall * 0.8, (d / 2 + 0.05) * s], band)
+  }
+  // Joints between its panels, and doors or windows between every other pair.
+  for (const [q, long, deep] of [[k, w, d], [k.part(0, 0, 0, Math.PI), w, d], [k.part(0, 0, 0, Math.PI / 2), d, w], [k.part(0, 0, 0, -Math.PI / 2), d, w]] as const) {
+    const n = Math.max(2, Math.round(long / 6))
+    const flat = (x: number, y: number, wide: number, high: number, color: string, out = 0.05) => q.quad([x - wide / 2, y, deep / 2 + out], [x + wide / 2, y, deep / 2 + out], [x + wide / 2, y + high, deep / 2 + out], [x - wide / 2, y + high, deep / 2 + out], color)
+    for (let i = 0; i < n; i++) {
+      const x = ((i + 0.5) / n - 0.5) * long
+      if (i && tall > 5) flat(x - long / n / 2, 0, 0.3, tall, '#aaa595', 0.07)
+      if (tall > 5 && !band) flat(x, 0, 4, i % 2 ? 3.9 : 2.4, i % 2 ? '#8b9196' : '#56606a')
+      if (!band) flat(x, tall - 1.9, 3.4, 0.9, '#39454c')
+    }
   }
   for (let i = 0; i < Math.min(6, w / 12); i++) k.box((i - 2) * w * 0.15, tall, ((i % 3) - 1) * d * 0.25, 3, 1.6, 2.4, STEEL)
 }
@@ -215,6 +230,14 @@ export function standBack(site: Site, x: number, z: number, fx: number, fz: numb
   const y = 21.2
   for (const s of [-1, 1]) {
     k.box(s * (long / 2 + 3.6), 0, -deep + 4, 7, y + 3.4, 17, WHITE, 'shed')
+    // On the outer side of each: ribs, a name from foot to head on dark cloth, and doors to the stairs.
+    const end = k.part(s * (long / 2 + 7.15), 0, -deep + 4, (-s * Math.PI) / 2)
+    for (let x = -8; x <= 8; x += 2) end.box(x, 0, 0, 0.22, y + 3.2, 0.2, '#c3c7c7')
+    end.box(-1, 5.4, 0.1, 5.2, y - 4.4, 0.2, '#23262b')
+    for (const x of [-4.1, 2.1]) end.box(x, 5.4, 0.16, 0.9, y - 4.4, 0.2, RED)
+    write(site, 'TORMELUND', 2.1, '#eceeed', (u, v) => end.at([0.05 - v, y / 2 + 3.2 + u, 0.32]))
+    for (const x of [-6, 4.5]) end.box(x, 0, 0.06, 2.6, 3, 0.2, '#3a4248')
+    for (const y of [5, 9.4, 13.8, 18.2]) k.box(s * (long / 2 + 3.6), y, 12.6 - deep, 5.4, 2.2, 0.2, '#2f383e')
     k.box(s * long * 0.2, 0, -deep - 7, 9, y - 2, 6, '#d8dbda', 'truss')
   }
   k.box(0, 0, -deep - 9, long, 7.4, 16, '#d3cfc3', 'office', '#c9c7bf')

@@ -70,6 +70,8 @@ export class Course {
   /** One entry per track point: x, height, z, and the road to the left and right. */
   private readonly points: number[][]
   private readonly fine: { x: Float64Array; y: Float64Array; z: Float64Array }
+  /** The most metres that lie between two of those. */
+  private stride = 0
   /** The middle point of every group of those: x, z and y, one after the other. */
   private readonly some: Float64Array
 
@@ -111,6 +113,7 @@ export class Course {
       // The land lies as high as the low side of a banked road.
       this.fine.y[i] = p.y - Math.abs(p.tilt ?? 0) * HALF
       this.fine.z[i] = p.z
+      if (i) this.stride = Math.max(this.stride, Math.hypot(p.x - this.fine.x[i - 1], p.z - this.fine.z[i - 1]))
     }
     this.some = new Float64Array(Math.ceil(n / GROUP) * 3)
     for (let g = 0; g * GROUP < n; g++) {
@@ -351,7 +354,13 @@ export class Course {
     const { x, y, z } = this.fine
     let low = Infinity
     for (let i = 0; i < x.length; i++) {
-      if (Math.abs(x[i] - px) < radius && y[i] < low && (x[i] - px) ** 2 + (z[i] - pz) ** 2 < radius * radius) low = y[i]
+      const gap = Math.max(Math.abs(x[i] - px), Math.abs(z[i] - pz)) - radius
+      if (gap < 0) {
+        if (y[i] < low && (x[i] - px) ** 2 + (z[i] - pz) ** 2 < radius * radius) low = y[i]
+      } else {
+        // The road cannot come near before it has covered the way.
+        i += Math.floor(gap / this.stride)
+      }
     }
     return low
   }
