@@ -26,3 +26,9 @@ it('leaves the run-off of Spa empty: yards, crowds and buildings stay behind the
   }
   expect([...wrong].slice(0, 12)).toEqual([])
 })
+
+it('puts up no barrier inside La Source, where it would fold into the way out of the pits', () => {
+  expect(SPA.wall!(5.3, 1)).toBeNaN()
+  expect(SPA.wall!(5.3, -1)).toBeGreaterThan(40)
+  expect(SPA.wall!(20, 1)).toBeGreaterThan(20)
+})
