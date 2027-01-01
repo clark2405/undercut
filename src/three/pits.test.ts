@@ -147,14 +147,30 @@ describe.each(['2024-belgian', '2025-monaco', '2025-singapore', '2026-malaysian'
     for (const s of served(motion).slice(0, 6)) for (let t = s.stop.enter - 14; t < s.stop.exit! + 14; t += 0.5) {
       const p = states(t)[s.car]
       const piece = lane.approach(s.car, t, p)
-      const { away, progress } = course.survey(p.x, p.z)
-      if (away < Math.min(...Object.values(course.edges(progress)).map(Math.abs))) expect(piece).toBeNull()
       if (!piece) continue
       keys.add(piece.key)
       expect(Math.min(...piece.points.map(([x, z]) => Math.hypot(x - p.x, z - p.z)))).toBeLessThan(25)
+      // The lane itself is off the track there, or at most on its edge.
+      for (const [x, z] of piece.points.slice(1, -1)) expect(course.survey(x, z).away).toBeGreaterThan(3)
     }
     expect(keys.size).toBeGreaterThan(1)
     expect(lane.approach(served(motion)[0].car, 0, states(0)[0])).toBeNull()
+  })
+
+  it('never changes the camera for a moment only, from the way in to the way out', () => {
+    for (const s of served(motion).slice(0, 6)) {
+      const cuts: number[] = []
+      let last = ''
+      for (let t = s.stop.enter - 14; t < s.stop.exit! + 14; t += 0.1) {
+        const p = states(t)[s.car]
+        const eye = lane.viewpoint(s.car, t, p)
+        const now = eye ? eye.toArray().map(Math.round).join() : String(lane.approach(s.car, t, p)?.key ?? '')
+        if (now !== last) cuts.push(t)
+        last = now
+      }
+      const shots = cuts.slice(1).map((t, i) => t - cuts[i])
+      expect(Math.min(...shots)).toBeGreaterThan(0.9)
+    }
   })
 
   it('clears the scenery that stands where the pits go, and nothing else', () => {

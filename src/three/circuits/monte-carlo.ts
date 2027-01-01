@@ -358,7 +358,9 @@ function screen(site: Site, lap: number, side: -1 | 1, away: number, up = 5): Sp
   for (const x of [-3.6, 0]) for (const y of [0.4, up - 1]) k.beam([x, y, -1.6], [x + 3.6, y + 2, -1.6], 0.12, '#9ea4a8')
   k.box(0, up, -0.7, 8, 4.8, 0.8, '#16181b')
   k.quad([-3.75, up + 0.25, -0.27], [3.75, up + 0.25, -0.27], [3.75, up + 4.55, -0.27], [-3.75, up + 4.55, -0.27], '#ffffff', 'screen', [0, 0, 1, 0, 1, 1, 0, 1])
-  return upright(k, 8, up + 4.8, -0.7)
+  // Cars show between its legs.
+  const whole = upright(k, 8, up + 4.8, -0.7)
+  return { ...whole, low: whole.low + up }
 }
 
 /** Rows of white tents on the quay, where guests are looked after. */
@@ -456,7 +458,7 @@ function build(site: Site): Span[] {
   stairs(site, 5.6, R, 5.4, 5.6)
   // The white roof over the stand by the pool.
   spans.push(...canopy(site, slices(site.course, SEATS[SEATS.length - 3]), { front: 13.4, back: 12, color: WHITE, under: '#ded4c4', fascia: '#e9e8e2', every: 2, bulge: 0.9 }))
-  spans.push(screen(site, 5.9, R, 14, 4), screen(site, 85.9, R, 17.5, 4.5), screen(site, 26.7, R, 8, 3.4))
+  spans.push(screen(site, 5.9, R, 14, 4), screen(site, 85.9, R, 17.5, 9), screen(site, 26.7, R, 8, 3.4))
   spans.push(gantry(site, 7.6, { text: TYRES, board: '#f2c200', high: 2.6 }))
   spans.push(gantry(site, 84.9, { text: TYRES, board: '#f2c200', high: 2.4 }))
   spans.push(gantry(site, 90.9, { truss: true, color: '#e8e9e6', board: '#f4f4f0', low: 5.6, high: 3 }))

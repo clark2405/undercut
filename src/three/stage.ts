@@ -314,7 +314,7 @@ export class Stage {
   }
 
   /** Where the car is filmed from in the pits and on the way in and out, or null when the usual cameras see it. */
-  private pitCamera(t: number, at: { x: number; z: number }) {
+  private pitCamera(t: number, at: { x: number; z: number; dx: number; dz: number }) {
     const { pits, cameras, car } = this
     const wall = pits.viewpoint(car, t, at)
     const piece = wall ? null : pits.approach(car, t, at)

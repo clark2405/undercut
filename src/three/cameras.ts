@@ -71,10 +71,11 @@ export interface Aside {
   share: number
 }
 
-/** A short piece of the way into or out of the pits: its number, and places along it. */
+/** A short piece of the way into or out of the pits: its number, places along it, and the piece before it. */
 export interface Piece {
   key: number
   points: [x: number, z: number][]
+  before?: Piece
 }
 
 /** Places the camera from the race time alone, so jumping about in time never leaves it behind. */
@@ -222,7 +223,8 @@ export class Cameras {
       // It stays below until the roof is no longer between it and the car, and comes down in good time.
       const reach = (list: number[], i: number, k: number) => Array.from({ length: k * 2 + 1 }, (_, j) => list[(i + j - k + count * 2) % count])
       const held = need.map((_, i) => Math.max(...reach(need, i, 9)))
-      this.lower = held.map((_, i) => reach(held, i, 4).reduce((a, b) => a + b, 0) / 9)
+      const wide = held.map((_, i) => Math.max(...reach(held, i, 5)))
+      this.lower = wide.map((_, i) => reach(wide, i, 9).reduce((a, b) => a + b, 0) / 19)
     }
     const f = (progress - Math.floor(progress)) * this.lower.length
     const i = Math.floor(f) % this.lower.length
@@ -256,10 +258,14 @@ export class Cameras {
     const targets = piece.points.map(([x, z]) => new THREE.Vector3(x, course.survey(x, z).y + 0.8, z))
     const middle = targets[targets.length >> 1]
     const usual = this.spots[Math.min(Math.floor(course.survey(middle.x, middle.z).progress * this.spots.length), this.spots.length - 1)]
-    /** How much of the piece it sees: 1 for each clear place, and less through a fence. */
-    const rate = (p: THREE.Vector3) => targets.reduce((sum, to) => sum + (world.hides(p, to) || world.covers(p, to) || this.buried(p, to) ? 0 : 1 - Number(world.veils(p, to)) * 0.25), 0)
+    /** How much of the piece it sees: 1 for each clear place, and less through a fence or from far away. */
+    const rate = (p: THREE.Vector3) => targets.reduce((sum, to) => sum + (world.hides(p, to) || world.covers(p, to) || this.buried(p, to) ? 0 : 1 - Number(world.veils(p, to)) * 0.25), 0) - Math.max(0, p.distanceTo(middle) - 90) / 60
     let best = rate(usual)
     spot = usual
+    // The one that filmed the piece before may stay on, which saves a cut.
+    const held = piece.before && this.lane(piece.before)
+    const still = held ? rate(held) : 0
+    if (held && still >= Math.min(best, targets.length - 0.6)) [best, spot] = [still + (still > targets.length - 0.6 ? 1 : 0), held]
     // All round the middle, since the lane may bend: the nearest first.
     for (const far of [12, 18, 25, 33]) for (const up of [4.5, 7, 11]) for (let i = 0; i < 16; i++) {
       if (best > targets.length - 0.1) break
@@ -423,7 +429,11 @@ export class Cameras {
         camera.up.set(hx * f, 1 - f, hz * f).normalize()
       }
       const behind = orbit.yaw === 0 && !heli ? car.y - car.slope * flat + 1.3 : -Infinity
-      const land = heli ? -Infinity : course.survey(eye.x, eye.z).y + 0.8
+      const below = course.survey(eye.x, eye.z)
+      // Under a bridge that carries the track itself, the nearest road is the one overhead.
+      const gap = Math.abs(below.progress - lap)
+      const over = Math.min(gap, 1 - gap) * course.length > 120 && below.y > car.y + 3.5
+      const land = heli || over ? -Infinity : below.y + 0.8
       eye.y = Math.max(eye.y - (heli ? 0 : car.slope * flat * Math.cos(orbit.yaw)), behind, land)
       fov = heli ? mix(45, 60) : 60
       const ahead = heli ? mix(10, 5) : 5

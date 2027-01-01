@@ -91,6 +91,16 @@ describe('the trackside cameras', () => {
   })
 })
 
+describe('the camera behind the car', () => {
+  it('stays below a bridge that carries another part of the lap', () => {
+    // Seven metres up, the road crosses over the place behind the car.
+    const course = { ...road, survey: () => ({ y: 7, away: 1, progress: 0.9 }) } as unknown as Course
+    const cameras = new Cameras(course, open, podOf(2026))
+    cameras.place('chase', { x: 0, y: 0, z: 200, dx: 0, dz: 1, slope: 0 }, 0.2, { yaw: 0, tilt: 0 })
+    expect(cameras.camera.position.y).toBeLessThan(4)
+  })
+})
+
 describe('the replay of the start', () => {
   it.each([1, -1])('films turn one from where the way into it is in view, with houses on side %i', (side) => {
     const cameras = new Cameras(road, { ...open, hides: (from, to) => from.x * side > 0 && to.z < 490 }, podOf(2026))

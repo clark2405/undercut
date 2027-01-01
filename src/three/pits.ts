@@ -22,11 +22,21 @@ const CREWS = 4
 /** Metres from the camera at which people, small things and moving parts stop being drawn. */
 const PEOPLE = 260
 const SMALL = 380
-/** Metres of the way into the pits that one camera films. */
-const PIECE = 70
+/** Metres of the way into the pits that one camera films, and of the lane along the garages. */
+const PIECE = 95
+const SHOT = 70
 /** Metres a helicopter moves over towards the track to see below the roof of the garages. */
 const ASIDE = 24
 const TYRES: Tyre[] = ['S', 'M', 'H', 'I', 'W', '?']
+
+/** The visit to the pits that a car is on or close to: the lane may leave the track a while before the timing has the car in the pits, and join it later. */
+const visit = (stops: PitStops | null, car: number, t: number) => stops?.stops[car].find((s) => t > s.enter - 15 && (s.exit === null || t < s.exit + 15)) ?? null
+
+const onTrack = (course: Course, x: number, z: number) => {
+  const { progress, away } = course.survey(x, z)
+  const { left, right } = course.edges(progress)
+  return away < Math.max(Math.abs(left), Math.abs(right))
+}
 
 /** One pit lane per race, laid out once and shared by the scenery and the lane itself. */
 const laid = new WeakMap<Course, PitMotion | null>()
@@ -85,7 +95,7 @@ export class PitLane implements LooseWheels {
   private readonly byTeam = new Map<string, Service[]>()
   private building: PitBuilding | null = null
   /** Metres along the way through the pits at each of its points. */
-  private steps?: number[]
+  private ways?: (Piece | undefined)[]
   /** What stands here that a camera cannot look through. */
   readonly solids: { pts: THREE.Vector2[]; base: number; h: number }[] = []
   private paddock: Paddock | null = null
@@ -189,38 +199,79 @@ export class PitLane implements LooseWheels {
   /** Where a camera on the pit wall stands to film a car in the lane, or null when it is on the track. */
   viewpoint(car: number, t: number, at: { x: number; z: number }): THREE.Vector3 | null {
     const { layout, stops } = this
-    const stop = layout && stops?.during(car, t)
+    const stop = layout && visit(stops, car, t)
     if (!layout || !stop) return null
     const { u, out } = layout.locate(at.x, at.z)
     if (u < layout.from - 20 || u > layout.to + 20 || out < layout.wall) return null
-    // One camera ahead of the team's own box, and others along the lane for the rest of the way.
+    if (!stops?.during(car, t) && onTrack(layout.course, at.x, at.z)) return null
+    // One camera just past the team's own box, which also films the last metres before it, and others along the lane
+    // for the rest of the way. Each films a good piece of it, since a cut every second is hard to watch.
     const box = stop.box?.at ?? null
-    const spot = box !== null && Math.abs(u - box) < 26 ? box + 8.5 : Math.floor(u / 40) * 40 + 34
+    const [first, last] = [layout.from - 20, layout.to + 20]
+    const along = (a: number, b: number) => {
+      const long = (b - a) / Math.max(1, Math.round((b - a) / SHOT))
+      return a + (Math.floor((u - a) / long) + 1) * long + 8
+    }
+    const [near, past] = box === null ? [Infinity, Infinity] : [box - 62, box + 22]
+    const before = near - first < SHOT / 2 ? first : near
+    const after = last - past < SHOT / 2 ? last : past
+    const spot = box !== null && u >= before && u <= after ? box + 8.5 : u < before ? along(first, Math.min(before, last)) : along(after, last)
     // Just in front of the teams' stands on the wall, so that their roofs never come between it and the car.
     const p = layout.at(spot, layout.wall + 1.8)
     return new THREE.Vector3(p.x, p.y + 3.6, p.z)
   }
 
-  /** The piece of the way through the pits that a car is on once it has left the track, or null anywhere else. */
-  approach(car: number, t: number, at: { x: number; z: number }): Piece | null {
+  /**
+   * The ways into and out of the pits between the track and the garages, cut into pieces of about the same length, so
+   * that none of them is over in a moment. For each point of the line through the pits it says which piece that is on.
+   */
+  private cut(layout: PitLayout): (Piece | undefined)[] {
+    const { line, course, leadIn, leadOut, lane } = layout
+    const n = line.length
+    const off = line.map(([x, z]) => !onTrack(course, x, z))
+    // Where the lane leaves the road for good. It may pass below or over the track further on.
+    const clear = (i: number, step: number) => Array.from({ length: 9 }).every((_, k) => off[Math.max(0, Math.min(n - 1, i + k * step))])
+    const garage = (i: number) => {
+      const u = ((lane.length + leadIn + leadOut) * i) / (n - 1) - leadIn
+      return u > layout.from - 20 && u < layout.to + 20
+    }
+    const [first, last] = [line.findIndex((_, i) => garage(i)), n - 1 - [...line].reverse().findIndex((_, i) => garage(n - 1 - i))]
+    const out: (Piece | undefined)[] = new Array(n)
+    if (first < 0) return out
+    let [a, b] = [0, n - 1]
+    while (a < first && !clear(a, 1)) a++
+    while (b > last && !clear(b, -1)) b--
+    for (const [from, to, key] of [[a, first, 0], [last, b, 100]]) {
+      const long = line.slice(from, to + 1).reduce((sum, [x, z], i) => sum + (i ? Math.hypot(x - line[from + i - 1][0], z - line[from + i - 1][1]) : 0), 0)
+      if (long < 12) continue
+      const count = Math.max(1, Math.round(long / PIECE))
+      const at = (f: number) => line[Math.round(from + (to - from) * f)]
+      // The first one on the way in, and the one by the garages on the way out, have none before them.
+      let before: Piece | undefined
+      for (let k = 0; k < count; k++) {
+        const piece: Piece = { key: key + k, before, points: [0, 0.14, 0.32, 0.5, 0.68, 0.86, 1].map((f) => at((k + f) / count)) }
+        for (let i = Math.round(from + ((to - from) * k) / count); i <= Math.round(from + ((to - from) * (k + 1)) / count); i++) out[i] ??= piece
+        before = piece
+      }
+      // A car that only comes by the place where the lane begins or ends is nearest to that very point.
+      out[key ? to : from] = undefined
+    }
+    return out
+  }
+
+  /** The piece of the way through the pits that a car is on once the lane has left the track, or null anywhere else. */
+  approach(car: number, t: number, at: { x: number; z: number; dx: number; dz: number }): Piece | null {
     const { layout, stops } = this
-    // The lane may leave the track a while before the timing has a car in the pits, and join it later.
-    if (!layout || !stops?.stops[car].some((s) => t > s.enter - 15 && (s.exit === null || t < s.exit + 15))) return null
-    const { progress, away } = layout.course.survey(at.x, at.z)
-    const road = layout.course.edges(progress)
-    if (away < Math.max(Math.abs(road.left), Math.abs(road.right))) return null
-    const { line } = layout
+    if (!layout || !visit(stops, car, t)) return null
     let [near, i] = [Infinity, 0]
-    line.forEach(([x, z], k) => {
+    layout.line.forEach(([x, z], k) => {
       const far = Math.hypot(x - at.x, z - at.z)
       if (far < near) [near, i] = [far, k]
     })
-    if (near > 8) return null
-    this.steps ??= line.map((_, k) => Math.hypot(line[k][0] - line[Math.max(k - 1, 0)][0], line[k][1] - line[Math.max(k - 1, 0)][1])).reduce<number[]>((sum, d) => [...sum, (sum[sum.length - 1] ?? 0) + d], [])
-    const { steps } = this
-    const key = Math.floor(steps[i] / PIECE)
-    const place = (m: number) => line[Math.max(0, steps.filter((s) => s <= m).length - 1)]
-    return { key, points: [0.02, 0.27, 0.5, 0.73, 0.98].map((f) => place((key + f) * PIECE)) }
+    this.ways ??= this.cut(layout)
+    // Some cars keep to the track a little longer than the lane is drawn. Round a hairpin others come by the other way.
+    const [[ax, az], [bx, bz]] = [layout.line[Math.max(0, i - 1)], layout.line[Math.min(layout.line.length - 1, i + 1)]]
+    return near > 14 || (bx - ax) * at.dx + (bz - az) * at.dz < 0 ? null : this.ways[i] ?? null
   }
 
   /** People on the floors over the garages, or null where nobody is. */
