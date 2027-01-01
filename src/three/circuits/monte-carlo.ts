@@ -45,7 +45,7 @@ const SEATS: Seats[] = [
   { from: 81.9, to: 83.7, side: L, away: 4.6, tiers: OPEN, seats: BLUE, full: 0.92, seed: 8 },
   { from: 83.85, to: 85.7, side: L, away: 4.6, tiers: OPEN, seats: BLUE, full: 0.92, seed: 14 },
   // By the first corner, the casino, the chicane, the pool and the last bends.
-  { from: 4.5, to: 5.5, side: R, away: 5, tiers: SMALL, seats: BLUE, full: 0.94, seed: 9 },
+  { from: 4.15, to: 5.15, side: R, away: 9.4, tiers: SMALL, seats: BLUE, full: 0.94, seed: 9 },
   { from: 25.1, to: 26.3, side: R, away: 4.4, tiers: SMALL, seats: BLUE, full: 0.94, seed: 10 },
   { from: 76.3, to: 77.5, side: R, away: 5, tiers: TALL, seats: BLUE, full: 0.94, seed: 11 },
   { from: 78.5, to: 80.2, side: L, away: 4.2, tiers: SMALL, seats: BLUE, full: 0.92, seed: 12 },
@@ -259,12 +259,12 @@ function rampart(site: Site) {
   }
 }
 
-/** Where the restaurant in the last bend but one stands: its middle, how wide and how deep it is. The way into the pits runs behind it. */
-const RASCASSE = [-628.5, 964.9, 30, 4.2] as const
+/** Where the restaurant in the last bend but one stands: its middle, how wide and how deep it is. Cars on their way into the pits turn in right after it, and need the room. */
+const RASCASSE = [-623.6, 964.4, 16, 4.2] as const
 /** It: glass under red awnings below, a terrace with parasols and guests above it, and one tall end with a tiled roof. */
 function restaurant(site: Site): Span[] {
   const [x, z, w, d] = RASCASSE
-  const k = kitAt(site, x, z, 0.06, 1)
+  const k = kitAt(site, x, z, 0, 1)
   const [cream, trim, red, glass] = ['#efdcb6', '#f8f0dc', '#b3262b', '#28343c']
   const half = w / 2
   k.box(0, 0, 0, w, 3.6, d, cream, 'plain', '#b98a68')
@@ -278,10 +278,10 @@ function restaurant(site: Site): Span[] {
     k.quad([u - 2, 2.45, d / 2 + 0.95], [u + 2, 2.45, d / 2 + 0.95], [u + 2, 2.7, d / 2 + 0.95], [u - 2, 2.7, d / 2 + 0.95], trim)
   }
   // The end away from the bend has another floor.
-  const [end, wide] = [-half + 5.5, 11]
+  const [end, wide] = [-half + 4.1, 8.2]
   k.box(end, 3.75, 0, wide, 3.1, d - 0.2, '#f3e3c2')
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
-    const [u, v] = [end - 3.9 + i * 2.6, s * (d / 2 - 0.05)]
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const [u, v] = [end - 2.6 + i * 2.6, s * (d / 2 - 0.05)]
     k.quad([u - s * 0.6, 4.4, v], [u + s * 0.6, 4.4, v], [u + s * 0.6, 6.2, v], [u - s * 0.6, 6.2, v], glass)
     for (const t of [-1, 1]) k.quad([u + t * 0.85 - s * 0.24, 4.35, v], [u + t * 0.85 + s * 0.24, 4.35, v], [u + t * 0.85 + s * 0.24, 6.25, v], [u + t * 0.85 - s * 0.24, 6.25, v], '#8a3a30')
   }
@@ -302,7 +302,7 @@ function restaurant(site: Site): Span[] {
     const [p, q] = v > 0 || v < -1 ? [k.at([m, 3.75, v]), k.at([m + 2.3, 3.75, v])] : [k.at([m, 3.75, v]), k.at([m + 1.4, 3.75, v])]
     people(site.seats, [...p], [...q], chance(u * 3 + v), undefined, tall)
   }
-  k.box((a + b) / 2, 2.9 + 0.62, d / 2 + 0.32, 9.5, 0.95, 0.12, red)
+  k.box((a + b) / 2, 2.9 + 0.62, d / 2 + 0.32, 7.4, 0.95, 0.12, red)
   sign(site, k, 'LE VIRAGE', 0.62, '#fbf6ea', (a + b) / 2, 3.68, d / 2 + 0.4)
   // What it hides from a camera: the end with two floors, and the terrace up to the parasols.
   const part = (from: number, to: number, high: number): Span => {
@@ -454,8 +454,8 @@ function build(site: Site): Span[] {
   crane(site, -728, 447, 0.2, 1, '#c8262c', 24)
   crane(site, -640, 895, -0.5, 0.86, '#e2b21c', 22)
   crane(site, -446, 446, 0.2, 1, '#e2b21c', 20)
-  stairs(site, 4.42, R, 5.4, 5.6)
-  stairs(site, 5.6, R, 5.4, 5.6)
+  stairs(site, 4.07, R, 9.8, 5.6)
+  stairs(site, 5.23, R, 9.8, 5.6)
   // The white roof over the stand by the pool.
   spans.push(...canopy(site, slices(site.course, SEATS[SEATS.length - 3]), { front: 13.4, back: 12, color: WHITE, under: '#ded4c4', fascia: '#e9e8e2', every: 2, bulge: 0.9 }))
   spans.push(screen(site, 5.9, R, 14, 4), screen(site, 85.9, R, 17.5, 9), screen(site, 26.7, R, 8, 3.4))
