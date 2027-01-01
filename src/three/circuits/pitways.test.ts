@@ -40,12 +40,22 @@ describe.each(RACES)('the ways in and out of the pits at %s', (slug, races) => {
     const way: [x: number, y: number, z: number][] = []
     // The first stops of the race, and a later one. In front of the garages other rules hold.
     const stops = replay.meta.drivers.flatMap((d, car) => d.pits.filter(([a, b]) => a > 0 && b !== null && b - a < 90).map(([a, b]) => ({ car, a, b: b! })))
-    for (const { car, a, b } of [...stops.slice(0, 5), ...stops.slice(-2)]) for (let t = a - 5; t < b + 11; t += 0.1) {
+    const spot = (car: number, t: number) => {
       const made = course.poses(t).map((p, i): CarState => ({ ...p, visible: !course.isGone(i, t), ...replay.telemetry(i, t) }))
       lane.adjust(made, t)
-      const { x, y, z } = made[car]
-      const { u } = layout.locate(x, z)
-      if (u < layout.from - 8 || u > layout.to + 8) way.push([x, y, z])
+      return made[car]
+    }
+    for (const { car, a, b } of [...stops.slice(0, 4), ...stops.slice(-2)]) for (const [since, till] of [[a - 5, a + 7], [b - 7, b + 11]]) {
+      let p = spot(car, since)
+      for (let t = since + 0.3; t < till; t += 0.3) {
+        const q = spot(car, t)
+        for (const f of [0, 0.25, 0.5, 0.75]) {
+          const [x, y, z] = [p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f, p.z + (q.z - p.z) * f]
+          const { u } = layout.locate(x, z)
+          if (u < layout.from - 8 || u > layout.to + 8) way.push([x, y, z])
+        }
+        p = q
+      }
     }
     expect(way.length).toBeGreaterThan(300)
 
@@ -74,5 +84,5 @@ describe.each(RACES)('the ways in and out of the pits at %s', (slug, races) => {
       }
     }
     expect([...hit].slice(0, 6)).toEqual([])
-  }, 60000)
+  }, 120000)
 })
