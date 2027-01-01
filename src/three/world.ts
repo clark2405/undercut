@@ -14,7 +14,7 @@ import { type Place, pitTar, placeOf } from './env-places'
 import { buildRoad, joined, type Point, roadMaterial, sections, Strip } from './env-road'
 import { addBankCrowd, addStand, BANK, rise, roofed, slices, type StandPlan, standSeed } from './env-stands'
 import { signTexture } from './env-textures'
-import { addBarriers, addBoards, addFurniture, addGantry, type Barriers, FENCE, fenceMesh, Guards, placeBarriers, type Rail } from './env-trackside'
+import { addBarriers, addBoards, addFurniture, addGantry, type Barriers, FENCE, fenceMesh, Guards, placeBarriers, type Rail, shelter } from './env-trackside'
 import { Forest, kindsOf, type Tree, TREE, treeSheet, Tufts } from './env-trees'
 import { addQuays, addYachts } from './env-harbour'
 import { Tunnels } from './env-tunnel'
@@ -240,7 +240,7 @@ export class World {
     })
     const spot = new THREE.Vector2()
     const gravel = (x: number, z: number) => traps.some((t) => t.box.containsPoint(spot.set(x, z)) && inside(t.pts, x, z))
-    const plot = { course, gravel, out: town, lamps, seats, marks: names, glows, shell, beads: small, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
+    const plot = { course, gravel, out: town, lamps, seats, marks: names, glows, shell, beads: small, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), shielded: shelter(course, this.strip, this.barriers), ledges: fronts?.ledges }
     let landmark: THREE.Mesh | null = null
     for (const house of houses) {
       if (slug === 'las-vegas' && house.h === 112 && fit(house.pts).long > 150) landmark = sphereMesh(house, this.clock)

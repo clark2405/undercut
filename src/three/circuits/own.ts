@@ -69,6 +69,8 @@ export interface Site {
   free: (x: number, z: number) => boolean
   /** Whether a place lies in a gravel trap, where nobody may sit. */
   gravel?: (x: number, z: number) => boolean
+  /** How many metres a place lies behind the barrier beside the road, where people may watch. */
+  shielded?: (x: number, z: number) => number
   /** Balconies and roofs of the houses with real fronts, for people to stand on. */
   ledges?: readonly Ledge[]
   /** The same for something small, which may stand right beside a wall. */

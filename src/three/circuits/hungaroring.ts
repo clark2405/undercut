@@ -6,8 +6,8 @@ import { type Kit, type P3, rect } from '../landmark-kit'
 import { inside, outline } from '../mesh'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
-import type { Grandstand, Own, Paint, Planted, Site } from './own'
-import { at, band, bed, block, flags, front, gantry, grandstand, groundName, type Hill, hillside, kitAt, L, lane, lay, lattice, marquee, type Pair, patches, planting, plot, R, ribbon, ring, screenTruck, shades, shed, type Spot, villages } from './parts'
+import type { Grandstand, Own, Paint, Planted, Row, Site } from './own'
+import { at, band, bed, block, flags, front, gantry, grandstand, groundName, type Hill, hillside, kitAt, L, lane, lay, lattice, marquee, type Pair, patches, planting, plot, R, ribbon, ring, screenTruck, shades, shed, type Spot, villages, write } from './parts'
 import { parked, people } from './pieces'
 import type { Tier } from './terrace'
 
@@ -416,10 +416,112 @@ function house(site: Site, b: Block): boolean {
   return shed(site, b, '#dedcd4', '#c9c8c3', Math.min(b.h, 4.4), 'shed')
 }
 
+/** How far a strip beside the road reaches at a place, or nothing where it is not. */
+function reach(rows: readonly Row[], lap: number) {
+  const k = rows.findIndex(([l]) => l >= lap)
+  if (k < 1) return 0
+  const [[l0, , a], [l1, , b]] = [rows[k - 1], rows[k]]
+  return a + ((b - a) * (lap - l0)) / (l1 - l0)
+}
+
+/**
+ * Signs of use on the tarmac beside the corners: seams between the lanes it was laid in, newer and older patches, and
+ * the marks of cars that ran wide. They keep to what lies open behind the painted part.
+ */
+function aged(site: Site) {
+  const { course, marks } = site
+  TARMAC.forEach(({ side, rows }, i) => {
+    const next = random(401 + i)
+    const [from, to] = [rows[0][0], rows[rows.length - 1][0]]
+    const step = 400 / course.length
+    const laps = Array.from({ length: Math.ceil((to - from) / step) }, (_, j) => from + (j + 0.5) * step)
+    const painted = (lap: number) => Math.max(8.6, ...RIBBONS.map((b) => (b.side === side ? reach(b.rows, lap) + 1 : 0)))
+    const strip = (color: string, near: number, wide: number, a: number, b: number) => {
+      let row: Row[] = []
+      const end = () => {
+        if (row.length > 2) marks?.push({ color, band: { side, rows: row } })
+        row = []
+      }
+      for (const lap of laps) {
+        if (lap >= a && lap <= b && near > painted(lap) && near + wide < reach(rows, lap) - 0.8) row.push([lap, near, near + wide])
+        else end()
+      }
+      end()
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = from + (to - from) * (0.12 + next() * 0.6)
+      strip(['#605e5c', '#545250', '#5b5957'][k % 3], 9.2 + Math.floor(next() * 5) * 5.6, 5.5, a, a + 0.25 + next() * 0.9)
+    }
+    for (let o = 9.1; o < 46; o += 5.6) strip('#4d4b49', o, 0.18, from, to)
+    for (let k = 0; k < 4; k++) {
+      const a = from + (to - from) * (0.15 + next() * 0.5)
+      const [long, out] = [0.6 + next() * 0.9, 0.45 + next() * 0.4]
+      for (const wheel of [0, 1.6]) {
+        const path: number[] = []
+        for (let j = 0; j <= 10; j++) {
+          const lap = a + (long * j) / 10
+          const [near, far] = [painted(lap), reach(rows, lap) - 1]
+          const off = near + (far - near) * out * (j / 10) ** 1.5 + wheel
+          if (off > far) break
+          const p = at(course, lap, side * off)
+          path.push(p.x, p.z)
+        }
+        if (path.length > 6) marks?.push({ color: '#4b4947', wide: 0.24, path })
+      }
+    }
+  })
+}
+
+/**
+ * The open ends of the stand at the first corner: stairs up the side between white rails, and cloth on the lower part of
+ * the scaffold.
+ */
+function standEnds(site: Site) {
+  const run = front(FIRST, 32, L)
+  const [deep, low, high] = [32, 2, 18]
+  for (const i of [0, run.length - 1]) {
+    const { near, far } = run[i]
+    const other = run[i ? i - 1 : 1].near
+    const long = Math.hypot(near.x - other.x, near.y - other.y)
+    const [ox, oz, bx, bz] = [(near.x - other.x) / long, (near.y - other.y) / long, (far.x - near.x) / deep, (far.y - near.y) / deep]
+    const base = Math.min(...run.map((s) => site.level(s.near.x, s.near.y)))
+    const k = kitAt(site, near.x, near.y, ox, oz, site.bright, base)
+    // Along the side of the stand from front to back, whichever way that is from here.
+    const [[x0, , z0], [x1, , z1]] = [k.at([0, 0, 0]), k.at([1, 0, 0])]
+    const s = (x1 - x0) * bx + (z1 - z0) * bz < 0 ? -1 : 1
+    const top = (d: number) => low + ((high - low) * Math.max(0, d - 2)) / (deep - 2)
+    const sheet = (a: P3, b: P3, c: P3, d: P3, color: string) => (s > 0 ? k.quad(a, b, c, d, color) : k.quad(b, a, d, c, color))
+    const land = (d: number, out: number) => site.level(near.x + bx * d + ox * out, near.y + bz * d + oz * out) - base
+    // Cloth in lengths of its own, following the steps above, with the name of the circuit on it.
+    for (let d = 5; d < deep - 1; d += 4) {
+      const [a, b] = [d + 0.06, d + 3.94]
+      const [p, q] = [top(a) - 1, top(b) - 1]
+      const foot = (v: number) => Math.min(top(v) - 1.4, Math.max(land(v, 0) + 0.6, top(v) - 6.4))
+      sheet([s * a, foot(a), 0.25], [s * b, foot(b), 0.25], [s * b, q, 0.25], [s * a, p, 0.25], (d - 5) % 8 ? '#27584d' : '#2a5e52')
+    }
+    write(site, 'HUNGARORING', 1.7, '#dfe2dc', (across, up) => k.at([s * 22.6 + across, top(22.6 + across * s) - 3.9 + up, 0.32]))
+    // The stairs: treads, two strings under them, rails on both sides and legs of steel pipe.
+    const n = 40
+    for (let j = 0; j < n; j++) {
+      const d = 2 + ((deep - 2) * (j + 0.5)) / n
+      k.box(s * d, top(d) - 0.2, 1.2, (deep - 2) / n, 0.1, 1.7, '#9ba1a5')
+    }
+    for (const z of [0.35, 2.05]) {
+      k.beam([s * 2, top(2) - 0.35, z], [s * deep, high - 0.35, z], 0.22, '#7f868b')
+      for (const up of [0.55, 1.05]) k.beam([s * 2, top(2) + up, z], [s * deep, high + up, z], 0.07, '#e6e6e2')
+      for (let d = 2; d <= deep; d += 2.5) k.beam([s * d, top(d) - 0.3, z], [s * d, top(d) + 1.05, z], 0.06, '#e6e6e2')
+      for (let d = 4.5; d <= deep; d += 5) k.beam([s * d, -1, z], [s * d, top(d) - 0.3, z], 0.12, '#aeb4b8')
+    }
+    for (let d = 9.5; d + 5 <= deep; d += 5) k.beam([s * d, 1 + d * 0.1, 2.05], [s * (d + 5), top(d + 5) - 0.6, 2.05], 0.09, '#aeb4b8')
+  }
+}
+
 function build(site: Site): Span[] {
   const { course } = site
   const spans = old(course) ? oldStand(site) : newStand(site)
+  aged(site)
   lay(site, RIBBONS)
+  standEnds(site)
   for (const [lap, text] of [[6.4, 'BARNAQUAY'], [96.6, 'BARNAQUAY'], [21.7, 'CHRONAVEL'], [34.2, 'HALVERIC'], [57, 'TORMELUND'], [74, 'CALDRIVO']] as const) spans.push(gantry(site, lap, text, '#15171a'))
   const spot = (lap: number, off: number) => at(course, lap, off)
   const words: [string, number, number, number, number, string][] = [['MERIDAXA', 86.6, 18, 5, 135, '#f2f0ee']]
@@ -477,7 +579,17 @@ function build(site: Site): Span[] {
       const f = (j + 0.5) / n
       const k = kitAt(site, ax + (bx - ax) * f, az + (bz - az) * f, -(bz - az) / long, (bx - ax) / long)
       const half = long / n / 2
-      k.box(0, -0.4, 0, half * 2 + 0.05, 1.5, 1, Math.floor(j / 2) % 2 ? '#1d5fb0' : '#1f8f7a')
+      const color = Math.floor(j / 2) % 2 ? '#1d5fb0' : '#1f8f7a'
+      k.box(0, -0.4, 0, half * 2 + 0.05, 1.5, 1, color)
+      // The belt round the tyres is held by two straps.
+      for (const y of [0.18, 0.62]) for (const s of [1, -1]) k.quad([-half * s, y, 0.52 * s], [half * s, y, 0.52 * s], [half * s, y + 0.06, 0.52 * s], [-half * s, y + 0.06, 0.52 * s], '#22313a')
+      // Either end is round, with loose tyres stacked behind it and a stay for the last post.
+      for (const s of i === 0 && j === 0 ? [-1] : i === line.length - 2 && j === n - 1 ? [1] : []) {
+        k.cylinder(half * s, -0.4, 0, 0.5, 1.5, color, 14)
+        for (const [x, z, tall] of [[0.35, -1.5, 5], [-0.42, -1.62, 3]]) for (let t = 0; t < tall; t++) k.cylinder(half * s + x * s, t * 0.26 - 0.1, z, 0.34, 0.23, t % 2 ? '#25272a' : '#2e3033', 12)
+        k.beam([half * s, 3.4, -0.9], [(half - 2.2) * s, 0, -2.3], 0.08, '#6d7579')
+        if (s > 0) k.box(half, -0.4, -0.9, 0.09, 5, 0.09, '#6d7579')
+      }
       k.box(-half, -0.4, -0.9, 0.09, 5, 0.09, '#6d7579')
       // Wire netting between the posts.
       const wire = (a: P3, b: P3, c: P3, d: P3) => k.quad(a, b, c, d, '#858d91')

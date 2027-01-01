@@ -22,6 +22,25 @@ const BEHIND = 0.6
 const slot = (i: number, side: number) => i * 2 + (side > 0 ? 1 : 0)
 
 /**
+ * Tells how many metres a place lies behind the barrier on its side of the road, or in front of it when below 0.
+ * Where none stands, or a circuit builds its own, that is no limit.
+ */
+export function shelter(course: Course, strip: Strip, barriers: Barriers) {
+  const n = strip.all.length
+  return (x: number, z: number) => {
+    const { progress, away } = course.survey(x, z)
+    const i = Math.floor(progress * n) % n
+    const { pose } = strip.all[i]
+    const side = (x - pose.x) * -pose.dz + (z - pose.z) * pose.dx < 0 ? -1 : 1
+    // It may stand further back at the next section, and a place can be as near to that one.
+    return Math.min(...[i, (i + 1) % n, (i + n - 1) % n].map((j) => {
+      const off = barriers[slot(j, side)]
+      return Number.isNaN(off) ? Infinity : away - Math.abs(strip.edge(j, side)) - off
+    }))
+  }
+}
+
+/**
  * Puts the barrier behind any gravel or tarmac run-off, and in front of stands and buildings.
  * `most` has the furthest it may stand near a bridge, by section and side. On city streets it stands
  * right by the road, except behind the outlines in `escapes`.

@@ -298,6 +298,7 @@ export function picnic(site: Site, spots: readonly Spot[], seed: number, clothes
   const { out } = site
   out.kind = 0
   for (const { x, z, fx, fz } of spots) {
+    if ((site.shielded?.(x, z) ?? Infinity) < 3.4) continue
     // The hill is taken as flat, though not level, over the few metres of a group.
     const y = site.level(x, z)
     const [down, along] = [site.level(x + fx * 3, z + fz * 3) - y, site.level(x - fz * 3, z + fx * 3) - y]
@@ -328,7 +329,8 @@ export type Hill = readonly [from: number, to: number, side: -1 | 1, near: numbe
 
 /**
  * A slope covered with people, in small groups next to and behind each other: most of them sit on the ground, those further up are on
- * their feet more often, and `stand` is how many of the lowest are. They gather in some places and leave others free. A
+ * their feet more often, and `stand` is how many of the lowest are. They gather in some places and leave others free. Nobody
+ * is ever on the side of the barrier where the cars are. A
  * third wear one of `clothes`, group by group.
  */
 export function hillside(site: Site, hills: readonly Hill[], seed: number, clothes: readonly string[], clear: (x: number, z: number) => boolean = () => true, stand = 0.16) {
@@ -375,12 +377,16 @@ export function hillside(site: Site, hills: readonly Hill[], seed: number, cloth
         const mix = (k: 'x' | 'y' | 'z' | 'away') => (a[k] * (1 - u + i) + b[k] * (u - i)) * (1 - v + j) + (c[k] * (1 - u + i) + e[k] * (u - i)) * (v - j)
         const [x, z] = [mix('x'), mix('z')]
         if (mix('away') < near - 2 || !clear(x, z) || !site.free(x, z) || site.gravel?.(x, z)) continue
+        const safe = site.shielded?.(x, z) ?? Infinity
+        if (safe < 1.7 + half) continue
         // They look at the road, each group a little to one side or the other.
         const turn = (next() - 0.5) * 0.9
         const wide = Math.hypot(b.x - a.x, b.z - a.z)
         const [ax, az] = [(b.x - a.x) / wide, (b.z - a.z) / wide]
         const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
         const [dx, dz] = [ax * cos - az * sin, ax * sin + az * cos]
+        // Where the barrier bends, it may be right beside one end of a row.
+        if (safe < 9 && [-1, 1].some((e) => site.shielded!(x + dx * e * (half + 0.6), z + dz * e * (half + 0.6)) < 1.7)) continue
         const [bx, bz] = [-dz * side, dx * side]
         // How the ground climbs along the row and to its back, from the corners around.
         const climb = [(b.y - a.y) / wide, (c.y - a.y) / apart]
@@ -401,6 +407,7 @@ export function shades(site: Site, spots: readonly Spot[], seed: number, colors:
   const pole = new THREE.Color('#b9bcbf').multiplyScalar(site.bright)
   const { out } = site
   for (const { x, z, fx, fz } of spots) {
+    if ((site.shielded?.(x, z) ?? Infinity) < 1.8) continue
     const [y, color] = [site.level(x, z), paint[Math.floor(next() * paint.length)]]
     out.kind = 0
     if (next() < 0.4) {
