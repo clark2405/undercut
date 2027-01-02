@@ -1,8 +1,11 @@
 import * as THREE from 'three'
 import { random } from './textures'
 
-/** A ring of mountains: metres from the middle of the circuit, height of its lowest and highest crests, its colours, and how much of it is cleared for farms, from 0 to 1. */
-export type Range = readonly [out: number, low: number, high: number, wood: string, meadow: string, cleared: number]
+/**
+ * A ring of mountains: metres from the middle of the circuit, height of its lowest and highest crests, its colours, how much of it is cleared for farms, from 0 to 1,
+ * and how far air and wide patches of light and shade take the place of single trees on it, for hills that long lenses see large.
+ */
+export type Range = readonly [out: number, low: number, high: number, wood: string, meadow: string, cleared: number, air?: number]
 
 /** Points of a slope picture round the horizon and up one range, and across the picture of the trees. */
 const [ROUND, UP, GRAIN] = [1024, 56, 256]
@@ -89,10 +92,11 @@ function treetops() {
  */
 export function mountains(list: readonly Range[], share: (bearing: number, range?: number) => number, foot: number, bright: number, hazy = false) {
   const [position, normal, wood, meadow, place, index]: number[][] = [[], [], [], [], [], []]
-  list.forEach(([out, low, high, dark, pale], k) => {
+  list.forEach(([out, low, high, dark, pale, , air = 0], k) => {
     const [n, m] = k ? [360, 3] : [420, 4]
     const [broad, spurs, fine] = [11, 46, 131].map((turns, i) => rolling(k * 17 + (i ? i + 3 : 1), turns))
     const [a, b] = [dark, pale].map((c) => new THREE.Color(c).multiplyScalar(bright))
+    const patches = air ? rolling(k * 17 + 9, 80) : null
     const first = position.length / 3
     for (let i = 0; i <= n; i++) {
       const u = i / n
@@ -105,9 +109,10 @@ export function mountains(list: readonly Range[], share: (bearing: number, range
         position.push(Math.sin(u * Math.PI * 2) * r, foot - 60 + h * f, -Math.cos(u * Math.PI * 2) * r)
         // All of it is lit alike: the picture holds the light and the shade.
         normal.push(0, 1, 0)
-        wood.push(a.r, a.g, a.b)
+        const tone = patches ? 1 + (patches(u, f * 2.6) - 0.5) * 1.1 * air : 1
+        wood.push(a.r * tone, a.g * tone, a.b * tone)
         // Air smooths out the trees on the ranges further off.
-        meadow.push(b.r, b.g, b.b, [1, 0.55, 0.25][Math.min(k, 2)])
+        meadow.push(b.r, b.g, b.b, [1, 0.55, 0.25][Math.min(k, 2)] * (1 - air))
         // Trees are as big on every range. Low crests show the lower part of the picture only.
         place.push(u, (k + (0.5 + f * Math.min(1, 0.45 + h / high) * (UP - 1)) / UP) / list.length, (u * Math.round((Math.PI * 2 * out) / 520)), (h * f * 1.12) / 520)
         if (i < n && j < m) {

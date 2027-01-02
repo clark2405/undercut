@@ -80,11 +80,11 @@ const H: Pair[] = [[147, -174], [197, -198]]
 
 const one = (lift: number, deep: number, rise: number): Tier[] => [{ lift, walk: 1, deep: deep - 1, rise }]
 const arc = () => front(ARC, 22, L)
-const quarter = (i: number) => {
-  const run = arc()
-  const [a, b] = [i, i + 1].map((f) => Math.round((f * (run.length - 1)) / 4))
+/** A long stand in pieces, each with a small outline of its own, so that cameras and trees find room close to a bent one. */
+const pieces = <T>(run: readonly T[], n: number): T[][] => Array.from({ length: n }, (_, i) => {
+  const [a, b] = [i, i + 1].map((f) => Math.round((f * (run.length - 1)) / n))
   return run.slice(a, b + 1)
-}
+})
 const CROWD = ['#c4262b', '#d9482c', '#2b3048', '#f0efea', '#e6e2d8', '#8d2a2a']
 
 function stands(course: Course): Grandstand[] {
@@ -102,9 +102,9 @@ function stands(course: Course): Grandstand[] {
     grandstand(course, front([[-227, 630], [-281, 712]], 18, L), { ...some, tiers: one(1.8, 18, 8.4), seats: grey(10), seed: 15 }),
     // The bank above the back straight, as packed as the hill at the ninth corner.
     grandstand(course, beside(course, 65.3, 67.9, -56, 22), { ...some, full: 0.96, concrete: '#6c6c3c', tiers: one(0.3, 22, 5.5), seats: patches(['#6f733d', '#7b7743'], 27, 9), seed: 33, pitch: 0.95 }),
-    // In four pieces, each with a small outline of its own, so that cameras find room between it and the road.
-    ...[0, 1, 2, 3].map((i) => grandstand(course, quarter(i), { ...some, tiers: one(1.4, 22, 8.2), seats: grey(17), seed: 19 + i * 20 })),
-    grandstand(course, front(HILL, 34, R), { ...some, full: 0.97, concrete: '#6c6c3c', tiers: one(0.3, 34, 10.5), seats: patches(['#6f733d', '#7b7743'], 23, 9), seed: 29, pitch: 0.95 }),
+    ...pieces(arc(), 4).map((run, i) => grandstand(course, run, { ...some, tiers: one(1.4, 22, 8.2), seats: grey(17), seed: 19 + i * 20 })),
+    // The last piece has fewer rows, and the pines come down beside it.
+    ...pieces(front(HILL, 34, R), 5).map((run, i) => grandstand(course, i < 4 ? run : run.map(({ near, far }) => ({ near, far: near.clone().lerp(far, 0.6) })), { ...some, full: 0.97, concrete: '#6c6c3c', tiers: i < 4 ? one(0.3, 34, 10.5) : one(0.3, 20.4, 6.3), seats: patches(['#6f733d', '#7b7743'], 23, 9), seed: 29 + i * 20, pitch: 0.95 })),
     ...list.map(([line, deep, side, lift, rise], i) => grandstand(course, front(line, deep, side), { ...some, tiers: one(lift, deep, rise), seats: grey(31 + i), seed: 41 + i * 3 })),
   ]
 }
@@ -420,7 +420,7 @@ function build(site: Site): Span[] {
   parked(site, -160, 340, 57, 40, 30, 0.8, 5)
   parked(site, -110, 20, 30, 90, 30, 0.6, 9)
   parked(site, 152, 134, 57, 190, 16, 0.7, 13)
-  for (const [line, tall] of [[shifted(CREST.slice(0, 4), -4), 8], [shifted(GROVE, 6), 5.5], [STRAIGHT, 6], [TWELFTH, 6], [LAST, 6]] as const) shade(site, line, tall, Math.round(Math.abs(line[0])))
+  for (const [line, tall] of [[shifted(CREST, -3), 8], [shifted(CREST, -8), 4.5], [shifted(GROVE, 6), 5.5], [STRAIGHT, 6], [TWELFTH, 6], [LAST, 6]] as const) shade(site, line, tall, Math.round(Math.abs(line[0])))
   country(site)
   return spans
 }
@@ -446,8 +446,10 @@ function country(site: Site) {
 
 const PINE = ['#74865a', '#687a4f', '#80915f']
 const LEAF = ['#7d8e58', '#6f824e', '#8a9a62']
+/** The wood behind the packed hill is the darkest. */
+const DARK = ['#4d5d3a', '#465535', '#566640']
 /** Lines that woods stand along: on the crest behind the packed hill, and between the back straight and the paddock. */
-const CREST: Pair[] = [[-428, 106], [-416, 150], [-405, 197], [-397, 241], [-384, 304]]
+const CREST: Pair[] = [[-428, 106], [-416, 150], [-405, 197], [-396, 238], [-381, 262], [-370, 285], [-360, 305], [-334, 322]]
 const GROVE: Pair[] = [[-318, 104], [-302, 78], [-268, 48], [-231, 28], [-189, 6], [-148, -15], [-108, -35], [-66, -56], [-24, -76], [8, -92]]
 const STRAIGHT = [-58, 452, -102, 516, -142, 580, -186, 650]
 const TWELFTH = [-186, -238, -193, -302, -165, -365, -113, -410, -42, -456]
@@ -460,8 +462,10 @@ const shifted = (line: readonly Pair[], off: number) => line.flatMap(([x, z], i)
 })
 /** Woods of pines with round crowns, and leaves below them that close the gaps between their trunks. */
 const LINES: Line[] = [
-  ...([-10, -3, 4] as const).map((off, i): Line => [5.5, 0.95 + (i % 2) * 0.12, 'pine', ...shifted(CREST, -off)]),
-  ...([-7, 1, 9] as const).map((off): Line => [4.5, 0.85, 'broadleaf', ...shifted(CREST, -off)]),
+  ...([-10, -3, 4] as const).map((off, i): Line => [5, 0.95 + (i % 2) * 0.12, 'pine', ...shifted(CREST, -off)]),
+  ...([-7, 1, 7] as const).map((off): Line => [4.5, 0.85, 'broadleaf', ...shifted(CREST, -off)]),
+  // Undergrowth at the edge, down to the backs of the crowd.
+  ...([1, 5, 11] as const).map((off): Line => [2.6, 0.4, 'broadleaf', ...shifted(CREST, -off)]),
   ...([2, 10] as const).map((off, i): Line => [6.5, 0.72 + i * 0.08, i ? 'pine' : 'broadleaf', ...shifted(GROVE, off)]),
   [5, 0.46, 'broadleaf', ...shifted(GROVE, -2)],
   [6, 1, 'pine', -378, 306, -358, 318, -330, 330], [7, 1.1, 'pine', -386, 314, -360, 328, -328, 342], [5.5, 0.8, 'broadleaf', -382, 310, -358, 322, -330, 335],
@@ -479,7 +483,7 @@ const LINES: Line[] = [
   [6, 0.66, 'pine', -400, 812, -470, 790, -560, 806, -640, 776], [6, 0.66, 'pine', -330, 806, -270, 770, -240, 740], [5, 0.48, 'broadleaf', -398, 818, -470, 796, -560, 812, -640, 782],
 ]
 const trees = (course: Course): Planted[] => planting(course, LINES, [[224, -292, 26, 15, 0.66, 'pine'], [20, 300, 9, 6, 0.6, 'broadleaf'], [-300, 400, 14, 9, 0.6, 'pine'], [-310, 560, 20, 14, 0.62, 'pine'], [-470, 660, 12, 7, 0.55, 'pine'], [60, -70, 10, 5, 0.5, 'broadleaf'], [-96, -128, 7, 5, 0.75, 'broadleaf']], 73, 15)
-  .map(([x, z, size, kind], i): Planted => [x, z, size, kind, kind === 'pine' ? PINE[i % 3] : LEAF[i % 3]])
+  .map(([x, z, size, kind], i): Planted => [x, z, size, kind, (x < -322 && z > 90 && z < 350 ? DARK : kind === 'pine' ? PINE : LEAF)[i % 3]])
 
 /** The dark inside of a wood: ragged sheets between its rows, where no light falls and nobody looks through. */
 function shade(site: Site, line: readonly number[], tall: number, seed: number) {
@@ -502,12 +506,12 @@ function shade(site: Site, line: readonly number[], tall: number, seed: number) 
 /* ---------- Mountains ---------- */
 
 /** Wooded hills on the other side of the valley, a dark one close by, the blue Montseny with its peak behind the main stand, and the ridge in front of that. */
-const RANGES: Range[] = [[3900, -50, 2060, '#37553f', '#8a9a68', 0.2], [1750, -58, 450, '#22331f', '#45552f', 0.05], [4900, -50, 1700, '#31526d', '#3a5a7a', 0], [4600, -58, 1080, '#2a4559', '#35536b', 0]]
-/** How high each of them is at compass bearings, so that their crests follow the photographs. */
+const RANGES: Range[] = [[3900, -50, 1750, '#3a5459', '#8a9a7c', 0.2, 0.72], [1750, -58, 450, '#26382a', '#45552f', 0.05, 0.6], [4900, -50, 1700, '#31526d', '#3a5a7a', 0], [4600, -58, 1080, '#2a4559', '#35536b', 0]]
+/** How high each of them is at compass bearings, from the Copernicus elevation model: what stands 3 to 9 km off, closer, and further. Only the blue ones from 344 to 66 degrees are taller, as long lenses show them. */
 const CRESTS: readonly (readonly Pair[])[] = [
-  [[0, 0.16], [6, 0.07], [18, 0.12], [24, 0.18], [30, 0.57], [36, 0.16], [48, 0.1], [54, 0.13], [60, 0.08], [96, 0.17], [102, 0.23], [110, 0.22], [126, 0.35], [132, 0.35], [138, 0.46], [142, 0.63], [146, 0.68], [148, 0.64], [150, 0.7], [152, 0.69], [154, 0.61], [160, 0.66], [164, 0.56], [168, 0.61], [170, 0.69], [174, 0.74], [176, 0.81], [177, 0.91], [178, 1], [180, 1], [186, 0.91], [190, 0.83], [192, 0.69], [193, 0.66], [196.5, 0.72], [198, 0.68], [201.5, 0.47], [210, 0.46], [214, 0.37], [228, 0.21], [282, 0.15], [288, 0.11], [300, 0.11], [306, 0.15], [318, 0.36], [324, 0.6], [330, 0.52], [336, 0.4], [342, 0.23], [360, 0.16]],
-  [[0, 0], [174, 0], [185, 0.2], [218, 0.2], [240, 0], [360, 0]],
-  [[0, 0.36], [6, 0.35], [16, 0.24], [39, 0.52], [56, 0.38], [60, 0.47], [66, 0.49], [78, 0.22], [102, 0.12], [120, 0.23], [126, 0.4], [132, 0.28], [138, 0.39], [150, 0.31], [156, 0.33], [162, 0.26], [168, 0.3], [170, 0.37], [180, 0.48], [198, 0.43], [204, 0.35], [210, 0.2], [222, 0.1], [284, 0.11], [288, 0.18], [300, 0.14], [306, 0.34], [312, 0.24], [314, 0.25], [318, 0.38], [330, 0.5], [345, 0.41], [354, 0.33], [360, 0.36]],
+  [[0, 0.18], [4, 0.11], [10, 0.08], [16, 0.11], [22, 0.21], [24, 0.21], [26, 0.27], [28, 0.51], [30, 0.67], [32, 0.96], [34, 0.4], [36, 0.19], [38, 0.2], [42, 0.15], [44, 0.15], [48, 0.12], [54, 0.15], [58, 0.1], [62, 0.1], [64, 0.12], [68, 0.11], [72, 0.14], [76, 0.12], [78, 0.15], [82, 0.14], [88, 0.18], [94, 0.14], [100, 0.24], [104, 0.24], [110, 0.16], [114, 0.2], [122, 0.21], [124, 0.17], [130, 0.17], [136, 0.23], [138, 0.21], [144, 0.25], [148, 0.25], [150, 0.28], [154, 0.22], [156, 0.25], [160, 0.41], [162, 0.4], [164, 0.41], [166, 0.36], [168, 0.35], [172, 0.4], [174, 0.37], [176, 0.42], [178, 0.58], [180, 0.55], [182, 0.42], [184, 0.34], [186, 0.35], [188, 0.33], [190, 0.36], [192, 0.33], [198, 0.34], [202, 0.2], [212, 0.02], [232, 0.04], [300, 0.07], [308, 0.12], [312, 0.18], [318, 0.25], [320, 0.3], [322, 0.31], [324, 0.44], [326, 0.44], [330, 0.36], [332, 0.37], [334, 0.34], [338, 0.2], [342, 0.13], [352, 0.09], [354, 0.22], [360, 0.18]],
+  [[0, 0], [164, 0], [166, 0.075], [168, 0.127], [176, 0.207], [180, 0.224], [182, 0.214], [185, 0.212], [188, 0.188], [190, 0.225], [194, 0.168], [198, 0.169], [200, 0.141], [204, 0.032], [206, 0], [360, 0]],
+  [[0, 0.36], [16, 0.24], [38, 0.51], [56, 0.38], [62, 0.49], [66, 0.49], [68, 0.28], [82, 0.14], [104, 0.13], [108, 0.2], [114, 0.16], [116, 0.1], [120, 0.18], [126, 0.26], [128, 0.35], [130, 0.27], [132, 0.14], [134, 0.15], [138, 0.28], [142, 0.12], [146, 0.06], [150, 0.1], [166, 0.06], [176, 0.09], [180, 0.14], [184, 0.3], [186, 0.19], [188, 0.17], [190, 0.24], [196, 0.29], [198, 0.24], [200, 0.32], [202, 0.31], [204, 0.21], [208, 0.12], [276, 0.13], [280, 0.22], [282, 0.32], [284, 0.48], [286, 0.78], [288, 0.96], [290, 1], [292, 1], [294, 1], [296, 0.83], [298, 0.79], [300, 0.99], [302, 1], [304, 1], [306, 1], [308, 1], [310, 0.87], [312, 0.63], [314, 0.49], [320, 0.5], [336, 0.31], [342, 0.32], [344, 0.4], [346, 0.42], [352, 0.32], [360, 0.36]],
   [[0, 0.05], [8, 0.2], [11, 0.32], [14, 0.52], [23, 0.52], [27, 0.62], [33, 0.6], [42, 0.41], [44, 0.41], [48, 0.27], [65, 0.05], [360, 0.05]],
 ]
 function share(bearing: number, range = 0) {
@@ -555,8 +559,8 @@ const board = (lap: number, side: -1 | 1) => {
   return undefined
 }
 
-/** Inside the third corner the wall stands far back, so that cameras outside see along the road past it. */
-const wall = (lap: number, side: -1 | 1) => (side > 0 ? reach([[21, 18], [22, 36], [24, 36], [25.5, 17]], lap) : undefined)
+/** Inside the third corner the wall stands far back, behind the gravel, so that cameras outside see along the road past it. */
+const wall = (lap: number, side: -1 | 1) => (side > 0 ? reach([[21, 29], [22, 36], [24, 36], [25.5, 17]], lap) : undefined)
 
 const solids = (course: Course): Block[] => {
   const on = (lap: number, off: number, w: number, d: number, h: number) => {

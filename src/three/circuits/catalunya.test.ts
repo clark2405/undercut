@@ -42,7 +42,9 @@ describe('Barcelona-Catalunya', async () => {
     expect(crest(33)).toBeGreaterThan(4)
     expect(crest(33)).toBeGreaterThan(crest(20) + 1)
     expect(crest(33)).toBeGreaterThan(crest(60) + 1)
-    expect(crest(184)).toBeGreaterThan(crest(240) * 1.5)
+    // In the south a long ridge stands three degrees high, as the land does, and leaves the sky free in long lenses.
+    for (const bearing of [162, 170]) expect(Math.abs(crest(bearing) - 3)).toBeLessThan(0.8)
+    for (let bearing = 70; bearing < 344; bearing += 2) expect(crest(bearing)).toBeLessThan(4)
     // Cameras see 6 km far, and some stand 700 m from the middle.
     for (const [out, , high] of list) expect(out + high * 0.15 + 700).toBeLessThan(6000)
   })
