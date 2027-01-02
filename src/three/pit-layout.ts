@@ -489,8 +489,8 @@ interface Plan {
 const SPACING = 6.2
 /** Metres behind and in front of each other from which cars in the pits count as meeting, seconds between the moments at which that is looked at, how many moments round one say who is in front, and how often they are moved apart. */
 const [MEET, LOOK, SPAN, ROUNDS] = [12, 0.5, 12, 80]
-/** Metres from the middle of a doorway to each of two cars that stand in it side by side. */
-const PAIR = 1.3
+/** Metres from the middle of a doorway to two cars that stand in it side by side, clear of the tyres on one side and the box on the other. */
+const PAIR = [0.85, -1.65]
 
 /** Doorways in a stretch of garage, all of the same width. */
 export const doorsIn = (width: number) => Math.max(2, Math.round((width - 0.6) / 6))
@@ -703,7 +703,7 @@ export class PitMotion {
     const ways = Array.from({ length: doors }, (_, i) => ((i + 0.5) * width) / doors - width / 2).filter((d) => d > 4)
     // Two cars of a team that both retire share the doorway.
     const other = this.mates(plan.stop.car).find((s) => s.kind === 'retired')
-    const aside = !other ? 0 : other.enter > plan.stop.enter ? PAIR : -PAIR
+    const aside = !other ? 0 : PAIR[other.enter > plan.stop.enter ? 0 : 1]
     const back = (ways[0] ?? 5.4) + aside
     const turn = Math.min(5.4, back)
     const arc = (turn * Math.PI) / 2
