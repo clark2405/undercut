@@ -60,6 +60,8 @@ export class World {
   private readonly sorted: { of: Block[]; count: number; last?: Block; cells: Map<number, Block[]> } = { of: [], count: 0, cells: new Map() }
   /** Trees by 8 m square, to look up the ones near a point. */
   private planted = new Map<string, { x: number; y: number; z: number; wide: number }[]>()
+  /** Half the width of the widest crown, so that a camera finds every tree it could stand in. */
+  private widest = 5.5
   private guards = new Guards([])
   /** What the people in the stands are drawn with. */
   private audience: THREE.Material
@@ -476,8 +478,9 @@ export class World {
         if (Math.hypot(a.x + lx * f - p.x, a.y + lz * f - p.z) < wide / 2 + 1) return true
       }
       const [cx, cz] = [Math.floor(p.x / 8), Math.floor(p.z / 8)]
-      for (let x = cx - 1; x <= cx + 1; x++) {
-        for (let z = cz - 1; z <= cz + 1; z++) {
+      const round = i ? 1 : Math.ceil((this.widest + 2) / 8)
+      for (let x = cx - round; x <= cx + round; x++) {
+        for (let z = cz - round; z <= cz + round; z++) {
           for (const t of this.planted.get(`${x},${z}`) ?? []) {
             // Leaves close to the lens would fill the picture.
             if (Math.hypot(t.x - p.x, t.z - p.z) < (i ? 5.5 : t.wide + 2) && p.y < t.y + 17) return true
@@ -976,6 +979,7 @@ export class World {
       const crown = { x: t.x, y: t.y, z: t.z, wide: Math.max(5.5, (TREE[t.species].wide / 2) * t.size) }
       if (list) list.push(crown)
       else this.planted.set(key, [crown])
+      this.widest = Math.max(this.widest, crown.wide)
     }
     return out
   }
