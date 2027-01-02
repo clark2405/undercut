@@ -482,20 +482,21 @@ const TENTS: readonly (readonly [x: number, z: number, turn: number, w: number, 
   [470, 158, -12, 30, 12, 4], [-90, -541, 0, 30, 16, 6], [-42, -1102, 72, 40, 11, 5],
 ]
 
+/** Whether people can stand at a place: nothing else is there, and a barrier is between them and the road. */
+function behind({ course, shielded, free }: Site, x: number, z: number) {
+  if (!free(x, z)) return false
+  if (shielded) return shielded(x, z) > 2.8
+  const { away, progress } = course.survey(x, z)
+  const { left, right } = course.edges(progress)
+  return away > Math.max(left, right) + 5
+}
+
 /** People on their feet all over a piece of ground, who look more or less the same way. */
 function gather(site: Site, area: readonly number[], count: number, [tx, tz]: Pair, seed: number) {
   const next = random(seed)
   const pts = Array.from({ length: area.length / 2 }, (_, i) => new THREE.Vector2(area[i * 2], area[i * 2 + 1]))
   const box = new THREE.Box2().setFromPoints(pts)
   const taken: Pair[] = []
-  const { course, shielded } = site
-  const clear = (x: number, z: number) => {
-    if (!site.free(x, z)) return false
-    if (shielded) return shielded(x, z) > 2.8
-    const { away, progress } = course.survey(x, z)
-    const { left, right } = course.edges(progress)
-    return away > Math.max(left, right) + 5
-  }
   // The ground is even enough to ask for its height, and whether one may stand there, every few metres.
   const known = <T,>(cell: number, ask: (x: number, z: number) => T) => {
     const all = new Map<number, T>()
@@ -507,7 +508,7 @@ function gather(site: Site, area: readonly number[], count: number, [tx, tz]: Pa
       return v
     }
   }
-  const [open, level] = [known(2, clear), known(6, site.level)]
+  const [open, level] = [known(2, (x, z) => behind(site, x, z)), known(6, site.level)]
   for (let i = 0; i < count * 4 && taken.length < count; i++) {
     const [x, z] = [box.min.x + (box.max.x - box.min.x) * next(), box.min.y + (box.max.y - box.min.y) * next()]
     const half = (1 + Math.floor(next() * 3)) / 4
@@ -519,6 +520,27 @@ function gather(site: Site, area: readonly number[], count: number, [tx, tz]: Pa
     const y = level(x, z)
     const back = (p: Pair): P3 => [p[0] - fx * 0.45, y + CROWD.tall, p[1] - fz * 0.45]
     addRow(site.seats, [a[0], y, a[1]], [b[0], y, b[1]], back(b), back(a), 0, half * 2, Math.floor(next() * 4096))
+  }
+}
+
+/** People shoulder to shoulder in one line behind the other across a deck, looking north, with a little room here and there. */
+function pack(site: Site, area: readonly number[], seed: number) {
+  const next = random(seed)
+  const n = area.length / 2
+  const zs = area.filter((_, i) => i % 2)
+  for (let z = Math.min(...zs) + 0.5; z < Math.max(...zs); z += 0.62) {
+    const cuts = Array.from({ length: n }, (_, i) => {
+      const [x0, z0, x1, z1] = [area[i * 2], area[i * 2 + 1], area[((i + 1) % n) * 2], area[((i + 1) % n) * 2 + 1]]
+      return z0 > z === z1 > z ? NaN : x0 + ((x1 - x0) * (z - z0)) / (z1 - z0)
+    }).filter((x) => !Number.isNaN(x)).sort((a, b) => a - b)
+    for (let x = cuts[0] + 0.3, long = 0; x + 1 < cuts[1]; x += long + 0.15 + next() * 0.3) {
+      long = Math.min(2.5 + next() * 3, cuts[1] - x - 0.2)
+      const [a, b, off] = [x, x + long, (next() - 0.5) * 0.4]
+      if (long < 0.8 || ![a, b].every((u) => behind(site, u, z + off))) continue
+      const y = site.level((a + b) / 2, z)
+      // They lean the way they look, so that the stand behind them sees heads and shoulders and not the floor.
+      addRow(site.seats, [b, y, z + off], [a, y, z + off], [a, y + CROWD.tall, z + off - 0.6], [b, y + CROWD.tall, z + off - 0.6], 0, long, Math.floor(next() * 4096), { full: 0.97 })
+    }
   }
 }
 
@@ -552,10 +574,9 @@ function stuff(site: Site): Span[] {
   // Red containers and lorries inside the last corner and behind the pits.
   for (let i = 0; i < 9; i++) if (site.free(262 + i * 0.5, -492 + i * 5)) turned(262 + i * 0.6, -492 + i * 5, 58).box(0, 0, 0, 12, 2.7, 2.5, i % 3 ? '#a5452f' : '#b4523a')
   for (let i = 0; i < 11; i++) if (site.free(358 + i * 2.6, -62 + i * 13)) turned(358 + i * 2.6, -62 + i * 13, 30).box(0, 0.5, 0, 9, 3, 2.5, ['#d9702a', '#3e7a52', '#dfe1df', '#c9502e'][i % 4])
-  // People stand where they like, alone or a few together: on the deck in front of the stand between the two roads, along
-  // the fences on both sides of the hairpin, and below the stands of the second corner.
-  gather(site, [-43, -1484, -11, -1489, -26, -1521, -42, -1521], 560, [-50, -1640], 3)
-  gather(site, [-25, -1584, -10, -1541, 9, -1505, 18, -1512, -2, -1560, -14, -1592], 210, [-60, -1560], 9)
+  // The deck in front of the stand between the two roads is full from fence to fence. Elsewhere people stand where they
+  // like, alone or a few together: along the fences before the hairpin, and below the stands of the second corner.
+  pack(site, [-43, -1484, -11, -1489, -26, -1521, -42, -1521], 3)
   gather(site, [-78, -1517, -69, -1517, -66, -1492, -75, -1492], 70, [-50, -1580], 15)
   gather(site, [-71, -1190, -64, -1190, -48, -1290, -55, -1292], 50, [-100, -1240], 21)
   gather(site, [60, -1390, 76, -1394, 98, -1310, 82, -1304], 80, [40, -1400], 41)
@@ -606,13 +627,32 @@ function build(site: Site): Span[] {
 /* ---------- Trees ---------- */
 
 const LEAVES = ['#eefbc0', '#e2f5b8', '#f6ffcc', '#d8efb0'] as const
+/** Laps where the road runs between two walls of leaves, which reach down to the fence there. */
+const LEAFY = [[20, 26.5], [48, 54.5]] as const
 /** Every third tree also has a bush at its foot, which closes the belts below their crowns. */
 const trees = (course: Course): Planted[] => planting(course, LINES, COPSES, 71, 9)
   .flatMap(([x, z, size, kind], i): Planted[] => {
     const tint = LEAVES[i % 4]
+    const lap = course.survey(x, z).progress * 100
+    if (LEAFY.some(([from, to]) => lap > from && lap < to)) {
+      // Between this one and the next, and a little nearer to the road, where the light falls on it.
+      const p = course.at(lap / 100)
+      const far = Math.hypot(p.x - x, p.z - z) || 1
+      return [[x, z, size, kind, '#fbffdc'], [x + p.dx * 3.6 + ((p.x - x) / far) * 1.4, z + p.dz * 3.6 + ((p.z - z) / far) * 1.4, size * 0.8, 'broadleaf', '#fbffdc', 3.2]]
+    }
     return i % 3 ? [[x, z, size, kind, tint]] : [[x, z, size, kind, tint], [x + 2.6, z + 5.2, size * 0.8, 'broadleaf', tint, 3.4]]
   })
-  .filter(([x, z]) => course.survey(x, z).away > 12.5)
+  // A hedge below the tall trees on the shaded side of the third to sixth corner.
+  .concat(Array.from({ length: 62 }, (_, i): Planted => {
+    const p = at(course, 20 + i * 0.105, 13.5 + ((i * 7) % 5) * 0.7)
+    return [p.x, p.z, 0.4 + ((i * 3) % 4) * 0.05, 'broadleaf', '#fbffdc', 1.2]
+  }))
+  .filter(([x, z, , , , sunk]) => {
+    const { away, progress } = course.survey(x, z)
+    const { left, right } = course.edges(progress)
+    // Low ones may stand nearer than those whose crowns reach out.
+    return away > (sunk === 3.2 || sunk === 1.2 ? Math.max(left, right) + 6.3 : 12.5)
+  })
 
 /* ---------- The circuit ---------- */
 
