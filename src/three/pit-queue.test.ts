@@ -4,6 +4,7 @@ import { circuitSlug } from '../engine/circuit'
 import { Course, type Pose } from '../engine/course'
 import { loadFromDisk } from '../engine/testing'
 import type { CarState } from './cars'
+import { layPits } from './pit-layout'
 import { PitLane } from './pits'
 
 const [WIDE, LONG] = [2, 5.6]
@@ -57,4 +58,24 @@ describe.each([
       ;[before, now] = [now, next]
     }
   })
+}, 60000)
+
+// Where cars rolled back to let others in, and one whose timing takes it 90 m back after its stop.
+it.each([['2026-dutch', 285, 330], ['2026-mexico-city', 4010, 4030], ['2024-sao-paulo', 3095, 3112]])('cars in the pits of %s do not roll back from %i to %i s', async (id, from, to) => {
+  const replay = await loadFromDisk(id)
+  const circuit = JSON.parse(readFileSync(`public/data/circuits/${circuitSlug(replay.meta.circuit)}.json`, 'utf8'))
+  const course = new Course(replay, circuit)
+  const pits = layPits(course, replay, circuit)!
+  const at = (t: number) => course.poses(t).map((p, car) => pits.place(car, t, p)?.pose)
+  const back = replay.meta.drivers.map(() => 0)
+  for (let [t, was] = [from + 0.25, at(from)]; t < to; t += 0.25) {
+    const now = at(t)
+    now.forEach((p, car) => {
+      const o = was[car]
+      if (p && o) back[car] += Math.max(0, (o.x - p.x) * o.dx + (o.z - p.z) * o.dz)
+    })
+    was = now
+  }
+  // In all. A tenth of a metre at a time nobody sees.
+  expect(Math.max(...back)).toBeLessThan(1.5)
 }, 60000)

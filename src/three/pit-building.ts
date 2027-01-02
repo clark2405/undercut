@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { circuitSlug } from '../engine/circuit'
+import type { Pose } from '../engine/course'
 import type { Driver } from '../engine/types'
 import { ownOf } from './circuits/own'
 import { pitTar } from './env-places'
@@ -142,6 +143,8 @@ export class PitBuilding {
   /** Where the seated engineers and the waiting mechanics are, as frames facing +Z. */
   readonly seats: { frame: THREE.Matrix4; team: string }[] = []
   readonly standing: { frame: THREE.Matrix4; team: string }[] = []
+  /** The garage of each, and where in it he stands. */
+  private readonly places: { frame: THREE.Matrix4; half: number; x: number; z: number; turn: number }[] = []
 
   constructor(private readonly layout: PitLayout, private readonly looks: Map<string, TeamLook>, drivers: Driver[], private readonly night: boolean) {
     this.ground()
@@ -374,7 +377,28 @@ export class PitBuilding {
     for (const [x, z, turn] of spots) {
       const local = new THREE.Matrix4().makeRotationY(Math.PI + turn).setPosition(x, 0.03, z)
       this.standing.push({ team: plot.team!, frame: frame.clone().multiply(local) })
+      this.places.push({ frame, half, x, z, turn })
     }
+  }
+
+  /** Moves those who wait in a garage out of the way of cars that are pushed into it in this race. */
+  makeWay(ways: (team: string) => Pose[]) {
+    const at = new THREE.Vector3()
+    this.places.forEach(({ frame, half, x, z, turn }, i) => {
+      const { team } = this.standing[i]
+      const cars = ways(team)
+      if (!cars.length) return
+      const others = this.places.filter((p, k) => k !== i && p.frame === frame)
+      const clear = (to: number) => {
+        if (Math.abs(to) > half - 1.7 || others.some((p) => Math.hypot(p.x - to, p.z - z) < 0.8)) return false
+        at.set(to, 0, z).applyMatrix4(frame)
+        return cars.every((c) => Math.abs((at.x - c.x) * c.dx + (at.z - c.z) * c.dz) > 3.2 || Math.abs((at.x - c.x) * c.dz - (at.z - c.z) * c.dx) > 1.4)
+      }
+      const to = Array.from({ length: 61 }, (_, k) => x + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.3).find(clear)
+      if (to === undefined || to === x) return
+      this.places[i].x = to
+      this.standing[i].frame = frame.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI + turn).setPosition(to, 0.03, z))
+    })
   }
 
   /** The floors above the garages: glazed lounges behind a terrace, under a deep roof. */

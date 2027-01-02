@@ -158,6 +158,7 @@ export class PitLane implements LooseWheels {
       this.paddockShot = paddockShot(this.layout, course, circuit)
       this.object.add(this.paddock.object)
     }
+    this.building.makeWay((team) => this.motion!.ways(team))
     const { seats, standing } = this.building
     const dress = (list: { frame: THREE.Matrix4; team: string }[]) => list.map(({ frame, team }) => ({ frame, look: this.looks.get(team)! }))
     const half = (n: number) => dress(standing.filter((_, i) => i % 2 === n))

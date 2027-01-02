@@ -693,6 +693,12 @@ export class PitMotion {
     return { x: p.x, y: p.y, z: p.z, dx: (b.x - a.x) / len, dz: (b.z - a.z) / len, slope: (b.y - a.y) / len }
   }
 
+  /** Where the cars of a team stand on their way into the garage and in it, if any retire in the pits. */
+  ways(team: string): Pose[] {
+    const { drivers } = this.layout.replay.meta
+    return this.plans.flat().filter((p) => p.push !== null && drivers[p.stop.car].team === team).flatMap((p) => Array.from({ length: 21 }, (_, i) => this.pushed(p, i / 20)))
+  }
+
   /** Reverses a retired car round a quarter turn and through a doorway into the garage, nose out. */
   private pushed(plan: Plan, f: number): Pose {
     const { layout } = this
@@ -841,7 +847,6 @@ export class PitMotion {
         meetings.push({ a, b, i: from + i, order: sum < 0 ? -1 : 1 })
       }
     }))
-    if (!meetings.length) return
     const calm = ({ s, free, n }: (typeof cars)[number], passes: number) => {
       for (let pass = 0; pass < passes; pass++) for (let i = 0, was = 0; i < n; i++) {
         const now = s[i]
@@ -849,7 +854,8 @@ export class PitMotion {
         was = now
       }
     }
-    for (let round = 0; round < ROUNDS; round++) {
+    for (const c of cars) forward(c.u, c.s, c.free)
+    for (let round = 0; round < ROUNDS && meetings.length; round++) {
       let most = 0
       for (const { a, b, i, order } of meetings) {
         const [k, l] = [i - a.first, i - b.first]
@@ -861,10 +867,16 @@ export class PitMotion {
         a.s[k] += push * fa * 0.5
         b.s[l] -= push * fb * 0.5
       }
-      for (const c of cars) calm(c, 1)
+      for (const c of cars) {
+        calm(c, 1)
+        forward(c.u, c.s, c.free)
+      }
       if (most < 0.15) break
     }
-    for (const c of cars) calm(c, 3)
+    for (const c of cars) for (let pass = 0; pass < 3; pass++) {
+      calm(c, 1)
+      forward(c.u, c.s, c.free)
+    }
   }
 
   /**
@@ -914,6 +926,31 @@ export class PitMotion {
     for (let i = 0; i < n; i++) sum += ((at(from + i * step) + at(from + (i + 1) * step)) / 2) * step
     return sum
   }
+}
+
+/**
+ * Changes the metres `s` that a car at `u` is moved by, as little as it can, so that it never rolls back:
+ * it waits where it would. What is hardly `free` to move stays where it is.
+ */
+function forward(u: Float64Array, s: Float64Array, free: Float64Array) {
+  // Runs of moments at which it stands in one place: where that is, how sure, and how many.
+  const [at, sure, many] = [[] as number[], [] as number[], [] as number[]]
+  for (let i = 0; i < u.length; i++) {
+    let [where, weight, count] = [u[i] + s[i], 1 / (free[i] + 1e-4), 1]
+    while (at.length && at[at.length - 1] > where) {
+      const more = sure.pop()!
+      where = (where * weight + at.pop()! * more) / (weight + more)
+      weight += more
+      count += many.pop()!
+    }
+    at.push(where)
+    sure.push(weight)
+    many.push(count)
+  }
+  let i = 0
+  at.forEach((where, k) => {
+    for (const end = i + many[k]; i < end; i++) s[i] = where - u[i]
+  })
 }
 
 /** Share of the way covered at a steady speed, with time at either end to speed up or slow down. */
