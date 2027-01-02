@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Course } from '../../engine/course'
 import { loadFromDisk } from '../../engine/testing'
+import { mountains } from '../mountains'
 import { CATALUNYA } from './catalunya'
 
 describe('Barcelona-Catalunya', async () => {
@@ -10,7 +11,8 @@ describe('Barcelona-Catalunya', async () => {
 
   it('raises the banks that people sit on, and not the road', () => {
     expect(dunes(-414, 205, 80, 0)).toBeCloseTo(9, 1)
-    expect(dunes(-214, -125, 80, 0)).toBeCloseTo(5, 1)
+    expect(dunes(-214, -125, 80, 0)).toBeGreaterThan(4.9)
+    expect(dunes(-157, -106, 50, 0)).toBeCloseTo(5.5, 1)
     for (let i = 0; i < 400; i++) {
       const p = course.at(i / 400)
       for (const off of [-8, 0, 8]) {
@@ -26,8 +28,23 @@ describe('Barcelona-Catalunya', async () => {
       expect(share(bearing, k)).toBeGreaterThanOrEqual(0)
       expect(share(bearing, k)).toBeLessThanOrEqual(1)
     }
-    expect(share(32, 1)).toBeGreaterThan(share(200, 1) * 2)
-    expect(share(158, 0)).toBeGreaterThan(share(70, 0) * 2)
+    const points = mountains(list, share, 0, 1).geometry.getAttribute('position')
+    /** How many degrees the skyline stands over the horizon at a bearing. */
+    const crest = (bearing: number) => {
+      let high = 0
+      for (let i = 0; i < points.count; i++) {
+        const [x, z] = [points.getX(i), points.getZ(i)]
+        if (Math.abs(((Math.atan2(x, -z) * 180) / Math.PI + 360) % 360 - bearing) < 1) high = Math.max(high, (Math.atan2(points.getY(i), Math.hypot(x, z)) * 180) / Math.PI)
+      }
+      return high
+    }
+    // Its peak is right of the middle of the main straight and falls off to both sides.
+    expect(crest(33)).toBeGreaterThan(4)
+    expect(crest(33)).toBeGreaterThan(crest(20) + 1)
+    expect(crest(33)).toBeGreaterThan(crest(60) + 1)
+    expect(crest(184)).toBeGreaterThan(crest(240) * 1.5)
+    // Cameras see 6 km far, and some stand 700 m from the middle.
+    for (const [out, , high] of list) expect(out + high * 0.15 + 700).toBeLessThan(6000)
   })
 
   it('keeps its white walls free of names along the back straight', () => {

@@ -19,7 +19,7 @@ interface Rebuilt {
 
 const LIST: Rebuilt[] = [
   { slug: 'austin', races: ['2024-united-states', '2025-united-states', '2026-united-states'], stands: [[-50, 137, 30], [470, -461, 25], [276, -211, 25], [350, 492, 20], [660, -40, 30]], least: { stands: 9, trees: 1500, spans: 14 } },
-  { slug: 'catalunya', races: ['2024-spanish', '2025-spanish', '2026-barcelona'], stands: [[117, 114, 20], [-82, -340, 25], [-365, 200, 25], [172, -180, 20], [-580, 583, 20]], least: { stands: 18, trees: 300, spans: 10 } },
+  { slug: 'catalunya', races: ['2024-spanish', '2025-spanish', '2026-barcelona'], stands: [[117, 114, 20], [-135, -335, 25], [-365, 200, 25], [172, -180, 20], [-580, 583, 20]], least: { stands: 18, trees: 300, spans: 10 } },
   { slug: 'montreal', races: ['2024-canadian', '2025-canadian', '2026-canadian'], stands: [[390, 232, 25], [303, -154, 20], [-20, -1660, 25], [-82, -1772, 20], [47, -1456, 30]], least: { stands: 17, trees: 900, spans: 8 } },
   { slug: 'sakhir', races: ['2024-bahrain', '2025-bahrain'], stands: [[-62, -306, 20], [109, -357, 20], [-51, -749, 20], [127, -874, 20], [178, 321, 20], [35, 397, 20]], least: { stands: 8, trees: 250, spans: 50 } },
   { slug: 'sepang', races: ['2026-malaysian'], stands: [[100, 122, 30], [110, 184, 30], [638, 30, 25], [-580, 85, 30], [435, 111, 20]], least: { stands: 5, trees: 2500, spans: 12 } },
