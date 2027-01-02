@@ -488,7 +488,9 @@ interface Plan {
 /** Metres from the middle of one car to the middle of the next that it follows through the pits. */
 const SPACING = 6.2
 /** Metres behind and in front of each other from which cars in the pits count as meeting, seconds between the moments at which that is looked at, how many moments round one say who is in front, and how often they are moved apart. */
-const [MEET, LOOK, SPAN, ROUNDS] = [12, 0.5, 12, 80]
+const [MEET, LOOK, SPAN, ROUNDS] = [12, 0.5, 12, 24]
+/** Moments before and after a meeting in which cars may make way for each other. */
+const AROUND = 28
 /** Metres from the middle of a doorway to two cars that stand in it side by side, clear of the tyres on one side and the box on the other. */
 const PAIR = [0.85, -1.65]
 
@@ -500,6 +502,7 @@ export class PitMotion {
   readonly plans: Plan[][]
   readonly services: Service[]
   private readonly left = new Map<Plan, number>()
+  private readonly behind = new Map<Plan, boolean>()
   private readonly shifts = new Map<Plan, { first: number; s: Float64Array }>()
 
   constructor(readonly layout: PitLayout) {
@@ -847,14 +850,25 @@ export class PitMotion {
         meetings.push({ a, b, i: from + i, order: sum < 0 ? -1 : 1 })
       }
     }))
-    const calm = ({ s, free, n }: (typeof cars)[number], passes: number) => {
-      for (let pass = 0; pass < passes; pass++) for (let i = 0, was = 0; i < n; i++) {
+    for (const c of cars) forward(c.u, c.s, c.free)
+    // Most of a long wait is the same place over and over, so only the time round the meetings is looked at again.
+    const busy = cars.flatMap((c) => {
+      const when = meetings.filter((m) => m.a === c || m.b === c).map((m) => m.i - c.first).sort((a, b) => a - b)
+      const spans: [number, number][] = []
+      for (const i of when) {
+        if (spans.length && i - AROUND <= spans[spans.length - 1][1]) spans[spans.length - 1][1] = i + AROUND
+        else spans.push([Math.max(0, i - AROUND), i + AROUND])
+      }
+      return spans.map(([a, b]) => ({ u: c.u.subarray(a, b), s: c.s.subarray(a, b), free: c.free.subarray(a, b) }))
+    })
+    const calm = ({ u, s, free }: (typeof busy)[number]) => {
+      for (let i = 0, was = s[0]; i < s.length; i++) {
         const now = s[i]
-        s[i] = ((was + 2 * now + (s[i + 1] ?? 0)) / 4) * (free[i] > 0 ? 1 : 0)
+        s[i] = free[i] > 0 ? (was + 2 * now + (s[i + 1] ?? now)) / 4 : 0
         was = now
       }
+      forward(u, s, free)
     }
-    for (const c of cars) forward(c.u, c.s, c.free)
     for (let round = 0; round < ROUNDS && meetings.length; round++) {
       let most = 0
       for (const { a, b, i, order } of meetings) {
@@ -867,15 +881,12 @@ export class PitMotion {
         a.s[k] += push * fa * 0.5
         b.s[l] -= push * fb * 0.5
       }
-      for (const c of cars) {
-        calm(c, 1)
-        forward(c.u, c.s, c.free)
-      }
+      busy.forEach(calm)
       if (most < 0.15) break
     }
-    for (const c of cars) for (let pass = 0; pass < 3; pass++) {
-      calm(c, 1)
-      forward(c.u, c.s, c.free)
+    for (let pass = 0; pass < 3; pass++) {
+      busy.forEach(calm)
+      for (const c of cars) forward(c.u, c.s, c.free)
     }
   }
 
@@ -894,10 +905,22 @@ export class PitMotion {
     const u = before ? plan.marks[0].u : plan.marks[plan.marks.length - 1].u
     const line = before ? layout.start + u / course.length : layout.end - (lane.length - u) / course.length
     const led = timed + (line - timed - Math.round(line - timed))
-    const moved = layout.limit === null ? course.progress(car, t) - timed : this.driven(car, gate, t) / course.length
+    const moved = layout.limit === null || (!before && this.lost(plan)) ? course.progress(car, t) - timed : this.driven(car, gate, t) / course.length
     // One that crawls away would roll back if that went by time alone.
     const away = before || this.leaving(plan) === EASE ? Math.abs(t - gate) / EASE : this.driven(car, gate, t) / AWAY
     return mix(led + moved, now, smooth(away))
+  }
+
+  /** Whether the timing leaves a car behind that drives off. It has to stay with the timing then, or it would roll back to it. */
+  private lost(plan: Plan): boolean {
+    const { course } = this.layout
+    const { car, exit } = plan.stop
+    let lost = this.behind.get(plan)
+    if (lost === undefined) {
+      lost = this.driven(car, exit!, exit! + EASE) - (course.progress(car, exit! + EASE) - course.progress(car, exit!)) * course.length > 300
+      this.behind.set(plan, lost)
+    }
+    return lost
   }
 
   /** Seconds after the exit until the timing has a car again: longer for one that has hardly moved by then. */
@@ -932,25 +955,30 @@ export class PitMotion {
  * Changes the metres `s` that a car at `u` is moved by, as little as it can, so that it never rolls back:
  * it waits where it would. What is hardly `free` to move stays where it is.
  */
+let [at, sure, begin] = [new Float64Array(0), new Float64Array(0), new Int32Array(0)]
 function forward(u: Float64Array, s: Float64Array, free: Float64Array) {
-  // Runs of moments at which it stands in one place: where that is, how sure, and how many.
-  const [at, sure, many] = [[] as number[], [] as number[], [] as number[]]
-  for (let i = 0; i < u.length; i++) {
-    let [where, weight, count] = [u[i] + s[i], 1 / (free[i] + 1e-4), 1]
-    while (at.length && at[at.length - 1] > where) {
-      const more = sure.pop()!
-      where = (where * weight + at.pop()! * more) / (weight + more)
+  // Runs of moments at which it stands in one place: where that is, how sure, and where the run begins.
+  const { length } = u
+  if (at.length < length) [at, sure, begin] = [new Float64Array(length), new Float64Array(length), new Int32Array(length)]
+  let runs = 0
+  for (let i = 0; i < length; i++) {
+    let where = u[i] + s[i]
+    let weight = 1 / (free[i] + 1e-4)
+    let from = i
+    while (runs && at[runs - 1] > where) {
+      const more = sure[--runs]
+      where = (where * weight + at[runs] * more) / (weight + more)
       weight += more
-      count += many.pop()!
+      from = begin[runs]
     }
-    at.push(where)
-    sure.push(weight)
-    many.push(count)
+    at[runs] = where
+    sure[runs] = weight
+    begin[runs++] = from
   }
-  let i = 0
-  at.forEach((where, k) => {
-    for (const end = i + many[k]; i < end; i++) s[i] = where - u[i]
-  })
+  for (let i = length - 1; i >= 0; i--) {
+    if (i < begin[runs - 1]) runs--
+    s[i] = at[runs - 1] - u[i]
+  }
 }
 
 /** Share of the way covered at a steady speed, with time at either end to speed up or slow down. */
