@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Course } from '../../engine/course'
 import { loadFromDisk } from '../../engine/testing'
-import { mountains } from '../mountains'
+import { type Crests, mountains } from '../mountains'
 import { CATALUNYA } from './catalunya'
 
 describe('Barcelona-Catalunya', async () => {
@@ -24,9 +24,10 @@ describe('Barcelona-Catalunya', async () => {
 
   it('has the blue mountains in the north east and wooded hills in the south east', () => {
     const { list, share } = CATALUNYA.mountains!
-    for (let bearing = 0; bearing < 360; bearing += 5) for (let k = 0; k < list.length; k++) {
-      expect(share(bearing, k)).toBeGreaterThanOrEqual(0)
-      expect(share(bearing, k)).toBeLessThanOrEqual(1)
+    for (const crest of share as Crests) {
+      expect([crest[0][0], crest.at(-1)![0]]).toEqual([0, 360])
+      expect(crest.at(-1)![1]).toBe(crest[0][1])
+      for (let i = 1; i < crest.length; i++) expect(crest[i][0]).toBeGreaterThan(crest[i - 1][0])
     }
     const points = mountains(list, share, 0, 1).geometry.getAttribute('position')
     /** How many degrees the skyline stands over the horizon at a bearing. */
@@ -39,8 +40,8 @@ describe('Barcelona-Catalunya', async () => {
       return high
     }
     // Its peak is right of the middle of the main straight and falls off to both sides.
-    expect(crest(33)).toBeGreaterThan(4)
-    expect(crest(33)).toBeGreaterThan(crest(20) + 1)
+    expect(Math.abs(crest(33) - 3.2)).toBeLessThan(0.4)
+    expect(crest(33)).toBeGreaterThan(crest(28) + 0.5)
     expect(crest(33)).toBeGreaterThan(crest(60) + 1)
     // In the south a long ridge stands three degrees high, as the land does, and leaves the sky free in long lenses.
     for (const bearing of [162, 170]) expect(Math.abs(crest(bearing) - 3)).toBeLessThan(0.8)

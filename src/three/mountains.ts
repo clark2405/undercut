@@ -7,6 +7,9 @@ import { random } from './textures'
  */
 export type Range = readonly [out: number, low: number, high: number, wood: string, meadow: string, cleared: number, air?: number]
 
+/** Crests just as they are, in place of ones that rise and fall by chance: compass bearings round the whole horizon, and how many metres each range stands above the circuit there. */
+export type Crests = readonly (readonly (readonly [bearing: number, high: number])[])[]
+
 /** Points of a slope picture round the horizon and up one range, and across the picture of the trees. */
 const [ROUND, UP, GRAIN] = [1024, 56, 256]
 
@@ -88,21 +91,22 @@ function treetops() {
 
 /**
  * Wooded mountains one behind the other, with farms cleared on their lower slopes, in one mesh. `share` tells how
- * high they are at a compass bearing, from 0 to 1, and `foot` where they stand. Colours are as they look at noon, times `bright`.
+ * high they are at a compass bearing, from 0 to 1, or is their crests, and `foot` where they stand. Colours are as they look at noon, times `bright`.
  */
-export function mountains(list: readonly Range[], share: (bearing: number, range?: number) => number, foot: number, bright: number, hazy = false) {
+export function mountains(list: readonly Range[], share: ((bearing: number, range?: number) => number) | Crests, foot: number, bright: number, hazy = false) {
   const [position, normal, wood, meadow, place, index]: number[][] = [[], [], [], [], [], []]
   list.forEach(([out, low, high, dark, pale, , air = 0], k) => {
-    const [n, m] = k ? [360, 3] : [420, 4]
+    const crest = typeof share === 'function' ? null : share[k]
+    const [n, m] = crest ? [crest.length - 1, k ? 3 : 4] : k ? [360, 3] : [420, 4]
     const [broad, spurs, fine] = [11, 46, 131].map((turns, i) => rolling(k * 17 + (i ? i + 3 : 1), turns))
     const [a, b] = [dark, pale].map((c) => new THREE.Color(c).multiplyScalar(bright))
     const patches = air ? rolling(k * 17 + 9, 80) : null
     const first = position.length / 3
     for (let i = 0; i <= n; i++) {
-      const u = i / n
+      const u = crest ? crest[i][0] / 360 : i / n
       // Summits stand apart, with saddles between them.
-      const peak = THREE.MathUtils.smoothstep(broad(u, 0.5), 0.12, 0.9)
-      const h = 60 + low + (high - low) * (0.72 * peak + 0.2 * spurs(u, 0.9) + 0.08 * fine(u, 7.2)) * share(u * 360, k)
+      const peak = crest ? 0 : THREE.MathUtils.smoothstep(broad(u, 0.5), 0.12, 0.9)
+      const h = 60 + (typeof share === 'function' ? low + (high - low) * (0.72 * peak + 0.2 * spurs(u, 0.9) + 0.08 * fine(u, 7.2)) * share(u * 360, k) : share[k][i][1])
       for (let j = 0; j <= m; j++) {
         const f = j / m
         const r = out + f * h * 0.5
