@@ -231,7 +231,11 @@ export class Stage {
     this.smallNight.addPass(new RenderPass(this.scene, this.cameras.second))
     this.smallNight.addPass(new OutputPass())
     // Only what is brighter than a lit white wall glows: lamps, lit windows, brake lights.
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.5, 1.7))
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.5, 1.7)
+    // No spot counts as brighter than a lamp. A glint on paint can be a thousand times that for one picture, and its glow would hide the car.
+    const bright = bloom.materialHighPassFilter
+    bright.fragmentShader = bright.fragmentShader.replace('65504.0', '6.0')
+    composer.addPass(bloom)
     composer.addPass(new OutputPass())
     return composer
   }
