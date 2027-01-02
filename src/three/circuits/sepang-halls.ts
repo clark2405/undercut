@@ -99,12 +99,12 @@ export function gallery(site: Site, run: readonly Slice[], edge: number, inner: 
   const n = Math.round(bays / 4)
   for (let i = 0; i < n; i++) {
     const [u, v] = [i / n, (i + 1) / n]
-    // A slim edge with people right behind its rail, and dark concrete under it.
-    wall(u, v, edge, floor - 0.55, floor + 0.3, '#8f9492', 1)
-    wall(u, v, edge, floor + 0.3, floor + 0.85, '#3a4043', 1)
+    // A slim edge with people right behind its rail, which hides none of them, and dark concrete under it.
+    wall(u, v, edge, floor - 0.45, floor + 0.3, '#b4b9b6', 1)
+    for (const up of [0.65, 1.05]) flat(k, p(u, edge, floor + up), p(v, edge, floor + up), 0.07, '#2b3033')
     sheet(k, [p(u, edge, floor - 0.55), p(v, edge, floor - 0.55), p(v, inner, floor - 0.5), p(u, inner, floor - 0.5)], '#34393b', false)
     for (const [y0, y1, color, f] of [[-1, 4.3, '#bcc0be', 1.02], [4.3, 5.2, '#dcdedc', 1.025], [5.2, 9.9, '#33383a', 1.02], [9.9, 11.4, '#dcdedc', 1.03], [11.4, 17, '#4a4e4e', 1.02]] as const) wall(u, v, f, y0, y1, color, -1)
-    for (const [back, up] of [[0.02, 0.35], [0.055, 0.6]] as const) people(site, p(u, edge + back, floor + up), p(v, edge + back, floor + up), i * 5 + Math.round(back * 100), undefined, 0.9)
+    for (const [back, up] of [[0.015, 0.3], [0.05, 0.7], [0.085, 1.15]] as const) people(site, p(u, edge + back, floor + up), p(v, edge + back, floor + up), i * 5 + Math.round(back * 100), undefined, 0.9)
     const m = (u + v) / 2
     wall(m - 0.1 / n, m + 0.1 / n, 1.027, 0, 3, '#43494b', -1)
     k.beam(p(m - 0.3 / n, 1.12, 0), p(m + 0.08 / n, 1.06, 5), 1.1, '#c8cbc9')
@@ -229,18 +229,21 @@ export function flower(site: Site): Span[] {
     const a = (i / few) * Math.PI * 2 + 0.1
     k.beam(polar(a, 5, 17.6), polar(a, 29.6, low(29)), 0.5, '#dcdedd')
   }
-  // The stem, the lookout round it and the ring that carries the upper seats.
+  // The stem, which spreads to carry the lookout.
   k.cylinder(0, 0, 0, 5.2, 25, '#d9dbd8', 20)
-  k.round(0, 13.4, 0, [[5.2, 0], [10.4, 2], [11, 2.3], [11, 2.9]], '#6d7375', 28)
-  k.round(0, 8.4, 0, [[14, 0.2], [19.3, 0.2], [19.5, 0.5], [19.5, 1.1]], '#6d7375', 36)
-  // Both decks stand out over the rows below on dark slabs, full of people at the rail, with red boards along their edge.
-  for (const [r, y, tall] of [[11, 15.5, 1.3], [19.5, 8.7, 1.3]] as const) {
-    k.cylinder(0, y - 0.75, 0, r + 0.5, 0.7, '#4f5456', 40)
-    const n = Math.round(r * 2.2)
+  k.round(0, 13, 0, [[5.2, 0], [12, 2.6]], '#4b5052', 24)
+  // Both decks stand out to the sides about as far as the long stand, with a flatter front at the tip, packed with people up to the rail.
+  for (const [wide, nose, y, deep] of [[19.5, 14, 16.8, 4], [26, 20, 8.5, 7]] as const) {
+    const on = (a: number, back: number, up: number): P3 => polar(a, Math.min(wide, nose / Math.max(0.1, Math.cos(a + 0.11))) - back, y + up)
+    const n = Math.round(wide * 1.5)
     for (let i = 0; i < n; i++) {
       const [a, b] = [(i / n) * Math.PI * 2, ((i + 1) / n) * Math.PI * 2]
-      for (const [back, up] of [[0.6, 0.1], [1.5, 0.35]] as const) people(site, k.at(polar(b, r - back, y + tall - 1.1 + up)), k.at(polar(a, r - back, y + tall - 1.1 + up)), i * 3 + Math.round(back * 10), undefined, 0.94)
-      if (i % 6 < 3) k.quad(polar(b, r + 0.56, y - 0.7), polar(a, r + 0.56, y - 0.7), polar(a, r + 0.56, y + 0.35), polar(b, r + 0.56, y + 0.35), '#b3202b')
+      sheet(k, [on(a, 0, 0), on(b, 0, 0), on(b, 9, -0.9), on(a, 9, -0.9)], '#3b4042', false)
+      k.quad(on(b, 0, 0), on(a, 0, 0), on(a, 0, 0.6), on(b, 0, 0.6), '#8f9492')
+      sheet(k, [on(a, 0, 0.6), on(b, 0, 0.6), on(b, 9, 2.3), on(a, 9, 2.3)], '#6d7375')
+      for (let row = 0; row < deep; row++) people(site, k.at(on(b, 0.4 + row * 1.05, 0.66 + row * 0.24)), k.at(on(a, 0.4 + row * 1.05, 0.66 + row * 0.24)), i * 3 + row * 11, undefined, 0.95)
+      for (const up of [1.1, 1.65]) flat(k, on(b, 0.1, up), on(a, 0.1, up), 0.07, '#2b3033')
+      if (i % 9 < 2) k.quad(on(b, -0.05, 0.5), on(a, -0.05, 0.5), on(a, -0.05, 1.6), on(b, -0.05, 1.6), '#b3202b')
     }
   }
   k.cylinder(0, 30, 0, 3, 6, WHITE, 14, 'plain', 2.2)
@@ -260,6 +263,7 @@ export function flower(site: Site): Span[] {
   return [
     { a: spot(-rim), b: spot(rim), wide: rim * 2, low: k.s.y + 23, high: k.s.y + 36 },
     { a: spot(-16), b: spot(16), wide: 32, low: k.s.y, high: k.s.y + 20 },
+    { a: spot(-22), b: spot(22), wide: 44, low: k.s.y + 6.6, high: k.s.y + 20 },
     { a: spot(-4), b: spot(4), wide: 8, low: k.s.y + 20, high: k.s.y + 54 },
   ]
 }

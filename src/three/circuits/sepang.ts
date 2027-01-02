@@ -103,9 +103,9 @@ const waves = (along: number, row: number) => {
 /** The two long fronts of the main stand, which meet at the flower. */
 const NORTH: readonly Pair[] = [[-195, 137], [396, 86]]
 const SOUTH: readonly Pair[] = [[-179, 247], [398, 141]]
-const MAIN = [deck(1.7, 10.4, 6, 0.6), deck(1.8, 14, 6.6, -5.4)]
+const MAIN = [deck(1.7, 10.4, 6, 0.6), deck(1.8, 16.2, 6.6, -7.6)]
 /** Where the upper deck begins and where the lower one ends, as shares of the depth, and how high its floor is. */
-const OVER = [5.6 / 21, 11 / 21, 9.5] as const
+const OVER = [3.4 / 21, 11 / 21, 9.5] as const
 const sides = () => [front(NORTH, 21, R, 9), front(SOUTH, 21, L, 9)]
 
 /** The rings of seats round the stem of the flower, open towards the stand. */
@@ -269,13 +269,25 @@ const WOODS = new WeakMap<Course, { on: Set<number>; far: (x: number, z: number)
 function wooded(course: Course) {
   const known = WOODS.get(course)
   if (known) return known
-  // How far the road is, asked once for each forty metres where that is exact enough.
-  const coarse = new Map<number, { away: number; progress: number }>()
+  // How far the road is: asked at every twenty metres, which is exact enough between them unless the road is close.
+  const asked = new Map<number, { away: number; progress: number }>()
+  const node = (i: number, j: number) => {
+    let c = asked.get(squareKey(i, j))
+    if (!c) asked.set(squareKey(i, j), (c = course.survey(i * 20, j * 20)))
+    return c
+  }
+  const wide = new Map<number, { away: number; progress: number }>()
   const far = (x: number, z: number) => {
-    const [i, j] = [Math.floor(x / 40), Math.floor(z / 40)]
-    let c = coarse.get(squareKey(i, j))
-    if (!c) coarse.set(squareKey(i, j), (c = course.survey((i + 0.5) * 40, (j + 0.5) * 40)))
-    return c.away > 130 ? c : course.survey(x, z)
+    // Far out one answer does for forty metres.
+    const [m, n] = [Math.floor(x / 40), Math.floor(z / 40)]
+    let c0 = wide.get(squareKey(m, n))
+    if (!c0) wide.set(squareKey(m, n), (c0 = course.survey((m + 0.5) * 40, (n + 0.5) * 40)))
+    if (c0.away > 130) return c0
+    const [i, j] = [Math.floor(x / 20), Math.floor(z / 20)]
+    const [u, v] = [x / 20 - i, z / 20 - j]
+    const [a, b, c, d] = [node(i, j), node(i + 1, j), node(i, j + 1), node(i + 1, j + 1)]
+    const away = (a.away * (1 - u) + b.away * u) * (1 - v) + (c.away * (1 - u) + d.away * u) * v
+    return away < 45 ? course.survey(x, z) : { away, progress: (v < 0.5 ? (u < 0.5 ? a : b) : u < 0.5 ? c : d).progress }
   }
   const many = new Map<number, number>()
   for (const [x, z] of treesOf(SEPANG_LAND, (x, z) => [x, z, 1, 'palm'])) {
@@ -299,89 +311,50 @@ function wooded(course: Course) {
   return made
 }
 
-const LEAVES = ['#223a18', '#2a4520', '#1d3214', '#31502a', '#263f1b', '#375729'] as const
-/** The dark undergrowth between the trunks of the forest, closed from every side, with fronds that stick out of its edge. */
+const SHADES = ['#24371a', '#2a3f1e', '#203217'] as const
+/** The dark inside of the forest: no more than what shows between the fronds of the palms that close its edge. */
 function forest(site: Site) {
   const woods = wooded(site.course)
   const next = random(83)
   const on = new Set([...woods.on].filter((key) => {
     const [i, j] = placeOf(key)
     const [x, z] = [(i + 0.5) * SQUARE, (j + 0.5) * SQUARE]
-    return woods.far(x, z).away < 250 && site.free(x, z)
+    // Deep in the woods nothing else stands.
+    return woods.far(x, z).away < 250 && (WAYS.every(([di, dj]) => woods.on.has(squareKey(i + di, j + dj))) || site.free(x, z))
   }))
   const k = kitAt(site, 0, 0, 0, 1, site.bright, 0)
   const corners = new Map<number, { top: P3; foot: P3 }>()
   const corner = (i: number, j: number) => {
-    let c = corners.get(squareKey(i, j))
+    const key = squareKey(i, j)
+    let c = corners.get(key)
     if (!c) {
-      const around = [[i, j], [i - 1, j], [i, j - 1], [i - 1, j - 1]].filter(([a, b]) => on.has(squareKey(a, b))).length
-      const [x, z] = [i * SQUARE + (next() - 0.5) * 6, j * SQUARE + (next() - 0.5) * 6]
+      // At the edge it stands back behind the palms.
+      let [ix, iz, around] = [0, 0, 0]
+      for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) if (on.has(squareKey(i + a, j + b))) [ix, iz, around] = [ix + a + 0.5, iz + b + 0.5, around + 1]
+      const [x, z] = [i * SQUARE + (around < 4 ? ix * 3.4 : 0), j * SQUARE + (around < 4 ? iz * 3.4 : 0)]
       const y = site.level(x, z)
-      // At the edge the leaves lean in over the wood, so that it ends in a slope and not in a wall.
-      const [ix, iz] = around === 4 ? [0, 0] : [[i, j, 1, 1], [i - 1, j, -1, 1], [i, j - 1, 1, -1], [i - 1, j - 1, -1, -1]].reduce(([u, v], [a, b, du, dv]) => (on.has(squareKey(a, b)) ? [u + du, v + dv] : [u, v]), [0, 0])
-      const up = around === 4 ? 5 + next() * 2.6 : 2.6 + next() * 2
-      corners.set(squareKey(i, j), (c = { top: [x + ix * 1.7, y + up, z + iz * 1.7], foot: [x, y - 0.5, z] }))
+      corners.set(key, (c = { top: [x, y + (around < 4 ? 2.6 : 4) + next() * 1.4, z], foot: [x, y - 0.5, z] }))
     }
     return c
   }
-  const leaf = (dark = 0) => LEAVES[Math.floor(next() * (LEAVES.length - dark))]
+  const shade = () => SHADES[Math.floor(next() * SHADES.length)]
   const done = new Set<number>()
-  const roof = (i: number, j: number, n: number) => {
-    const q = [corner(i, j), corner(i + n, j), corner(i + n, j + n), corner(i, j + n)]
-    k.triangle(q[2].top, q[1].top, q[0].top, leaf())
-    k.triangle(q[3].top, q[2].top, q[0].top, leaf())
-  }
   for (const key of on) {
     const [i, j] = placeOf(key)
     if (!done.has(key)) {
-      // Deep inside one piece covers two squares by two.
-      const four = [key, squareKey(i + 1, j), squareKey(i + 1, j + 1), squareKey(i, j + 1)]
-      const whole = four.every((f) => on.has(f) && !done.has(f))
-      if (whole) for (const f of four) done.add(f)
-      roof(i, j, whole ? 2 : 1)
+      // Deep inside one piece covers up to four squares by four.
+      const block = (n: number) => Array.from({ length: n * n }, (_, m) => squareKey(i + (m % n), j + Math.floor(m / n)))
+      const n = [4, 2].find((size) => block(size).every((f) => on.has(f) && !done.has(f))) ?? 1
+      if (n > 1) for (const f of block(n)) done.add(f)
+      k.quad(corner(i, j + n).top, corner(i + n, j + n).top, corner(i + n, j).top, corner(i, j).top, shade())
     }
     if (WAYS.every(([di, dj]) => on.has(squareKey(i + di, j + dj)))) continue
-    const q = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)]
-    for (let e = 0; e < 4; e++) {
-      const [di, dj] = WAYS[e]
-      if (on.has(squareKey(i + di, j + dj))) continue
-      const [a, b, fa, fb] = [q[e].top, q[(e + 1) % 4].top, q[e].foot, q[(e + 1) % 4].foot]
-      // What is far off, or looks away from the road, is a plain edge.
-      const near = woods.far(a[0], a[2]).away
-      if (near > 190 || (near > 45 && woods.far(a[0] + di * 12, a[2] + dj * 12).away > near)) {
-        k.quad(fb, fa, a, b, leaf(2))
-        continue
-      }
-      // Bushes in front of each other: the edge goes up and down and no two pieces have the same green.
-      const ends = [0, 0.3 + next() * 0.15, 0.62 + next() * 0.15, 1].map((u): [P3, P3] => {
-        const [out, high] = u === 0 || u === 1 ? [0, 0] : [0.6 + next() * 1.9, (next() - 0.6) * 1.8]
-        const on = (f: P3, t: P3, o: number, h: number): P3 => [f[0] + (t[0] - f[0]) * u + di * o, f[1] + (t[1] - f[1]) * u + h, f[2] + (t[2] - f[2]) * u + dj * o]
-        return [on(fa, fb, out, 0), on(a, b, out * 0.5, high)]
-      })
-      for (let f = 0; f < 3; f++) {
-        const [[l, lt], [m, mt]] = [ends[f], ends[f + 1]]
-        k.triangle(m, l, lt, leaf(2))
-        k.triangle(mt, m, lt, leaf())
-      }
-      k.triangle(a, b, ends[2][1], leaf())
-      k.triangle(a, ends[2][1], ends[1][1], leaf())
-      // Long leaves that arch out of the edge, each of two pieces with a fold.
-      for (let f = 0; f < (near < 90 ? 8 : 3); f++) {
-        const u = next()
-        const [x, z] = [a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u]
-        const y = fa[1] + 0.5 + (a[1] - fa[1]) * (0.25 + next() * 0.75)
-        const turn = Math.atan2(dj, di) + (next() - 0.5) * 2.2
-        const [c, n] = [Math.cos(turn), Math.sin(turn)]
-        const long = 2.6 + next() * 2.4
-        const color = ['#4c6f2e', '#3f6128', '#5a7c35', '#35551f'][Math.floor(next() * 4)]
-        const mid = (w: number): P3 => [x + c * long * 0.5 - n * w, y + 1.3, z + n * long * 0.5 + c * w]
-        const tip: P3 = [x + c * long, y + 0.5 - next(), z + n * long]
-        for (const t of [[[x, y, z], mid(-0.55), mid(0.55)], [mid(-0.55), tip, mid(0.55)]] as P3[][]) {
-          k.triangle(t[0], t[1], t[2], color)
-          k.triangle(t[2], t[1], t[0], color)
-        }
-      }
-    }
+    const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]] as const
+    WAYS.forEach(([di, dj], e) => {
+      if (on.has(squareKey(i + di, j + dj))) return
+      const [l, r] = [corner(...q[e]), corner(...q[(e + 1) % 4])]
+      k.quad(r.foot, l.foot, l.top, r.top, shade())
+    })
   }
 }
 
@@ -390,15 +363,15 @@ function tyres(site: Site) {
   const { course } = site
   for (const [side, rows] of WALLS) {
     const step = (1.6 / course.length) * 100
-    let [near, asked] = [false, false]
+    let [near, asked, lift] = [false, false, 0]
     for (let lap = rows[0][0] + 0.35, i = 0; lap < rows[rows.length - 1][0] - 0.35; lap += step, i++) {
       if (board(Math.floor(lap * 10) / 10, side) !== 'tyres') continue
       const off = (reach(rows, lap) ?? 0) - 1.02
       const p = at(course, lap, side * off)
       // Another stretch of road may come close, which is asked for every ten metres.
-      if (i % 7 === 0 || !asked) [near, asked] = [course.survey(p.x, p.z).away < 14, true]
+      if (i % 7 === 0 || !asked) [near, asked, lift] = [course.survey(p.x, p.z).away < 14, true, site.level(p.x, p.z) - p.y]
       if (near) continue
-      const y = site.level(p.x, p.z)
+      const y = p.y + lift
       // The wall may run at an angle to the road.
       const q = at(course, lap + step, side * ((reach(rows, lap + step) ?? off + 1.02) - 1.02))
       const long = Math.hypot(q.x - p.x, q.z - p.z) || 1
@@ -433,8 +406,10 @@ function cloths(site: Site) {
 /** Land that rises above the road: round hills, each with its middle, its reach and its height. */
 const KNOLLS: readonly (readonly [x: number, z: number, reach: number, tall: number])[] = [[196, -196, 105, 9], [330, 480, 135, 10], [-575, -135, 120, 9], [230, 640, 110, 8], [-640, 90, 90, 5]]
 function dunes(x: number, z: number, away: number) {
+  if (away < 16) return 0
   let up = 0
   for (const [cx, cz, r, tall] of KNOLLS) {
+    if (Math.abs(x - cx) > r || Math.abs(z - cz) > r) continue
     const f = 1 - Math.hypot(x - cx, z - cz) / r
     if (f > 0) up = Math.max(up, tall * f * f * (3 - 2 * f))
   }
@@ -588,13 +563,14 @@ function house(site: Site, b: Block): boolean {
   return true
 }
 
+const GREEN_OF = ['#4d6b35', '#557339', '#46622f'] as const
 /** Jungle and oil palms beyond the map, one line of crowns behind the other all round, as the pictures from the air have it. */
 export function jungle(course: Course): Planted[] {
   const next = random(91)
   const out: Planted[] = []
   const { x0, x1, z0, z1 } = course.bounds()
   const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2]
-  for (const [far, step] of [[230, 11], [330, 12], [470, 14], [680, 17], [960, 21], [1350, 27]]) {
+  for (const [far, step] of [[230, 11], [330, 12], [470, 14], [680, 17], [960, 26], [1350, 38]]) {
     const [a, b] = [(x1 - x0) / 2 + far, (z1 - z0) / 2 + far]
     for (let t = 0; t < Math.PI * 2;) {
       const [x, z] = [cx + Math.sin(t) * a, cz + Math.cos(t) * b]
@@ -607,7 +583,9 @@ export function jungle(course: Course): Planted[] {
       // The corners of the map stand out beyond an oval round it.
       if (Math.max(x0 - px, px - x1, z0 - pz, pz - z1) < 150) continue
       const palm = Math.sin(t * 13 + far) > 0.1
-      out.push([px, pz, (palm ? 0.62 : 0.85) + next() * 0.3 + far / 3500, palm ? 'palm' : 'broadleaf', ['#4d6b35', '#557339', '#46622f'][Math.floor(next() * 3)]])
+      const size = (palm ? 1.15 : 1) + next() * 0.35 + far / 3500
+      // Their trunks are hidden, so that the line of crowns closes down to the ground.
+      out.push([px, pz, size, palm ? 'palm' : 'broadleaf', GREEN_OF[Math.floor(next() * 3)], size * (palm ? 4.5 + next() * 2 : 2.6)])
     }
   }
   return out
@@ -625,20 +603,27 @@ function trees(course: Course): Planted[] {
     const p = at(course, 16.3 + i * 0.15, -(82 + i * 0.95) - next() * 3)
     return [p.x, p.z, 0.95 + next() * 0.25, 'palm']
   })
-  // A closed front of oil palms and bushy trees along the edge of the forest, wherever it can be seen from the road.
+  // A wall of oil palms along the edge of the forest wherever it can be seen from the road: young ones whose fronds touch the ground,
+  // taller ones over them, and grown palms and bushy trees behind.
   const { on, far } = wooded(course)
   const edge: Planted[] = []
   for (const key of on) {
     const [i, j] = placeOf(key)
     for (const [di, dj] of WAYS) {
       if (on.has(squareKey(i + di, j + dj))) continue
-      for (const u of [-0.25, 0.25]) {
-        const [x, z] = [(i + 0.5 + di * 0.42 + dj * (u + (next() - 0.5) * 0.3)) * SQUARE, (j + 0.5 + dj * 0.42 + di * (u + (next() - 0.5) * 0.3)) * SQUARE]
-        const { away } = far(x, z)
-        if (away > 170 || away < 28) continue
-        const palm = next() < 0.72
-        edge.push([x, z, palm ? 0.62 + next() * 0.5 : 0.75 + next() * 0.45, palm ? 'palm' : 'broadleaf', ['#4d6b35', '#557339', '#46622f'][Math.floor(next() * 3)]])
+      const spot = (out: number, u: number): [x: number, z: number] => [(i + 0.5 + di * out + dj * u) * SQUARE, (j + 0.5 + dj * out + di * u) * SQUARE]
+      const { away } = far(...spot(0.5, 0))
+      // An edge that looks away from the road is only seen from above.
+      if (away > 190 || away < 24 || (away > 45 && far(...spot(1.7, 0)).away > away + 4)) continue
+      // The crown of a palm is this high over its foot.
+      const palm = (out: number, u: number, size: number, crown: number, tint: string) => {
+        const [x, z] = spot(out, u + (next() - 0.5) * 0.16)
+        if (far(x, z).away > 28) edge.push([x, z, size, 'palm', tint, 9.4 * size - crown])
       }
+      for (const u of away < 105 ? [-0.25, 0.25] : [0]) palm(0.4 + next() * 0.2, u, (away < 105 ? 0.85 : 1.2) + next() * 0.6, 1.2 + next() * 2.4, ['#e3edb4', '#cfe09c', '#f0f2c4'][Math.floor(next() * 3)])
+      for (const u of away < 75 ? [-0.2, 0.28] : [0.3]) palm(0.2 + next() * 0.12, u, 1.1 + next() * 0.35, 4.2 + next() * 2, ['#b9cf92', '#a8c082', '#c6d79c'][Math.floor(next() * 3)])
+      if (next() < 0.5) palm(-0.05, 0, 1 + next() * 0.3, 8.4 + next() * 2, ['#8ca86c', '#98b276', '#7f9c60'][Math.floor(next() * 3)])
+      else edge.push([...spot(-0.05, (next() - 0.5) * 0.5), 0.85 + next() * 0.35, 'broadleaf', ['#8ca86c', '#98b276', '#7f9c60'][Math.floor(next() * 3)], 2])
     }
   }
   return [
@@ -647,8 +632,8 @@ function trees(course: Course): Planted[] {
     ...ridge,
     ...wild.filter(([x, z]) => {
       const s = far(x, z)
-      // Far from the road the undergrowth fills the gaps, and half of the trees do.
-      if (s.away > 190 && Math.abs(Math.round(x * 7 + z * 13)) % 20 < 11) return false
+      // Behind the wall of palms, and far from the road, half of the trees do.
+      if ((s.away > 190 || (s.away > 95 && on.has(squareKey(Math.floor(x / SQUARE), Math.floor(z / SQUARE))))) && Math.abs(Math.round(x * 7 + z * 13)) % 20 < 11) return false
       return s.away > 26 && !(s.progress > 0.158 && s.progress < 0.205 && s.away < 260 && x < -440)
     }),
     ...planting(course, [
