@@ -27,6 +27,7 @@ const LIST: Rebuilt[] = [
   { slug: 'singapore', races: ['2024-singapore', '2025-singapore', '2026-singapore'], stands: [[108, -88, 20], [-900, -170, 40], [-1265, 90, 40], [-1010, 130, 40]], least: { stands: 8, trees: 700, spans: 40 } },
   { slug: 'suzuka', races: ['2024-japanese', '2025-japanese', '2026-japanese'], stands: [[256, 112, 40], [570, 775, 40], [80, 390, 60], [-458, 148, 30]], least: { stands: 22, trees: 900, spans: 5 } },
   { slug: 'spa-francorchamps', races: ['2024-belgian', '2025-belgian', '2026-belgian'], stands: [[-96, -148, 20], [105, -320, 25], [455, 80, 25], [-270, -515, 25], [0, -390, 30]], least: { stands: 14, trees: 9000, spans: 7 } },
+  { slug: 'imola', races: ['2024-emilia-romagna', '2025-emilia-romagna'], stands: [[-385, 214, 20], [-537, 180, 20], [-1483, 1071, 20], [-747, 487, 20], [200, 243, 20]], least: { stands: 10, trees: 2000, spans: 8 } },
   { slug: 'monza', races: ['2024-italian', '2025-italian', '2026-italian'], stands: [[-163, -51, 20], [-151, -212, 20], [-85, -911, 25], [-181, 227, 20], [123, 300, 20]], least: { stands: 30, trees: 2000, spans: 5 } },
 ]
 

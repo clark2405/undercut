@@ -10,7 +10,7 @@ import { themeOf } from '../theme'
 import { asMap, ownOf, type Site } from './own'
 
 /** Circuits with people on the grass: a race there, and the fewest groups. */
-const GRASS = [['catalunya', '2025-spanish', 500], ['hungaroring', '2026-hungarian', 4000], ['montreal', '2025-canadian', 120], ['monza', '2025-italian', 500], ['silverstone', '2026-british', 1000], ['spa-francorchamps', '2026-belgian', 1000], ['spielberg', '2026-austrian', 1000], ['suzuka', '2026-japanese', 500], ['zandvoort', '2025-dutch', 500]] as const
+const GRASS = [['catalunya', '2025-spanish', 500], ['hungaroring', '2026-hungarian', 4000], ['imola', '2025-emilia-romagna', 500], ['montreal', '2025-canadian', 120], ['monza', '2025-italian', 500], ['silverstone', '2026-british', 1000], ['spa-francorchamps', '2026-belgian', 1000], ['spielberg', '2026-austrian', 1000], ['suzuka', '2026-japanese', 500], ['zandvoort', '2025-dutch', 500]] as const
 
 describe.each(GRASS)('people on the grass at %s', (slug, id, fewest) => {
   it('are all behind the barrier, right round the lap', async () => {

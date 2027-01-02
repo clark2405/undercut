@@ -16,6 +16,7 @@ import { MELBOURNE } from './melbourne'
 import { MIAMI } from './miami'
 import { MONTE_CARLO } from './monte-carlo'
 import { MONTREAL } from './montreal'
+import { IMOLA } from './imola'
 import { MONZA } from './monza'
 import { SAKHIR } from './sakhir'
 import { SEPANG } from './sepang'
@@ -143,7 +144,7 @@ export interface Own {
   pits?(tools: PitTools): void
 }
 
-const OWN: Record<string, Own> = { austin: AUSTIN, baku: BAKU, catalunya: CATALUNYA, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, montreal: MONTREAL, monza: MONZA, sakhir: SAKHIR, sepang: SEPANG, shanghai: SHANGHAI, silverstone: SILVERSTONE, singapore: SINGAPORE, 'spa-francorchamps': SPA, spielberg: SPIELBERG, suzuka: SUZUKA, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, zandvoort: ZANDVOORT }
+const OWN: Record<string, Own> = { austin: AUSTIN, baku: BAKU, catalunya: CATALUNYA, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, montreal: MONTREAL, monza: MONZA, sakhir: SAKHIR, sepang: SEPANG, shanghai: SHANGHAI, silverstone: SILVERSTONE, singapore: SINGAPORE, 'spa-francorchamps': SPA, spielberg: SPIELBERG, suzuka: SUZUKA, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, imola: IMOLA, zandvoort: ZANDVOORT }
 
 export const ownOf = (slug: string): Own | undefined => OWN[slug]
 

@@ -22,6 +22,8 @@ export interface Place {
   seen?: string
   /** Kerb colours in turn. */
   kerb: string[]
+  /** Where kerbs have three long stripes in green, white and red instead, while the others get short blocks behind a blue line: between these places on the lap, on one side of the road. */
+  flags?: [from: number, to: number, side: -1 | 1][]
   /** Tree species and their share. */
   trees: [Species, number][]
   /** The two colours tarmac run-off is painted in, where it is. */
@@ -150,7 +152,10 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   },
   silverstone: { fans: { colors: ['#e8792a', '#1f8f86', '#b4202a', '#24304a'], share: 0.3 }, like: PARK, wooded: 0.15, ground: '#666f3b', verge: '#63713a', kerb: ['#3b3e42', '#ececea'], hills: [[0, 360, 18]] },
   monza: { fans: { colors: SCARLET, share: 0.55 }, like: ITALY, wooded: 0.5, trees: [['broadleaf', 1]], ground: '#5d6a38', verge: '#5f6c3a', kerb: ['#2a8a4f', '#e9e9e6', '#c0221f', '#e9e9e6'] },
-  imola: { fans: { colors: SCARLET, share: 0.5 }, like: ITALY, wooded: 0.3, trees: [['broadleaf', 0.8], ['pine', 0.2]], hills: [[0, 360, 25], [205, 150, 130]] },
+  imola: {
+    fans: { colors: SCARLET, share: 0.5 }, like: ITALY, wooded: 0.12, trees: [['broadleaf', 0.85], ['umbrella', 0.15]], ground: '#526b2f', verge: '#587232', seen: '#dcefc0', hills: [[0, 360, 25], [205, 150, 130]],
+    kerb: ['#c0272d', '#e9e9e6'], flags: [[36.5, 42, -1], [41.6, 46, 1], [86.5, 92.6, -1], [50, 53.4, -1], [71.4, 72.6, 1], [72.6, 73.8, -1], [96, 99.5, -1]],
+  },
   hungaroring: { fans: { colors: ORANGE, share: 0.3 }, tiles: '#a5452f', gables: true, paint: ['#e9e2d0', '#efe9dc', '#e3cfa6', '#d9d6cc', '#e6dcc4'], like: PARK, whole: true, wooded: 0.4, ground: '#77753f', verge: '#7b7943', stones: '#d8c49a', hills: [[0, 360, 110], [35, 100, 280], [120, 80, 190], [250, 60, 170]] },
   zandvoort: { fans: { colors: ORANGE, share: 0.7 }, like: PARK, whole: true, crowns: 0.55, water: '#4f7a96', ground: '#86804a', verge: '#7f8244', kerb: ['#e2621b', '#e9e9e6'], paint: ['#a9694c', '#b87a58', '#d9cfbd', '#96583f', '#c9b79c'], tiles: '#8f5340', gables: true, walls: { low: ['house'], middle: ['house', 'balcony'], tall: ['balcony'] }, trees: [['broadleaf', 0.6], ['pine', 0.4]], hills: [[0, 360, 16]] },
   catalunya: { like: PARK, wooded: 0.55, seen: '#a9ab86', woods: '#34472a', slopes: '#7c8a6a', stones: '#938a7a', ground: '#696c3a', verge: '#667038', crowns: 0.72, trees: [['pine', 0.7], ['broadleaf', 0.3]], hills: [[0, 360, 14], [150, 80, 80]], tiles: '#a86444', paint: ITALY.paint },

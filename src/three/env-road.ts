@@ -284,7 +284,7 @@ export class Strip {
 const racingLine = (course: Course & { line?: (progress: number) => number }, progress: number) => course.line?.(progress) ?? 0
 
 /** The road with its kerbs, painted lines and pit lane, and the strip of land on either side. */
-export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[], pitTar: string) {
+export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[], pitTar: string, flags: Place['flags'] = []) {
   const { all } = strip
   const road = new Surface()
   const n = all.length
@@ -348,9 +348,11 @@ export function buildRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[]
       const facing = (into: Surface, w: [number, number, number, number]) => (side > 0 ? into.face(...w) : into.face(w[1], w[0], w[3], w[2]))
       if (ka + kb > 0 && !a.bridge && !b.bridge && Math.min(strip.room(i, side), strip.room(j, side)) > 1.5) {
         // A raised kerb: a lip, a flat top that climbs, and a drop on the far side.
+        const lap = (i / n) * 100
+        const look = flags.some(([from, to, where]) => where === side && lap > from && lap < to) ? 7 : flags.length ? 5 : 6
         const row = (s: Section, e: number, k: number, m: number) =>
           [[-0.04, 0.012], [0.12, 0.045], [1.25, 0.085], [1.45, -0.1]].map(([d, up]) =>
-            road.point(beside(s, (e + d * (0.25 + 0.75 * k)) * side, up * Math.min(1, 0.15 + k)), [d, m, 6, 6], KIND.kerb))
+            road.point(beside(s, (e + d * (0.25 + 0.75 * k)) * side, up * Math.min(1, 0.15 + k)), [d, m, 6, look], KIND.kerb))
         const [ra, rb] = [row(a, ea, ka, i * STEP), row(b, eb, kb, (i + 1) * STEP)]
         for (const k of [0, 1, 2]) facing(road, [ra[k], ra[k + 1], rb[k + 1], rb[k]])
       }
@@ -623,12 +625,22 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
         }
       } else if (vKind.x < 1.5) {
         // Kerb: blocks of colour with ribs across them, dirty where the tyres climb on.
-        float count = along / 1.5;
+        float count = along / (vRoad.w < 5.5 ? 0.85 : 1.5);
         float soft = max(fwidth(count), 0.001);
         float part = fract(count);
         vec3 block = mix(tooth(floor(count)), tooth(floor(count) + 1.0), smoothstep(1.0 - min(soft, 0.5), 1.0, part));
         vec3 blend = (tints > 2.5 ? (kerbs[0] + kerbs[1] + kerbs[2]) / 3.0 : (kerbs[0] + kerbs[1]) * 0.5);
         block = mix(block, blend, smoothstep(0.6, 1.6, soft));
+        // Some wear the colours of a flag from one end to the other, green beside the road and red beside the grass.
+        if (vRoad.w > 6.5) {
+          float near3 = max(fwidth(off), 0.0005);
+          block = mix(mix(vec3(0.022, 0.3, 0.16), vec3(0.8, 0.81, 0.78), smoothstep(-near3, near3, off - 0.4)), vec3(0.55, 0.018, 0.022), smoothstep(-near3, near3, off - 0.8));
+        }
+        // Or short blocks behind a line of white and one of blue.
+        if (vRoad.w < 5.5) {
+          float near4 = max(fwidth(off), 0.0005);
+          block = mix(mix(vec3(0.8, 0.81, 0.78), vec3(0.03, 0.16, 0.5), smoothstep(-near4, near4, off - 0.16)), block, smoothstep(-near4, near4, off - 0.34));
+        }
         float worn = 0.62 + 0.3 * near1.r + 0.2 * near2.a;
         float black = exp(-pow((off - 0.45) / 0.5, 2.0)) * (0.3 + 0.4 * smoothstep(0.35, 0.75, broad));
         // Paint chips down to the concrete, most of all along the edge the tyres hit.

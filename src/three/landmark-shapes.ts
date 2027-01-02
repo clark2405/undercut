@@ -187,15 +187,6 @@ const discs: Shape = (k, [slab = '#e8dfcc', glass = '#5a6a75', roof = slab]) => 
   k.cylinder(0, h + 3, 0, 0.25, h * 0.14, slab, 5)
 }
 
-/** A control tower: a slim shaft with a wide glass cab on top. */
-const mushroom: Shape = (k, [shaft = '#eceeed', cab = '#40505c']) => {
-  const { w, h } = k.s
-  k.cylinder(0, 0, 0, w * 0.2, h * 0.8, shaft, 16, 'plain', w * 0.15)
-  k.round(0, h * 0.78, 0, [[w * 0.15, 0], [w * 0.42, h * 0.05]], shaft, 20)
-  k.round(0, h * 0.83, 0, [[w * 0.42, 0], [w * 0.5, h * 0.1]], cab, 20, 'glass')
-  k.round(0, h * 0.93, 0, [[w * 0.56, 0], [w * 0.56, 0.8], [w * 0.2, h * 0.05]], shaft, 20)
-}
-
 /** A square tower of glass floors between bands of colour. */
 const banded: Shape = (k, [wall = '#f1f1ef', band = '#c8202a', glass = '#46535f']) => {
   const { w, d, h } = k.s
@@ -713,30 +704,6 @@ const pool: Shape = (k) => {
   k.path(Array.from({ length: 20 }, (_, j): P3 => [t + Math.cos(j * 0.6) * 3.2, 9.4 - j * 0.44, 7 + Math.sin(j * 0.6) * 3.2]), 1, '#2a7fd0')
 }
 
-/** Steep old concrete, 300 m of it, leaning towards the front. */
-const banking: Shape = (k, [concrete = '#7b776d']) => {
-  const { w, h } = k.s
-  const n = Math.round(w / 5)
-  const at = (i: number): [number, number] => [(i / n - 0.5) * w, -((i / n - 0.5) ** 2) * w * 0.3]
-  // Old slabs, no two alike, with weeds in the joints and earth heaped against the back.
-  const old = (i: number, j: number) => '#' + new THREE.Color(concrete).multiplyScalar(0.8 + 0.3 * (((i * 37 + j * 61) % 17) / 17)).getHexString()
-  for (let i = 0; i < n; i++) {
-    const [[a, p], [b, q]] = [at(i), at(i + 1)]
-    const row = (x: number, z: number): P3[] => [[x, 0.15, z + 3], [x, 0.7, z], [x, h * 0.2, z - 3.5], [x, h * 0.5, z - 6.6], [x, h * 0.86, z - 9], [x, h, z - 9.8]]
-    const [r, s] = [row(a, p), row(b, q)]
-    for (let j = 0; j < 5; j++) {
-      k.quad(r[j], s[j], s[j + 1], r[j + 1], old(i, j))
-      if (j && (i + j) % 3) k.beam([r[j][0], r[j][1] + 0.05, r[j][2] + 0.05], [s[j][0], s[j][1] + 0.05, s[j][2] + 0.05], 0.14, (i * j) % 2 ? '#4f5a37' : '#4a483f')
-    }
-    if (i % 2 === 0) k.beam([a, 0.75, p + 0.05], [a, h * 0.5, p - 6.5], 0.12, '#4a483f')
-    k.quad([a, h, p - 9.8], [b, h, q - 9.8], [b, h - 0.2, q - 11.4], [a, h - 0.2, p - 11.4], '#6e7a4a')
-    k.quad([a, h - 0.2, p - 11.4], [b, h - 0.2, q - 11.4], [b, -2, q - 22], [a, -2, p - 22], '#566a35')
-    // The rail along the top.
-    k.beam([a, h + 0.7, p - 10.1], [b, h + 0.7, q - 10.1], 0.28, '#9a9a92')
-    k.beam([a, h - 0.2, p - 10.1], [a, h + 0.8, p - 10.1], 0.16, '#6f6d66')
-  }
-}
-
 const tennis: Shape = (k, [court = '#2f6fb0']) => {
   const { w, d } = k.s
   const n = Math.max(1, Math.round(w / 20))
@@ -801,12 +768,6 @@ const mural: Shape = (k, [wall = '#d9d6cc']) => {
   q(0, 0.735, 0.24, 0.05, '#1f2a36')
 }
 
-const statue: Shape = (k, [bronze = '#6a5236', stone = '#b9b4a8']) => {
-  k.box(0, 0, 0, 2.4, 1.4, 2.4, stone)
-  k.round(0, 1.4, 0, [[0.6, 0], [0.5, 0.9], [0.32, 1.4]], bronze, 8)
-  k.dome(0, 2.7, 0.2, 0.26, 0.4, bronze, 8)
-}
-
 /** A white motor yacht `long` metres long, its stern at the middle of the frame and its bow away from it. */
 export function yacht(k: Kit, long: number, decks = Math.max(1, Math.min(4, Math.round(long / 13)))) {
   const b = long * 0.21
@@ -835,9 +796,9 @@ export function yacht(k: Kit, long: number, decks = Math.max(1, Math.min(4, Math
 }
 
 export const SHAPES = {
-  palace, casino, chapel, decks, bands, tower, curved, wheel, discs, mushroom, banded, mast, pipes, flames, maiden, arcades, gate, columns,
+  palace, casino, chapel, decks, bands, tower, curved, wheel, discs, banded, mast, pipes, flames, maiden, arcades, gate, columns,
   campanile, eiffel, skypark, durian, lotus, merlion, bowl: bowl(false), horseshoe: bowl(true), facets, habitat, cantilever, redroof,
-  bull, spire, shrine, needle, balloon, cloud, forum, feathers, fountains, shards, halls, slides, pool, banking, tennis, coaster,
-  gondola, seaside, bar, mural, statue,
+  bull, spire, shrine, needle, balloon, cloud, forum, feathers, fountains, shards, halls, slides, pool, tennis, coaster,
+  gondola, seaside, bar, mural,
 } satisfies Record<string, Shape>
 export type ShapeName = keyof typeof SHAPES

@@ -14,6 +14,7 @@ const RACES: [slug: string, races: string[]][] = [
   ['baku', ['2024-azerbaijan', '2026-azerbaijan']],
   ['catalunya', ['2024-spanish', '2026-barcelona']],
   ['hungaroring', ['2024-hungarian', '2026-hungarian']],
+  ['imola', ['2024-emilia-romagna', '2025-emilia-romagna']],
   ['melbourne', ['2024-australian', '2026-australian']],
   ['miami', ['2024-miami', '2026-miami']],
   ['monte-carlo', ['2024-monaco', '2025-monaco', '2026-monaco']],
