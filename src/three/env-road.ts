@@ -423,10 +423,13 @@ export function calmed(course: Course, line: THREE.Vector2[]): THREE.Vector2[] {
     return { at: s.progress, off, away: Math.abs(off) }
   })
   const middle = offs.slice(Math.floor(line.length * 0.3), Math.ceil(line.length * 0.7)).map((o) => o.away).sort((a, b) => a - b)
-  const close = (middle[middle.length >> 1] ?? 0) * 0.75
+  const usual = middle[middle.length >> 1] ?? 0
+  const close = usual * 0.75
   for (const way of [1, -1]) {
     const order = line.map((_, i) => (way > 0 ? i : line.length - 1 - i))
-    const last = Math.max(-1, ...order.slice(0, line.length >> 1).map((i, k) => (offs[i].away < close ? k : -1)))
+    // One that goes its own way, well away from the road, does so on purpose.
+    const apart = order.findIndex((i) => offs[i].away > usual + 8)
+    const last = Math.max(-1, ...order.slice(0, Math.min(line.length >> 1, apart < 0 ? Infinity : apart)).map((i, k) => (offs[i].away < close ? k : -1)))
     const end = order.slice(0, last + 1)
     // The run of the last metres that are never further off than any place deeper in the pits.
     const calm = end.map((i) => offs[i].away)
