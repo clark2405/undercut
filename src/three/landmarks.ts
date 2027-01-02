@@ -75,7 +75,7 @@ const SIGHTS: Record<string, Sights> = {
   baku: {
     items: [on('flames', 'flames'), on('maiden', 'maiden')],
   },
-  catalunya: { items: [by('banded', 7.1, R, 30, 22, 22, 28, ['#d9dcdd', '#b0272d'])], over: [34.8, 49.4, 72] },
+  catalunya: { items: [], over: [34.8, 49.4] },
   hungaroring: { items: [free('slides', 47.6, L, 90, 160, 90, 18)], over: [6, 22] },
   imola: { items: [by('banded', 9, R, 11, 14, 14, 30), free('statue', 20, L, 40, 3, 3, 3), by('bowl', 15.5, L, 40, 150, 90, 6, ['#b0462f', '#d8d5cc'], 0)] },
   interlagos: { items: [by('mural', 7, L, 30, 12, 10, 32, undefined, 0), by('tower', 60, R, 800, 30, 30, 110, ['#e4e0d4', '#cfc9ba', 'balcony'], 120)], over: [7] },

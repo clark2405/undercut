@@ -272,8 +272,10 @@ export function addBarriers(out: Builder, wire: Builder, strip: Strip, barriers:
         out.quad(foot(i, side, a, 1.05), foot(j, side, b, 1.05), foot(j, side, b + 0.35, 1.05), foot(i, side, a + 0.35, 1.05), grey)
         out.quad(foot(i, side, a + 0.35, -0.6), foot(j, side, b + 0.35, -0.6), foot(j, side, b + 0.35, 1.05), foot(i, side, a + 0.35, 1.05), grey)
       } else {
-        out.kind = ad === null ? layerOf('armco') : layer
-        out.quad(foot(i, side, a, 0.08), foot(j, side, b, 0.08), foot(j, side, b, 1.02), foot(i, side, a, 1.02), ad === null ? white : board, ad === null ? uv(0, 1) : adUv(0.008))
+        // Steel rails, or low white walls.
+        const wall = ad === null && !!own?.walled
+        out.kind = ad === null ? layerOf(wall ? 'concrete' : 'armco') : layer
+        out.quad(foot(i, side, a, 0.08), foot(j, side, b, 0.08), foot(j, side, b, 1.02), foot(i, side, a, 1.02), ad === null ? (wall ? paint : white) : board, ad === null ? uv(0, 1) : adUv(0.008))
         out.kind = layerOf('plain')
         out.quad(foot(i, side, a, -0.9), foot(j, side, b, -0.9), foot(j, side, b, 0.08), foot(i, side, a, 0.08), new THREE.Color('#4a4d47'))
       }

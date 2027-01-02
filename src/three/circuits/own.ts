@@ -11,6 +11,7 @@ import type { Wild } from '../wild'
 import type { PitTools } from '../pit-building'
 import { AUSTIN } from './austin'
 import { BAKU } from './baku'
+import { CATALUNYA } from './catalunya'
 import { MELBOURNE } from './melbourne'
 import { MIAMI } from './miami'
 import { MONTE_CARLO } from './monte-carlo'
@@ -99,7 +100,7 @@ export interface Own {
   /** Draws one building of the map, or says it has nothing special for it. */
   house?(site: Site, block: Block): boolean
   /** Mountains round the horizon, and how high they are at a compass bearing, from 0 to 1. */
-  mountains?: { list: readonly Range[]; share: (bearing: number) => number; hazy?: boolean }
+  mountains?: { list: readonly Range[]; share: (bearing: number, range?: number) => number; hazy?: boolean }
   /** Everything else that stands there, and what of it hangs in the air where cameras have to look past. */
   build?(site: Site): Span[]
   /** Solid things it builds that the map does not have, which trees and barriers keep clear of. */
@@ -120,6 +121,8 @@ export interface Own {
   wall?(lap: number, side: -1 | 1): number | undefined
   /** Laps where a bridge on the map crosses the road and `build` puts up the real one. */
   bridged?: readonly number[]
+  /** Low walls of concrete stand by an open road in place of its steel rails. */
+  walled?: boolean
   /** Colour of its walls where no board hangs on them. */
   concrete?: string
   /** The furthest the barrier may stand from the edge of the road here, in metres, where it is nearer than usual. */
@@ -140,7 +143,7 @@ export interface Own {
   pits?(tools: PitTools): void
 }
 
-const OWN: Record<string, Own> = { austin: AUSTIN, baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, montreal: MONTREAL, monza: MONZA, sakhir: SAKHIR, sepang: SEPANG, shanghai: SHANGHAI, silverstone: SILVERSTONE, singapore: SINGAPORE, 'spa-francorchamps': SPA, spielberg: SPIELBERG, suzuka: SUZUKA, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, zandvoort: ZANDVOORT }
+const OWN: Record<string, Own> = { austin: AUSTIN, baku: BAKU, catalunya: CATALUNYA, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, montreal: MONTREAL, monza: MONZA, sakhir: SAKHIR, sepang: SEPANG, shanghai: SHANGHAI, silverstone: SILVERSTONE, singapore: SINGAPORE, 'spa-francorchamps': SPA, spielberg: SPIELBERG, suzuka: SUZUKA, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, zandvoort: ZANDVOORT }
 
 export const ownOf = (slug: string): Own | undefined => OWN[slug]
 

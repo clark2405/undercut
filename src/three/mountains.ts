@@ -87,7 +87,7 @@ function treetops() {
  * Wooded mountains one behind the other, with farms cleared on their lower slopes, in one mesh. `share` tells how
  * high they are at a compass bearing, from 0 to 1, and `foot` where they stand. Colours are as they look at noon, times `bright`.
  */
-export function mountains(list: readonly Range[], share: (bearing: number) => number, foot: number, bright: number, hazy = false) {
+export function mountains(list: readonly Range[], share: (bearing: number, range?: number) => number, foot: number, bright: number, hazy = false) {
   const [position, normal, wood, meadow, place, index]: number[][] = [[], [], [], [], [], []]
   list.forEach(([out, low, high, dark, pale], k) => {
     const [n, m] = k ? [360, 3] : [420, 4]
@@ -98,7 +98,7 @@ export function mountains(list: readonly Range[], share: (bearing: number) => nu
       const u = i / n
       // Summits stand apart, with saddles between them.
       const peak = THREE.MathUtils.smoothstep(broad(u, 0.5), 0.12, 0.9)
-      const h = 60 + low + (high - low) * (0.72 * peak + 0.2 * spurs(u, 0.9) + 0.08 * fine(u, 7.2)) * share(u * 360)
+      const h = 60 + low + (high - low) * (0.72 * peak + 0.2 * spurs(u, 0.9) + 0.08 * fine(u, 7.2)) * share(u * 360, k)
       for (let j = 0; j <= m; j++) {
         const f = j / m
         const r = out + f * h * 0.5

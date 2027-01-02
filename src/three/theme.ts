@@ -39,6 +39,7 @@ const THEMES: Record<string, Theme> = {
   montreal: { ...GRASS, walls: true, air: { haze: 0.00012 } },
   // Grey cloud over most of the sky, as in most pictures of the race.
   'spa-francorchamps': { ...WOODLAND, air: { clouds: 0.66, dense: 0.74 } },
+  catalunya: { ...GRASS, air: { haze: 0.00013 } },
   suzuka: WOODLAND,
   spielberg: { ...WOODLAND, air: { haze: 0.00015 } },
   monza: WOODLAND,
