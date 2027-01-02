@@ -90,12 +90,17 @@ const footOf = (b: Block, grow = 0): [number, number][] => {
   })
 }
 
+/** Which way a house on an oblong looks, which is to the track, and how wide and deep it is from there. */
+function facing(course: Course, f: Pick<ReturnType<typeof fit>, 'x' | 'z' | 'ux' | 'uz' | 'wide' | 'long'>) {
+  const c = course.at(course.survey(f.x, f.z).progress)
+  const ways = [[f.ux, f.uz, f.wide, f.long], [-f.ux, -f.uz, f.wide, f.long], [-f.uz, f.ux, f.long, f.wide], [f.uz, -f.ux, f.long, f.wide]]
+  return ways.reduce((a, w) => (w[0] * (c.x - f.x) + w[1] * (c.z - f.z) > a[0] * (c.x - f.x) + a[1] * (c.z - f.z) ? w : a))
+}
+
 /** The frame of a building whose front is the side that looks at the road most. */
 function facade(site: Site, b: Block, bright = site.bright) {
   const f = fit(b.pts)
-  const c = site.course.at(site.course.survey(f.x, f.z).progress)
-  const ways = [[f.ux, f.uz, f.wide, f.long], [-f.ux, -f.uz, f.wide, f.long], [-f.uz, f.ux, f.long, f.wide], [f.uz, -f.ux, f.long, f.wide]]
-  const best = ways.reduce((a, w) => (w[0] * (c.x - f.x) + w[1] * (c.z - f.z) > a[0] * (c.x - f.x) + a[1] * (c.z - f.z) ? w : a))
+  const best = facing(site.course, f)
   return { k: kitAt(site, f.x, f.z, best[0], best[1], bright, b.base), w: best[2], d: best[3] }
 }
 
@@ -237,11 +242,15 @@ function club(site: Site, b: Block) {
 
 /** The recreation club across from it: a long grey-tiled house with lit verandas. */
 function pavilion(site: Site, b: Block) {
-  const { k, w, d } = facade(site, b, site.bright)
-  k.box(0, 0, 0, w - 2, 9.5, d * 0.7, '#dedcd2')
-  k.roof(0, 9.5, 0, w + 1, 5, d * 0.7 + 4, '#5c6166', 6)
-  const n = Math.round(w / 4)
-  for (const s of [-1, 1]) for (let i = 0; i < n; i++) for (const y of [0.6, 5.2]) k.quad(...pane(((i + 0.5) / n - 0.5) * (w - 4), y, s * (d * 0.35 + 0.08), 2.6, 3), i % 4 ? '#d9a75c' : '#8f7a52', 'light')
+  const { k } = facade(site, b, site.bright)
+  // It comes forward in steps to a porch in the middle, each step a little lower than the one behind it.
+  for (const [x, back, front, wide, h, rise] of [[0, -19.5, -10.5, 92, 7.6, 3.4], [-0.6, -19.5, 3, 77, 9.5, 5], [-0.7, 2, 11.6, 31.4, 9, 4], [-0.6, 10, 19.4, 8.4, 6, 2.6]] as const) {
+    const [z, deep] = [(back + front) / 2, front - back]
+    k.box(x, 0, z, wide, h, deep, '#dedcd2')
+    k.roof(x, h, z, wide + 2, rise, deep + 2, '#5c6166', Math.min(6, wide / 3))
+    const n = Math.round(wide / 4)
+    for (let i = 0; i < n; i++) for (const y of h > 7 ? [0.6, 5.2] : [0.6]) k.quad(...pane(x + ((i + 0.5) / n - 0.5) * (wide - 1.5), y, front + 0.08, 2.6, Math.min(3, h - y - 0.6)), i % 4 ? '#d9a75c' : '#8f7a52', 'light')
+  }
 }
 
 interface Tower {
@@ -929,7 +938,17 @@ function house(site: Site, b: Block): boolean {
   return !!one
 }
 
+/** Houses that are taller than the map knows, for the cameras: the oblong each stands on, and its height. */
+const TALLER: readonly (readonly [x: number, z: number, ux: number, uz: number, wide: number, long: number, h: number])[] = [
+  // The convention hall with the sails on its roof.
+  [-684.07, -271.62, 0.51, -0.86, 156, 186, 46],
+]
+
 const solids = (course: Course): Block[] => [
+  ...TALLER.map(([x, z, ux, uz, wide, long, h]) => {
+    const [fx, fz, w, d] = facing(course, { x, z, ux, uz, wide, long })
+    return solid(course, x, z, fx, fz, w, d, h)
+  }),
   ...TOWERS.map((t) => {
     const a = THREE.MathUtils.degToRad(t.turn)
     return solid(course, t.x, t.z, Math.sin(a), Math.cos(a), t.w, t.d, t.h)
