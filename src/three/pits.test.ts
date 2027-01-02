@@ -124,7 +124,7 @@ describe.each(['2024-belgian', '2025-monaco', '2025-singapore', '2026-malaysian'
       // Metres towards the garages: fewer than those of the car.
       expect(layout.locate(p.x + aside.x, p.z + aside.z, layout.pits.boxOf(s.car)!.at).out).toBeLessThan(layout.box - 15)
       let last = 0
-      for (let t = s.stop.enter - 1; t < (s.stop.exit ?? s.to) + 1; t += 0.1) {
+      for (let t = s.stop.enter - 14; t < (s.stop.exit ?? s.to) + 14; t += 0.1) {
         const { share } = lane.aside(s.car, t, states(t)[s.car]) ?? { share: 0 }
         expect(Math.abs(share - last)).toBeLessThan(0.15)
         last = share

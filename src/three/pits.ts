@@ -27,8 +27,10 @@ const PIECE = 95
 const SHOT = 70
 /** Metres a helicopter moves over towards the track to see below the roof of the garages. */
 const ASIDE = 24
-/** Seconds more that it stays there beside tall buildings at the ends of the lane. */
+/** Seconds more that it stays there where it would otherwise come back too early. */
 const LONGER = 6
+/** Metres between the garages and the lines of the timing that are too few to come back in. */
+const CLOSE = 60
 const TYRES: Tyre[] = ['S', 'M', 'H', 'I', 'W', '?']
 
 /** The visit to the pits that a car is on or close to: the lane may leave the track a while before the timing has the car in the pits, and join it later. */
@@ -315,8 +317,9 @@ export class PitLane implements LooseWheels {
     const stop = layout && visit(stops, car, t)
     if (!layout || !stop) return null
     const { u } = layout.locate(at.x, at.z)
-    // Beside a tall building it stays there a little longer than the timing has the car in the pits.
-    const [enter, exit] = [stop.enter - (before ? LONGER : 0), (stop.exit ?? Infinity) + (after ? LONGER : 0)]
+    // Where the timing ends close to the garages, or beside a tall building, it stays there a little longer.
+    const [early, late] = [before || layout.from - layout.entry < CLOSE, after || layout.exit - layout.to < CLOSE]
+    const [enter, exit] = [stop.enter - (early ? LONGER : 0), (stop.exit ?? Infinity) + (late ? LONGER : 0)]
     // It moves over on the way in and back on the way out, never at once where a lane is short.
     const near = Math.min(1 - Math.max(0, layout.from - before - u, u - layout.to - after) / 90, (t - enter) / 3, (exit - t) / 3, 1)
     if (near <= 0) return null
