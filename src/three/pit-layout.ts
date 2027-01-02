@@ -485,6 +485,13 @@ interface Plan {
   push: number | null
 }
 
+/** Metres from the middle of one car to the middle of the next that it follows through the pits. */
+const SPACING = 6.2
+/** Metres behind and in front of each other from which cars in the pits count as meeting, seconds between the moments at which that is looked at, how many moments round one say who is in front, and how often they are moved apart. */
+const [MEET, LOOK, SPAN, ROUNDS] = [12, 0.5, 12, 80]
+/** Metres from the middle of a doorway to each of two cars that stand in it side by side. */
+const PAIR = 1.3
+
 /** Doorways in a stretch of garage, all of the same width. */
 export const doorsIn = (width: number) => Math.max(2, Math.round((width - 0.6) / 6))
 
@@ -493,12 +500,38 @@ export class PitMotion {
   readonly plans: Plan[][]
   readonly services: Service[]
   private readonly left = new Map<Plan, number>()
+  private readonly shifts = new Map<Plan, { first: number; s: Float64Array }>()
 
   constructor(readonly layout: PitLayout) {
     const { pits } = layout
     this.services = []
     this.plans = pits.stops.map((list) => list.map((stop) => this.plan(stop)))
     this.services.sort((a, b) => a.from - b.from)
+    this.lineUp()
+  }
+
+  /** Makes room between cars that wait in the lane under a red flag: where each one stood is measured to a few metres only. */
+  private lineUp() {
+    const waits = this.plans.flat().filter((p) => p.stop.red && p.box === null && p.stop.stands.length).map((plan) => {
+      const long = plan.stop.stands.reduce((a, b) => (b.to - b.from > a.to - a.from ? b : a))
+      const was = plan.marks.find((m) => m.t === long.from)!.u
+      return { plan, was, u: was, from: long.from, to: long.to }
+    }).sort((a, b) => a.u - b.u || b.to - a.to)
+    for (let round = 0; round < 60; round++) waits.forEach((a, i) => {
+      for (const b of waits.slice(i + 1)) {
+        const short = SPACING - (b.u - a.u)
+        if (short <= 0 || a.from > b.to || b.from > a.to) continue
+        a.u -= short / 2
+        b.u += short / 2
+      }
+    })
+    for (const { plan: { marks }, was, u } of waits) {
+      const last = marks.length - 1
+      marks.forEach((m, i) => {
+        if (i < last && Math.abs(m.u - was) < 3) m.u = Math.min(u, marks[last].u)
+      })
+      for (let i = 1; i <= last; i++) marks[i].u = Math.max(marks[i].u, marks[i - 1].u)
+    }
   }
 
   private plan(stop: PitStop): Plan {
@@ -542,7 +575,12 @@ export class PitMotion {
       const half = Math.max(1.1, Math.min(20, (b - a) / 2))
       serve(middle - half, middle + half)
     } else {
+      const behind = this.behindMate(stop)
       for (const s of stop.stands) {
+        if (behind) {
+          marks.push({ t: s.from, u: home - QUEUE }, { t: s.to, u: home - QUEUE })
+          continue
+        }
         if (s === stop.box) {
           serve(s.from, s.to)
           continue
@@ -563,8 +601,29 @@ export class PitMotion {
       const { t, u } = marks[marks.length - 1] ?? { t: -Infinity, u: 0 }
       marks.push({ t: stop.exit!, u: Math.max(Math.min(uOut, u + (stop.exit! - t) * 40), u) })
     }
-    const parks = stop.box !== null || stop.kind === 'retired' || (stop.kind === 'stop' && !stop.red)
+    // A car whose place under a red flag nobody knows waits in front of its garage, out of the way of the others.
+    const parks = stop.box !== null || stop.kind === 'retired' || (stop.kind === 'stop' && !stop.red) || this.guessed(stop)
     return { stop, marks, driven, box: parks ? home : null, push }
+  }
+
+  /** A stop in which the car stood still, but no one can say where, or the measure is too far off to be true. */
+  private guessed(stop: PitStop): boolean {
+    return stop.kind === 'stop' && stop.exit !== null && stop.stands.length > 0 &&
+      (stop.stands.every((s) => s.at === null) || (!!stop.box && stop.box.at !== null && Math.abs(stop.box.at - this.layout.pits.boxOf(stop.car)!.at) > QUEUE))
+  }
+
+  /** Two cars of a team for a long time at once, and no one knows where: the one that leaves first is at the box and the other waits behind it. */
+  private behindMate(stop: PitStop): boolean {
+    const [from, to] = [stop.stands[0]?.from, stop.stands[stop.stands.length - 1]?.to]
+    return this.guessed(stop) && this.mates(stop.car).some((m) => this.guessed(m) && (m.exit! < stop.exit! || (m.exit === stop.exit && m.car < stop.car)) &&
+      Math.min(to, m.stands[m.stands.length - 1].to) - Math.max(from, m.stands[0].from) > 8 && !this.behindMate(m))
+  }
+
+  /** All stops of the other cars of the team. */
+  private mates(car: number): PitStop[] {
+    const { pits, replay } = this.layout
+    const { drivers } = replay.meta
+    return pits.stops.filter((_, other) => other !== car && drivers[other].team === drivers[car].team).flat()
   }
 
   private boxTaken(car: number, t: number): boolean {
@@ -642,7 +701,10 @@ export class PitMotion {
     const doors = doorsIn(width)
     // The middle of the doorway that is nearest to one comfortable turn behind the box.
     const ways = Array.from({ length: doors }, (_, i) => ((i + 0.5) * width) / doors - width / 2).filter((d) => d > 4)
-    const back = ways[0] ?? 5.4
+    // Two cars of a team that both retire share the doorway.
+    const other = this.mates(plan.stop.car).find((s) => s.kind === 'retired')
+    const aside = !other ? 0 : other.enter > plan.stop.enter ? PAIR : -PAIR
+    const back = (ways[0] ?? 5.4) + aside
     const turn = Math.min(5.4, back)
     const arc = (turn * Math.PI) / 2
     const go = smooth(f) * (back - turn + arc + layout.front + 3.6 - layout.box - turn)
@@ -679,6 +741,7 @@ export class PitMotion {
         const near = (d: number) => (d - Math.round(d)) * course.length
         u = t < enter ? near(lap - layout.start) : lane.length + near(lap - layout.end)
       } else u = this.along(plan, t)
+      u += this.shift(plan, t)
       if (layout.share(u) >= 1 && u >= 0 && u <= lane.length) return { pose: this.pose(plan, u), plan }
 
       const spot = (v: number) => {
@@ -710,6 +773,98 @@ export class PitMotion {
       return { plan, pose: { x: p.x, y: p.y, z: p.z, dx: (b.x - a.x) / len, dz: (b.z - a.z) / len, slope: (b.y - a.y) / len } }
     }
     return null
+  }
+
+  /**
+   * Metres to move a car along the lane so that it does not drive inside another. The timing is a few metres
+   * out, and in a queue that is more than the gap. Worked out for everyone who is in the pits at the same time,
+   * at their first visit, and smoothed over time, so that no car ever jumps.
+   */
+  private shift(plan: Plan, t: number): number {
+    if (!this.shifts.has(plan)) this.space(this.together(plan))
+    const { first, s } = this.shifts.get(plan)!
+    const f = t / LOOK - first
+    const i = Math.floor(f)
+    if (i < 0 || i > s.length - 1) return 0
+    const at = (k: number) => s[k] ?? 0
+    const w = f - i
+    // A curve without corners, as a corner in a way is a jerk in the speed.
+    return ((1 - w) ** 3 * at(i - 1) + (3 * w ** 3 - 6 * w * w + 4) * at(i) + (-3 * w ** 3 + 3 * w * w + 3 * w + 1) * at(i + 1) + w ** 3 * at(i + 2)) / 6
+  }
+
+  private until = ({ stop, push }: Plan) => (stop.exit === null ? (push ?? stop.enter) : stop.exit + this.leaving({ stop } as Plan))
+
+  /** A visit to the pits with all that overlap it in time, and all that overlap those. */
+  private together(plan: Plan): Plan[] {
+    const rest = new Set(this.plans.flat())
+    const group = [plan]
+    rest.delete(plan)
+    for (const p of group) for (const q of rest) {
+      if (q.stop.enter - EASE > this.until(p) || p.stop.enter - EASE > this.until(q)) continue
+      group.push(q)
+      rest.delete(q)
+    }
+    return group
+  }
+
+  private space(group: Plan[]) {
+    const { layout } = this
+    const near = (d: number) => (d - Math.round(d)) * layout.course.length
+    const cars = group.map((plan) => {
+      const { enter, exit } = plan.stop
+      const first = Math.ceil((enter - EASE) / LOOK)
+      const n = Math.max(1, Math.floor(this.until(plan) / LOOK) - first + 1)
+      const [u, v, free, s] = [new Float64Array(n), new Float64Array(n), new Float64Array(n), new Float64Array(n)]
+      for (let i = 0; i < n; i++) {
+        const t = (first + i) * LOOK
+        u[i] = t < enter ? near(this.approach(plan, t) - layout.start) : exit !== null && t > exit ? layout.lane.length + near(this.approach(plan, t) - layout.end) : this.along(plan, t)
+        v[i] = this.across(plan, u[i])
+        // Nothing moves a car at its box, where the crew is, and nothing where the road has it again.
+        const ends = Math.min(smooth(i / 8), exit === null ? 1 : smooth((n - 1 - i) / 8))
+        free[i] = plan.box === null ? ends : ends * smooth((Math.abs(u[i] - plan.box) - 1) / 6)
+      }
+      this.shifts.set(plan, { first, s })
+      return { first, n, u, v, free, s }
+    })
+    // Who meets whom, and when. Whoever is in front for most of the seconds round a moment is in front at that moment.
+    const meetings: { a: (typeof cars)[number]; b: (typeof cars)[number]; i: number; order: number }[] = []
+    cars.forEach((a, k) => cars.slice(k + 1).forEach((b) => {
+      const from = Math.max(a.first, b.first)
+      const n = Math.min(a.first + a.n, b.first + b.n) - from
+      if (n <= 0) return
+      const gap = Float64Array.from({ length: n }, (_, i) => a.u[from + i - a.first] - b.u[from + i - b.first])
+      const meet = (i: number) => i >= 0 && i < n && Math.abs(gap[i]) < MEET && Math.abs(a.v[from + i - a.first] - b.v[from + i - b.first]) < 2.3
+      for (let i = 0; i < n; i++) {
+        if (!meet(i)) continue
+        let sum = 0
+        for (const way of [-1, 1]) for (let d = way < 0 ? 0 : 1; d <= SPAN && meet(i + way * d); d++) sum += gap[i + way * d]
+        meetings.push({ a, b, i: from + i, order: sum < 0 ? -1 : 1 })
+      }
+    }))
+    if (!meetings.length) return
+    const calm = ({ s, free, n }: (typeof cars)[number], passes: number) => {
+      for (let pass = 0; pass < passes; pass++) for (let i = 0, was = 0; i < n; i++) {
+        const now = s[i]
+        s[i] = ((was + 2 * now + (s[i + 1] ?? 0)) / 4) * (free[i] > 0 ? 1 : 0)
+        was = now
+      }
+    }
+    for (let round = 0; round < ROUNDS; round++) {
+      let most = 0
+      for (const { a, b, i, order } of meetings) {
+        const [k, l] = [i - a.first, i - b.first]
+        const short = SPACING - (a.u[k] + a.s[k] - b.u[l] - b.s[l]) * order
+        const [fa, fb] = [a.free[k], b.free[l]]
+        if (short <= 0 || fa + fb === 0) continue
+        most = Math.max(most, short * Math.max(fa, fb))
+        const push = (short * order * Math.max(fa, fb)) / (fa + fb)
+        a.s[k] += push * fa * 0.5
+        b.s[l] -= push * fb * 0.5
+      }
+      for (const c of cars) calm(c, 1)
+      if (most < 0.15) break
+    }
+    for (const c of cars) calm(c, 3)
   }
 
   /**
