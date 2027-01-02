@@ -73,21 +73,27 @@ export interface Crossing {
   legs?: string
   /** Stairs down at its ends. */
   stairs?: boolean
+  /** Thin steel posts and open stairs, where a camera looks past them. */
+  slim?: boolean
   /** Sides of open steelwork, with a board in `color` over the road that carries this name. */
   name?: string
   ink?: string
 }
 
 /** A bridge over the track, on legs outside the barriers. */
-export function crossing(site: Site, lap: number, { left, right, floor = 6, side = 1.6, wide = 3, color, deck = '#8b8c8a', layer = 'plain', legs = '#8f9599', stairs = false, name, ink = '#f2f3f3' }: Crossing): Span {
+export function crossing(site: Site, lap: number, { left, right, floor = 6, side = 1.6, wide = 3, color, deck = '#8b8c8a', layer = 'plain', legs = '#8f9599', stairs = false, slim = false, name, ink = '#f2f3f3' }: Crossing): Span {
   const k = frame(site, lap)
   const [mid, long] = [(right - left) / 2, right + left]
   k.box(mid, floor, 0, long, 0.5, wide, deck)
   if (name) lattice(k, -left, right, floor, side, wide, color, name, ink)
   else for (const z of [-wide / 2, wide / 2]) k.box(mid, floor - 0.15, z, long, side + 0.5, 0.18, color, layer)
   for (const [x, s] of [[-left, -1], [right, 1]] as const) {
-    k.box(x, 0, 0, 1, floor, wide * 0.8, legs)
-    if (stairs) {
+    if (slim) for (const z of [-1, 1]) k.box(x, 0, z * wide * 0.44, 0.3, floor, 0.3, legs)
+    else k.box(x, 0, 0, 1, floor, wide * 0.8, legs)
+    if (stairs && slim) {
+      for (const z of [-wide / 2, wide / 2]) for (const up of [0, 1.1]) k.beam([x, floor + up, z], [x + s * floor * 1.7, up, z], up ? 0.08 : 0.3, legs)
+      for (let i = 1; i < 12; i++) k.box(x + (s * floor * 1.7 * i) / 12, floor * (1 - i / 12), 0, 0.5, 0.06, wide, deck)
+    } else if (stairs) {
       for (const z of [-1, 1]) k.quad([x, floor, z * wide * 0.5], [x + s * floor * 1.7, 0, z * wide * 0.5], [x + s * floor * 1.7, 1, z * wide * 0.5], [x, floor + 1.1, z * wide * 0.5], legs)
       k.quad([x, floor, -wide / 2], [x, floor, wide / 2], [x + s * floor * 1.7, 0, wide / 2], [x + s * floor * 1.7, 0, -wide / 2], deck)
     }

@@ -4,6 +4,7 @@ import type { Driver } from '../engine/types'
 import { ownOf } from './circuits/own'
 import { pitTar } from './env-places'
 import { type Livery, liveryFor } from './liveries'
+import { Builder } from './mesh'
 import { Kit, type Vec3, worn } from './pit-kit'
 import { doorsIn, type PitLayout, type Plot } from './pit-layout'
 
@@ -123,6 +124,12 @@ export interface PitTools {
   glass: Kit
   rail: Kit
   sweep: typeof sweep
+  /** Rows of people, drawn like those in the stands. */
+  guests: Builder
+  /** The colour of a team. */
+  color: (team: string) => string
+  /** The numbers on its cars. */
+  cars: (team: string) => string[]
 }
 
 /** The parts of the pits that never move. */
@@ -130,6 +137,8 @@ export class PitBuilding {
   readonly object = new THREE.Group()
   /** Small things that are only worth drawing from nearby. */
   readonly detail = new THREE.Group()
+  /** People on the floors over the garages. The world draws them together with its own. */
+  readonly guests = new Builder()
   /** Where the seated engineers and the waiting mechanics are, as frames facing +Z. */
   readonly seats: { frame: THREE.Matrix4; team: string }[] = []
   readonly standing: { frame: THREE.Matrix4; team: string }[] = []
@@ -200,6 +209,7 @@ export class PitBuilding {
         kit.patch(up ? four : (four.reverse() as typeof four), tar)
       }
     }
+    // From there on it is part of the road (see pitRoad), as one surface that follows the ground.
     this.mesh(kit, worn({ rough: 0.92, wear: 0.3, grit: 0.34 }), false)
 
     const paint = new Kit()
@@ -371,7 +381,7 @@ export class PitBuilding {
   private floors(shell: Kit, glass: Kit, rail: Kit) {
     const { layout } = this
     const own = ownOf(circuitSlug(layout.replay.meta.circuit))
-    if (own?.pits) return own.pits({ layout, shell, glass, rail, sweep })
+    if (own?.pits) return own.pits({ layout, shell, glass, rail, sweep, guests: this.guests, color: (team) => this.looks.get(team)!.color, cars: (team) => layout.replay.meta.drivers.filter((d) => d.team === team).map((d) => String(d.number)) })
     const { front, from, to, tall } = layout
     const back = layout.back
     const levels = Math.max(1, Math.floor((tall - FLOOR) / STOREY))
@@ -578,7 +588,7 @@ export class PitBuilding {
   private numbers(drivers: Driver[]) {
     if (typeof document === 'undefined') return
     const { layout } = this
-    const signs: { text: string; frame: THREE.Matrix4; wide: number; tall: number; round: boolean; ink: string }[] = []
+    const signs: { text: string; frame: THREE.Matrix4; wide: number; tall: number; round: boolean; ink: string; back?: boolean }[] = []
     for (const plot of layout.plots) {
       if (!plot.team) continue
       const mates = drivers.filter((d) => d.team === plot.team)
@@ -594,7 +604,10 @@ export class PitBuilding {
       for (const side of [-1, 1]) {
         // Boards face the cars coming in.
         const face = new THREE.Matrix4().makeRotationY((-Math.PI / 2) * layout.side).setPosition(-0.06 * layout.side, 2.05, 0)
-        signs.push({ text: String(layout.limit), frame: frameAt(layout, layout.entry, postAt(layout, layout.entry, side * 4.4)).multiply(face), wide: 0.95, tall: 0.95, round: true, ink: '#111' })
+        const frame = frameAt(layout, layout.entry, postAt(layout, layout.entry, side * 4.4)).multiply(face)
+        const board = { wide: 0.95, tall: 0.95, round: true, ink: '#111' }
+        // The back is plain metal.
+        signs.push({ ...board, text: String(layout.limit), frame }, { ...board, text: '', frame: frame.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI)), back: true })
       }
     }
     const [across, cell] = [8, 128]
@@ -614,7 +627,7 @@ export class PitBuilding {
       if (s.round) {
         ;[u0, u1] = [cx + cell / 2, cx + cell * 1.5]
         for (const [r, fill] of [[0.49, '#c81d25'], [0.37, '#fff']] as const) {
-          ctx.fillStyle = fill
+          ctx.fillStyle = s.back ? '#8d9296' : fill
           ctx.beginPath()
           ctx.arc(cx + cell, cy + cell / 2, r * cell, 0, 7)
           ctx.fill()
@@ -638,7 +651,7 @@ export class PitBuilding {
     map.colorSpace = THREE.SRGBColorSpace
     map.anisotropy = 8
     const material = new THREE.MeshStandardMaterial({
-      map, transparent: true, alphaTest: 0.3, roughness: 0.6, side: THREE.DoubleSide,
+      map, transparent: true, alphaTest: 0.3, roughness: 0.6,
       ...(this.night && { emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.5 }),
     })
     this.detail.add(new THREE.Mesh(g, material))

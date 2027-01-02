@@ -13,12 +13,15 @@ export interface Tunnel {
   open?: { side: -1 | 1; from: number; to: number }
   /** A white building with balconies on top of the way in, as far as `to` and so many storeys high. */
   hotel?: { to: number; floors: number }
+  /** Bare concrete without lamps, lit only by the day at both ends. */
+  bare?: boolean
 }
 
-/** From maps and onboard film: Monaco goes under the hotel and along the sea, Madrid twice under a road. */
+/** From maps and onboard film: Monaco goes under the hotel and along the sea, Madrid twice under a road, Monza under the old oval. */
 const TUNNELS: Record<string, Tunnel[]> = {
   'monte-carlo': [{ from: 0.433, to: 0.558, open: { side: -1, from: 0.492, to: 0.552 }, hotel: { to: 0.452, floors: 5 } }],
   madring: [{ from: 0.292, to: 0.316 }, { from: 0.75, to: 0.774 }],
+  monza: [{ from: 0.6146, to: 0.6198, bare: true }],
 }
 
 /** Metres from the edge of the road to the wall, up to the ceiling, and from there to the top. */
@@ -68,7 +71,7 @@ export class Tunnels {
     const c = (hex: string, f = 0.7) => new THREE.Color(hex).multiplyScalar(f)
     const [tiles, stone, rail, roof] = [c('#e6dcc2', 0.62), c('#b9b2a3'), c('#d8dadb'), c('#8b8a86')]
     const lamp = c(night ? '#ffd9a0' : '#ffe2b4', 2.2)
-    for (const { from, to, open, hotel } of this.list) {
+    for (const { from, to, open, hotel, bare } of this.list) {
       if (hotel) this.addHotel(out, strip, Math.round(from * n), Math.round(hotel.to * n), hotel.floors, night)
       const [first, last] = [Math.round(from * n), Math.round(to * n)]
       const at = (i: number, side: -1 | 1, d: number, up: number): Point => beside(strip.all[i % n], strip.edge(i % n, side) + d * side, up)
@@ -107,16 +110,16 @@ export class Tunnels {
               out.box(x, y, z, 0.8, HIGH, 0.9, dx, dz, tiles)
             }
           } else {
-            glow(i, side, [ASIDE, 1], [ASIDE, HIGH], WALL, 0.42, 0.8)
-            glow(i, side, [ASIDE - 0.02, 2.5], [ASIDE - 0.02, 2.72], '#a87a30', 0.5)
+            glow(i, side, [ASIDE, 1], [ASIDE, HIGH], bare ? '#a3a097' : WALL, bare ? 0.36 : 0.42, bare ? 0.24 : 0.8)
+            if (!bare) glow(i, side, [ASIDE - 0.02, 2.5], [ASIDE - 0.02, 2.72], '#a87a30', 0.5)
           }
           band(i, side, [ASIDE + 0.9, -4], [ASIDE + 0.9, airy ? 1.15 : HIGH + THICK], stone, 'stone')
           band(i, side, [ASIDE + 0.9, HIGH - 0.7], [ASIDE + 0.9, HIGH + THICK + 0.9], stone)
           // Ceiling to the middle of the road, with a line of lamps down each side.
           const half = side < 0 ? strip.all[i % n].left : strip.all[i % n].right
-          glow(i, side, [ASIDE + 0.9, HIGH], [-half, HIGH], '#c9a873', 0.5, 0.34)
+          glow(i, side, [ASIDE + 0.9, HIGH], [-half, HIGH], bare ? '#6f6c66' : '#c9a873', bare ? 0.2 : 0.5, bare ? 0.16 : 0.34)
           band(i, side, [ASIDE + 0.9, HIGH + THICK], [-half, HIGH + THICK], roof, 'gravel')
-          if (i % 3 !== 2) lamps.quad(at(i, side, -1.2, HIGH - 0.06), at(i + 1, side, -1.2, HIGH - 0.06), at(i + 1, side, -1.75, HIGH - 0.06), at(i, side, -1.75, HIGH - 0.06), lamp)
+          if (!bare && i % 3 !== 2) lamps.quad(at(i, side, -1.2, HIGH - 0.06), at(i + 1, side, -1.2, HIGH - 0.06), at(i + 1, side, -1.75, HIGH - 0.06), at(i, side, -1.75, HIGH - 0.06), lamp)
         }
       }
       // The faces at both ends.

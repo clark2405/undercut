@@ -19,7 +19,7 @@ export interface Tree {
 
 /** The usual kinds, which every sheet holds, and those that only stand where a circuit asks for them. */
 const USUAL: Species[] = ['broadleaf', 'conifer', 'pine', 'palm']
-const KINDS: Species[] = [...USUAL, 'gum', 'fig', 'cypress', 'date', 'umbrella', 'oak', 'scrub']
+const KINDS: Species[] = [...USUAL, 'gum', 'fig', 'cypress', 'date', 'umbrella', 'oak', 'scrub', 'bare']
 /** The kinds that need a place on the sheet: just the usual ones, or just what grows here where others do too. */
 export const kindsOf = (trees: { species: Species }[]) => {
   const here = KINDS.filter((k) => trees.some((t) => t.species === k))
@@ -28,7 +28,7 @@ export const kindsOf = (trees: { species: Species }[]) => {
 /** Height and width in metres of a tree of size 1, for its shadow and its picture. */
 export const TREE: Record<Species, { tall: number; wide: number }> = {
   broadleaf: { tall: 13.5, wide: 11 }, conifer: { tall: 19, wide: 8 }, pine: { tall: 14.5, wide: 10 }, palm: { tall: 11.5, wide: 8 },
-  gum: { tall: 20, wide: 11.5 }, fig: { tall: 13.5, wide: 17 }, cypress: { tall: 17, wide: 16 }, date: { tall: 12.8, wide: 10.5 }, umbrella: { tall: 14, wide: 14 }, oak: { tall: 11.5, wide: 19 }, scrub: { tall: 2.8, wide: 4.6 },
+  gum: { tall: 20, wide: 11.5 }, fig: { tall: 13.5, wide: 17 }, cypress: { tall: 17, wide: 16 }, date: { tall: 12.8, wide: 10.5 }, umbrella: { tall: 14, wide: 14 }, oak: { tall: 11.5, wide: 19 }, scrub: { tall: 2.8, wide: 4.6 }, bare: { tall: 11.5, wide: 9.6 },
 }
 
 type Bough = readonly [x: number, y: number, z: number, r: number]
@@ -58,13 +58,15 @@ const CROWNS: Partial<Record<Species, Crown>> = {
   // Much wider than it is tall, on limbs that reach out low.
   oak: { boughs: [[0, 8.4, 0, 3.4], [4.4, 7.3, 1.2, 3.1], [-4.3, 7.4, 1.6, 3.2], [1.2, 7.1, -4.5, 3], [-1.1, 6.9, 4.6, 3], [6.6, 5.1, -1.7, 2.5], [-6.7, 5.2, -1.4, 2.5], [3.6, 5, 5, 2.3], [-3.9, 5, -5, 2.3]], many: 1.1, flat: 0.72, size: [2.5, 1.2], heart: 5.4, low: 2.6, high: 7 },
   scrub: { boughs: [[0, 1.5, 0, 1.2], [1.2, 1, 0.4, 1], [-1.1, 1.1, 0.5, 1], [0.3, 0.8, -1.2, 0.9]], many: 5.6, flat: 0.85, size: [1, 0.6], heart: 0.8, low: 0.1, high: 2.4 },
+  // Broadleaf in winter: twigs at the ends of limbs that all show.
+  bare: { boughs: [[0, 9.4, 0, 2], [2.5, 8, 0.6, 2], [-2.4, 8.3, 0.9, 2], [0.5, 7.6, -2.6, 2], [-0.7, 7.3, 2.6, 2], [2, 5.8, -1.7, 1.7], [-2.2, 5.9, -1.4, 1.7]], many: 2.1, flat: 0.95, size: [2.5, 0.9], heart: 7, low: 1, high: 9 },
 }
 /** Limbs that show between the leaves: where they leave the trunk, and the bough they carry. */
 const LIMBS: Partial<Record<Species, [from: number, bough: number][]>> = {
-  gum: [[6.5, 7], [7, 5], [7.5, 6], [8.5, 4], [9, 3], [10, 1], [10.5, 2]], cypress: [[5, 7], [5.4, 8], [7, 3], [7.4, 4]], oak: [[2, 5], [2.1, 6], [2.4, 1], [2.5, 2]], umbrella: [[8.6, 1], [8.8, 2], [9, 3], [9, 4]],
+  gum: [[6.5, 7], [7, 5], [7.5, 6], [8.5, 4], [9, 3], [10, 1], [10.5, 2]], cypress: [[5, 7], [5.4, 8], [7, 3], [7.4, 4]], oak: [[2, 5], [2.1, 6], [2.4, 1], [2.5, 2]], umbrella: [[8.6, 1], [8.8, 2], [9, 3], [9, 4]], bare: [[3.6, 1], [3.9, 2], [4.2, 3], [4.4, 4], [3, 5], [3.2, 6]],
 }
 /** How high the trunk goes and how thick it is, where the leaves do not say. */
-const STEM: Partial<Record<Species, [top: number, wide: number]>> = { gum: [17, 0.3], fig: [8, 0.62], cypress: [14.6, 0.46], date: [8.9, 0.42], umbrella: [12, 0.38], oak: [6.4, 0.5], scrub: [1, 0.06] }
+const STEM: Partial<Record<Species, [top: number, wide: number]>> = { gum: [17, 0.3], fig: [8, 0.62], cypress: [14.6, 0.46], date: [8.9, 0.42], umbrella: [12, 0.38], oak: [6.4, 0.5], scrub: [1, 0.06], bare: [9, 0.24] }
 /** Trees nearer than this are modelled leaf by leaf. The rest are pictures that face the camera. */
 const NEAR = { high: 125, low: 45 }
 const MOST = 700
@@ -196,7 +198,20 @@ export function treeSheet(sun: THREE.Vector3, kinds: Species[] = USUAL) {
       const c = canvas.getContext('2d')!
       const green = (dark: number, light: number, hue = 88) => `hsl(${hue + next() * 22} ${26 + next() * 16}% ${dark + next() * (light - dark)}%)`
       const look = LEAVES[species]
-      if (look?.needles) {
+      if (look?.twigs) {
+        // Thin branches that fork three times on their way out.
+        const fork = (x: number, y: number, a: number, long: number, left: number) => {
+          const [u, v] = [x + Math.cos(a) * long, y + Math.sin(a) * long]
+          c.strokeStyle = `hsl(${look.hue + next() * 10} ${7 + next() * 8}% ${look.dark + next() * (look.light - look.dark)}%)`
+          c.lineWidth = 1.5 + left
+          c.beginPath()
+          c.moveTo(x, y)
+          c.lineTo(u, v)
+          c.stroke()
+          if (left) for (const s of [-1, 0, 1]) fork(u, v, a + s * 0.5 + (next() - 0.5) * 0.4, long * (0.62 + next() * 0.3), left - 1)
+        }
+        for (let i = 0; i < 9; i++) fork(128, 128, (i / 9) * 6.28 + next() * 0.4, 34 + next() * 12, 3)
+      } else if (look?.needles) {
         for (let i = 0; i < 90; i++) {
           const [a, r] = [next() * 6.28, Math.sqrt(next()) * 100]
           const [x, y] = [128 + Math.cos(a) * r, 128 + Math.sin(a) * r]
@@ -401,16 +416,17 @@ export function treeSheet(sun: THREE.Vector3, kinds: Species[] = USUAL) {
 /** Greyer than bark looks close up: the evening sun and the tint of the leaves both warm it. */
 const BARK: Record<Species, string> = {
   broadleaf: '#474640', conifer: '#4e4034', pine: '#4f463f', palm: '#857a64',
-  gum: '#a99e8b', fig: '#5b544b', cypress: '#4a3f36', date: '#766650', umbrella: '#7d5a45', oak: '#4f473e', scrub: '#5a5040',
+  gum: '#a99e8b', fig: '#5b544b', cypress: '#4a3f36', date: '#766650', umbrella: '#7d5a45', oak: '#4f473e', scrub: '#5a5040', bare: '#6b6257',
 }
 /** Leaves of the kinds a circuit can ask for: needles or not, how dark and light, their hue, and how many of what shape. */
-const LEAVES: Partial<Record<Species, { needles?: boolean; dark: number; light: number; hue: number; many: number; long: number; thin: number }>> = {
+const LEAVES: Partial<Record<Species, { needles?: boolean; twigs?: boolean; dark: number; light: number; hue: number; many: number; long: number; thin: number }>> = {
   gum: { dark: 13, light: 21, hue: 80, many: 300, long: 5.4, thin: 1.5 },
   fig: { dark: 9, light: 16, hue: 96, many: 460, long: 4.4, thin: 2.6 },
   cypress: { needles: true, dark: 8, light: 20, hue: 98, many: 0, long: 0, thin: 0 },
   umbrella: { needles: true, dark: 13, light: 29, hue: 84, many: 0, long: 0, thin: 0 },
   oak: { dark: 8, light: 16, hue: 82, many: 430, long: 3.4, thin: 1.8 },
   scrub: { dark: 14, light: 22, hue: 74, many: 420, long: 4, thin: 1.8 },
+  bare: { twigs: true, dark: 34, light: 56, hue: 30, many: 0, long: 0, thin: 0 },
 }
 
 /** A tree of size 1: its trunk and all its leaf cards. */
@@ -487,6 +503,11 @@ function leafy(material: THREE.MeshStandardMaterial, key: string, vertexHead: st
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${vertexHead}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}`)
+      // Bark is the only brown in a model. Blossom and red leaves do not colour it.
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        #if defined( USE_COLOR ) && defined( USE_INSTANCING_COLOR )
+          if (color.r > color.b * 1.08 && max(instanceColor.r, instanceColor.b) > 1.3) vColor.rgb = color.rgb;
+        #endif`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 texel = vMapUv * vec2(${wide.toFixed(1)}, ${SHEET.toFixed(1)});

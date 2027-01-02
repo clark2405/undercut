@@ -38,4 +38,17 @@ describe('the Hungaroring', () => {
     expect(HUNGARORING.wall!(55, 1)).toBeUndefined()
     expect(HUNGARORING.wall!(53.4, -1)).toBe(17)
   })
+
+  it('has one long stand into the first corner, clear of the road', () => {
+    const long = HUNGARORING.stands!(course, []).map(({ plan }) => plan.runs[0]).filter((run) => run.some((s) => {
+      const { progress } = course.survey(s.near.x, s.near.y)
+      return progress > 0.1 && progress < 0.13
+    }))
+    expect(long).toHaveLength(1)
+    expect(long[0][0].near.distanceTo(long[0][long[0].length - 1].near)).toBeGreaterThan(170)
+    for (const { near, far } of long[0]) {
+      expect(course.survey(near.x, near.y).away).toBeGreaterThan(12)
+      expect(near.distanceTo(far)).toBeCloseTo(32)
+    }
+  })
 })

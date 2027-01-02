@@ -234,7 +234,8 @@ function tower(site: Site) {
 /** A white portal over the pit straight with rounded shoulders and one name on it. */
 function portal(site: Site, lap: number, text: string): Span {
   const k = frame(site, lap)
-  const [a, b, h, t] = [-11.4, 12.4, 8.2, 2.7]
+  // Its right leg stands on the pit wall, clear of the lane behind it.
+  const [a, b, h, t] = [-11.4, 8.4, 8.2, 2.7]
   const w = '#eceeed'
   for (const x of [a, b]) k.box(x, 0, 0, 1.7, h, 2.4, w)
   k.box((a + b) / 2, h, 0, b - a - 2, t, 2.4, w)

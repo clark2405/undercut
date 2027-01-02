@@ -23,7 +23,7 @@ describe('Spielberg', () => {
     for (let i = 0; i < p.length; i += 12) {
       const [w, d] = [Math.hypot(p[i + 3] - p[i], p[i + 5] - p[i + 2]), Math.hypot(p[i + 6] - p[i + 3], p[i + 8] - p[i + 5])]
       const middle = [(p[i] + p[i + 6]) / 2, (p[i + 2] + p[i + 8]) / 2]
-      if (w > 35 && w < 60 && d > 35 && d < 60 && c[i + 1] > c[i] && c[i + 1] > c[i + 2] * 2) fields.push(middle)
+      if (w > 17 && w < 27 && d > 17 && d < 27 && c[i + 1] > c[i] && c[i + 1] > c[i + 2] * 2) fields.push(middle)
     }
     for (let i = 0; i + 5 < p.length; i += 3) {
       if (Math.abs(Math.hypot(p[i + 3] - p[i], p[i + 5] - p[i + 2]) - 67) > 0.1 || Math.abs(p[i + 4] - p[i + 1]) > 0.01) continue
@@ -33,7 +33,7 @@ describe('Spielberg', () => {
   })
 
   it('has fields on the valley floor, well away from the road', () => {
-    expect(fields.length).toBeGreaterThan(300)
+    expect(fields.length).toBeGreaterThan(1000)
     for (const [x, z] of fields) expect(course.survey(x, z).away).toBeGreaterThan(120)
   })
 
@@ -43,6 +43,6 @@ describe('Spielberg', () => {
   })
 
   it('has no tree in a field', () => {
-    expect(SPIELBERG.trees!(course).filter(([x, z]) => fields.some(([u, v]) => Math.hypot(x - u, z - v) < 15))).toEqual([])
+    expect(SPIELBERG.trees!(course).filter(([x, z]) => fields.some(([u, v]) => Math.hypot(x - u, z - v) < 9))).toEqual([])
   })
 })

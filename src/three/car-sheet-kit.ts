@@ -29,6 +29,10 @@ export const above = (b: Brush, color: string, points: Point[], smooth = true) =
 /** The blades of the front wing from this one on, counted from 0. */
 export const flaps = (b: Brush, color: string, from = 1, inner = 0, outer = 1.05) => b.shape(color, [[from, inner], [4, inner], [4, outer], [from, outer]])
 
+/** The big short name on the green and black car, in plain upright capitals. */
+export const velmBlock = (b: Brush, at: Point, wide: number, tall: number, more: Partial<Lettering> = {}) =>
+  b.word('velmoora', { at, wide, tall, color: '#ffffff', ...more, style: { name: 'VELM', symbol: undefined, line: false, fill: true, weight: 800, stretch: 108, lean: 0, serif: false, upper: true, ...more.style } })
+
 /** For a car without a number on its engine cover. */
 export const NOWHERE = { at: [9, 0] as Point, size: 0.05 }
 
@@ -41,6 +45,13 @@ export const badge = (b: Brush, at: Point, r: number, yellow = '#f8cf1c') => {
   b.round('#ffffff', at, r * 0.95)
   b.round(yellow, at, r * 0.87)
   for (const [x, tall] of [[-0.34, 0.36], [0, 0.55], [0.34, 0.36]]) b.line('#d5232a', r * 0.14, [[at[0] + (x - 0.08) * r, at[1] - r * tall], [at[0] + (x + 0.08) * r, at[1] + r * tall]], false)
+}
+
+/** An invented sign: a square on its corner with a ring in it. */
+export const gem = (b: Brush, color: string, [a, u]: Point, r: number, ink = '#ffffff') => {
+  b.shape(color, [[a - r, u], [a, u + r], [a + r, u], [a, u - r]])
+  b.round(ink, [a, u], r * 0.42)
+  b.round(color, [a, u], r * 0.24)
 }
 
 /** A block near the tail that leans back by `rake`, with slanted bars across it. */

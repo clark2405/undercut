@@ -141,7 +141,7 @@ export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?
 /** `over` has the colours one circuit lays over its land. */
 export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
   const c = (hex: string) => ({ value: new THREE.Color(hex) })
-  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue} ${!!over} ${!!place.wild} ${!!place.woods} ${place.slabs ?? ''}`, {
+  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue} ${!!over} ${!!place.wild} ${!!place.woods} ${!!place.groomed} ${place.slabs ?? ''}`, {
     vertexHead: 'attribute float away;\nattribute float brink;\nvarying float vAway;\nvarying float vBrink;',
     // Only the strip beside the road has a brink: 1 at the edge of the tarmac or kerb, and 0 five metres out.
     vertex: 'vAway = away;\nvBrink = brink;',
@@ -169,10 +169,10 @@ export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
         slopes = (fine.gb * 2.0 - 1.0) * 0.75 + (mid.gb * 2.0 - 1.0) * (0.45 + 0.4 * rough);
         land = mix(land, land * vec3(1.5, 1.22, 0.78), max(fine.a, mid.a * 0.8) * (0.3 + 0.35 * rough));
         // Stripes left by the mower, which fade out where the grass is long.
-        float turn2 = vAway / 3.6 + (broad - 0.5) * 0.25;
+        float turn2 = vAway / ${place.groomed ? '5.5' : '3.6'} + (broad - 0.5) * 0.25;
         float soft2 = max(fwidth(turn2) * 1.5, 0.06);
         float stripe2 = smoothstep(0.25 - soft2, 0.25 + soft2, abs(fract(turn2 * 0.5) - 0.5));
-        land *= mix(vec3(1.0), mix(vec3(0.84, 0.88, 0.84), vec3(1.13, 1.1, 1.06), stripe2), 1.0 - rough);
+        land *= mix(vec3(1.0), ${place.groomed ? 'mix(vec3(0.62, 0.74, 0.6), vec3(1.2, 1.16, 1.06), stripe2), smoothstep(74.0, 52.0, vAway)' : 'mix(vec3(0.84, 0.88, 0.84), vec3(1.13, 1.1, 1.06), stripe2), 1.0 - rough'});
         // Dry and worn patches a few metres across.
         float patchy = near2.a * 0.45 + calm * 0.55;
         land = mix(land, land * vec3(1.42, 1.18, 0.74), smoothstep(0.54, 0.74, patchy) * 0.42);
@@ -212,6 +212,11 @@ export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
       vec3 pebbles = ${place.land === 'city'
         ? 'vec3(0.052, 0.078, 0.02) * (0.42 + 1.25 * (near1.g * 0.62 + near2.g * 0.38)) * (0.7 + 0.6 * broad)'
         : 'stony * (0.38 + 0.95 * near1.b) * (0.82 + 0.36 * broad)'};
+      ${place.groomed ? `// Furrows of the rake, which follow the road.
+      float rake = vAway / 0.8 + (broad - 0.5) * 0.3;
+      float blur = fwidth(rake);
+      float furrow = 1.03 - 0.15 * smoothstep(0.28 - blur, 0.42 + blur, abs(fract(rake) - 0.5)) * smoothstep(0.9, 0.3, blur);
+      pebbles *= furrow;` : ''}
       land = mix(land, pebbles, bed);
       slopes = mix(slopes, (texture2D(bump, at / 2.6).ba * 2.0 - 1.0) * 0.9, bed);
       // Further out, the land has the colours of the real place, with the grain of the ground on top.
@@ -268,12 +273,15 @@ export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
         // Broad bands of paler stone run through it, which show from further off.
         vec2 band = abs(fract(laid2 * vec2(1.8, 0.9) / 7.2) - 0.5);
         hue *= 1.0 + dull * 0.3 * smoothstep(0.445, 0.46, max(band.x, band.y));`}
+        ${place.groomed ? `// Only what has the colour of sand is raked.
+        float sandy = hue.r / max(hue.b, 0.001);
+        hue *= mix(1.0, furrow, smoothstep(1.4, 1.5, sandy) * smoothstep(2.6, 2.2, sandy));` : ''}
         land = mix(land, hue, hold * 0.93);
         slopes *= 1.0 - 0.6 * hold;` : ''}
       // Leaf litter under the trees shows through where it is always shaded.
       land *= 1.0 - 0.34 * wet;
       diffuseColor.rgb = land * vColor.rgb * mix(1.0, mix(0.045, 1.0, smoothstep(105.0, 22.0, vAway)), night);`,
-  }, { open: c(place.ground), strip: c(place.verge), stony: c(place.land === 'grass' ? '#a89878' : '#a08a66'), seenAs: c(place.seen ?? '#ffffff'), ...(place.wild && { wild: c(place.wild) }), ...(place.woods && { woods: c(place.woods) }), painted: { value: place.runoff ? 1 : 0 }, paintA: c(place.runoff?.[0] ?? '#000'), paintB: c(place.runoff?.[1] ?? '#000'), ...(over && { over: { value: over.texture }, overArea: { value: over.area } }) }, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+  }, { open: c(place.ground), strip: c(place.verge), stony: c(place.stones ?? (place.land === 'grass' ? '#a89878' : '#a08a66')), seenAs: c(place.seen ?? '#ffffff'), ...(place.wild && { wild: c(place.wild) }), ...(place.woods && { woods: c(place.woods) }), painted: { value: place.runoff ? 1 : 0 }, paintA: c(place.runoff?.[0] ?? '#000'), paintB: c(place.runoff?.[1] ?? '#000'), ...(over && { over: { value: over.texture }, overArea: { value: over.area } }) }, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
 }
 
 /** The plan of the land seen from above: gravel in red, tarmac in green and shade in blue. */
@@ -382,6 +390,8 @@ export function terrain(course: Course, area: Area, water: Lake[], level: (x: nu
   const p = g.getAttribute('position')
   const away = new Float32Array(p.count)
   const edge = slope ? shores(area, water) : null
+  const lakes = water.map((w) => ({ w, box: new THREE.Box2().setFromPoints(w.pts) }))
+  const at = new THREE.Vector2()
   for (let i = 0; i < p.count; i++) {
     const [x, z] = [p.getX(i), p.getZ(i)]
     const s = course.survey(x, z)
@@ -391,7 +401,7 @@ export function terrain(course: Course, area: Area, water: Lake[], level: (x: nu
       // and follow the lower road where one passes over another.
       y = level(x, z, y) - 2.4 * (1 - THREE.MathUtils.smoothstep(s.away, 13, 25))
     }
-    const lake = s.away > 18 && water.find((w) => inside(w.pts, x, z))
+    const lake = s.away > 18 && lakes.find(({ w, box }) => box.containsPoint(at.set(x, z)) && inside(w.pts, x, z))?.w
     if (lake) y = Math.min(y, lake.level - 1.5)
     // Heights that go by the distance to the shore make the grid cross the water right on its outline.
     const shore = s.away > 18 && edge?.get(i)

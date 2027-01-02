@@ -71,7 +71,7 @@ const SIGHTS: Record<string, Sights> = {
       { from: 0.54, to: 0.635, away: 190, long: [24, 60], most: 30, guests: 0.4, mixed: true }, { from: 0.77, to: 0.9, away: 170, long: [9, 34], most: 44, guests: 0.35, mixed: true }, { from: 0.5, to: 0.9, away: 280, long: [16, 50], most: 22, guests: 0.2, mixed: true },
     ],
   },
-  austin: { items: [by('pipes', 84.5, R, 58, 14, 14, 77, undefined, 90), free('coaster', 94.8, R, 90, 200, 120, 38)], without: [[273, -57]], over: [20.4, 38.9, 81.4] },
+  austin: { items: [], without: [[273, -57]] },
   baku: {
     items: [on('flames', 'flames'), on('maiden', 'maiden')],
   },
@@ -100,8 +100,8 @@ const SIGHTS: Record<string, Sights> = {
     items: [on('spire', 'eureka', { paint: ['#5d7f95', '#d8a93a', '0'] }), on('spire', 'spire', { paint: ['#a9b7bd', '#d9dddd', '0.18'] }), on('shrine', 'shrine'), place('bowl', [-449, -938], 185, 120, 14, ['#8fa3b5', '#d8d8d3'])],
   },
   'mexico-city': { items: [on('facets', 'copper'), by('bowl', 24.5, R, 20, 190, 180, 40, ['#b9bec2', '#e9e9e4', '#f2f2ef'], 60)], over: [11.4, 20.6, 36, 43.2] },
-  montreal: { items: [on('drum', 'casino2'), on('geodesic', 'geodesic', { h: 62 }), on('habitat', 'habitat'), on('cantilever', 'cantilever')] },
-  monza: { items: [free('banking', 61.7, R, 34, 260, 24, 9.5), by('mushroom', 10, L, 35, 11, 11, 28, ['#e6e8e8', '#4b5b66'], 25)] },
+  montreal: { items: [on('habitat', 'habitat'), on('cantilever', 'cantilever')] },
+  monza: { items: [] },
   sakhir: { items: [on('discs', 'sakhir', { h: 55 })] },
   sepang: { items: [by('banded', 5, R, 25, 16, 16, 35, ['#cfd1cf', '#e9e9e6'], 30), by('discs', 95.5, L, 30, 40, 40, 38, ['#e6e4da', '#57666f', '#f4f4f1'], 0)] },
   silverstone: { items: [] },
@@ -113,11 +113,7 @@ const SIGHTS: Record<string, Sights> = {
     over: [72],
   },
   'spa-francorchamps': { items: [] },
-  suzuka: {
-    items: [free('wheel', 98.5, L, 180, 45, 10, 50, ['#f4f4f2', '#d1383a', '#e8a63c']), by('discs', 6, R, 40, 30, 25, 20, ['#f2f3f1', '#3d4a54'], 0)],
-    // The map has the main grandstand as halls. The real one is in race-stands.ts.
-    without: [[256, 112], [347, 213], [233, 111], [241, 135], [208, 82], [397, 273], [435, 334]],
-  },
+  suzuka: { items: [] },
   'yas-marina-circuit': {
     items: [on('redroof', 'redroof')],
     over: [54.4],

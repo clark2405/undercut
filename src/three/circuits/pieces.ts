@@ -270,12 +270,14 @@ export interface PitHouse {
 }
 
 /** Floors of glass behind terraces over the garages, with guests along the rails. Gives the height of its roof. */
-export function pitHouse({ layout, shell, glass, rail, sweep }: PitTools, h: PitHouse): number {
+export function pitHouse({ layout, shell, glass, rail, sweep, guests }: PitTools, h: PitHouse): number {
   const { front: face, back, from, to } = layout
   const { floors, wall, slab = '#e9ebea', glass: pane = '#26343b', sill = slab, post = '#aab0b2', roof = '#c9c7c0', porch = 3.6, full = 0.7, eave = 0 } = h
   const step = 9
-  const coats = ['#e9e9e6', '#d9d4c8', '#c94a3c', '#2f3542', '#e08a3a', '#4f8fb0', '#f3f3f1', '#77808a', '#20242b']
-  const roll = random(17)
+  const spot = (u: number, out: number, up: number): P3 => {
+    const q = layout.at(u, out)
+    return [q.x, q.y + up, q.z]
+  }
   let y = FLOOR
   floors.forEach(({ tall, out }, i) => {
     const edge = face - out
@@ -292,8 +294,12 @@ export function pitHouse({ layout, shell, glass, rail, sweep }: PitTools, h: Pit
     sweep(rail, layout, from, to, [[[edge + 0.1, y + 1.5], [edge + 0.1, y + 0.45], '#c3cdd1']], step)
     sweep(shell, layout, from, to, [[[edge + 0.1, y + 1.57], [edge + 0.1, y + 1.47], '#e9ebeb']], step)
     for (let u = from + 3; u < to; u += 6) shell.in(frameAt(layout, u, edge + porch - 0.2, y)).box([0, tall / 2, 0], [0.24, tall - 0.6, 0.3], post)
-    for (let u = from + 2; u < to - 2; u += (0.75 + roll() * 1.5) / full) {
-      shell.in(frameAt(layout, u, edge + 0.6 + roll() * 1.2, y + 0.45)).box([0, 0.72, 0], [0.42, 1.44, 0.3], coats[Math.floor(roll() * coats.length)]).box([0, 1.55, 0], [0.2, 0.24, 0.2], '#b08465')
+    // Guests at the rail, and a loose row behind them.
+    const pieces = Math.round((to - from - 4) / 6)
+    for (const [back, busy] of [[0.55, full], [1.5, full * 0.55]]) for (let j = 0; j < pieces; j++) {
+      const [u, v] = [j, j + 1].map((n) => from + 2 + ((to - from - 4) * n) / pieces)
+      const [low, high] = [y + 0.45, y + 2.17]
+      addRow(guests, spot(u, edge + back, low), spot(v, edge + back, low), spot(v, edge + back, high), spot(u, edge + back, high), u - from, v - u, i * 7 + Math.round(back * 10) + 3, { full: busy })
     }
     y = next
   })

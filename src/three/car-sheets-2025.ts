@@ -1,5 +1,5 @@
 import type { Design, Point } from './car-livery'
-import { above, badge, BULL_RED, BULL_YELLOW, flame, flaps, heavy, NAVY, PAPAYA, PINK, plain, small, SPARKLE, tailBlock, TURQUOISE, WHITE } from './car-sheet-kit'
+import { above, badge, BULL_RED, BULL_YELLOW, flame, flaps, gem, heavy, NAVY, PAPAYA, PINK, plain, small, SPARKLE, tailBlock, TURQUOISE, velmBlock, WHITE } from './car-sheet-kit'
 import { CARBON } from './liveries'
 
 /** What is painted on the cars of 2025. See car-sheets.ts. */
@@ -152,9 +152,7 @@ export const HAAS_25: Design = {
   },
   cover: (b) => {
     b.fill(CARBON)
-    b.round(HAAS_RED, [2.32, 0.89], 0.125)
-    // Three plain bars on the red disc.
-    for (let i = 0; i < 3; i++) b.line('#ffffff', 0.022, [[2.25 + i * 0.05, 0.84], [2.29 + i * 0.05, 0.94]], false)
+    gem(b, HAAS_RED, [2.32, 0.88], 0.13)
     b.word('ruskelby', { at: [2.76, 0.79], wide: 0.6, tall: 0.115, color: '#ffffff', climb: -5, style: plain({ upper: false, weight: 600, stretch: 100 }) })
     b.shape(HAAS_RED, [[3.06, 0.48], [3.14, 0.735], [3.5, 0.7], [3.64, 0.58], [3.6, 0.45]])
     b.shape(WHITE, [[3.09, 0.5], [3.16, 0.715], [3.48, 0.68], [3.6, 0.575], [3.565, 0.47]])
@@ -348,17 +346,17 @@ export const SAUBER_25: Design = {
     // Green from the intake to a soft edge behind the driver.
     b.fill(CARBON)
     b.fade(SAUBER_GREEN, CARBON, [2.16, 0.8], [2.34, 0.8], [[1.88, 1.3], [1.88, 0.2], [2.4, 0.2], [2.4, 1.3]])
-    b.word('velmoora', { at: [2.64, 0.885], wide: 0.42, tall: 0.18, color: '#ffffff', style: { name: 'Velm', symbol: undefined, weight: 700, lean: 0.3, serif: true, fill: true } })
+    velmBlock(b, [2.64, 0.885], 0.42, 0.137)
     for (let i = 0; i < 6; i++) b.stripe('#33363a', 0.006, 0.02, [[2.5 + i * 0.075, 0.72], [2.48 + i * 0.075, 0.64], [2.55 + i * 0.075, 0.55]])
   },
   pod: (b) => {
     b.fill(CARBON)
     b.fade(SAUBER_GREEN, CARBON, [1.8, 1.0], [1.95, 0.75], [[1.2, 1.3], [1.42, 0.86], [1.73, 0.9], [2.2, 0.76], [2.2, 1.3]])
-    b.word('velmoora', { at: [1.82, 0.5], wide: 0.66, tall: 0.29, color: '#ffffff', style: { name: 'Velm', symbol: undefined, weight: 700, lean: 0.3, serif: true, fill: true } })
+    velmBlock(b, [1.82, 0.5], 0.66, 0.22)
     for (const [name, a] of [['cindreva', 2.2], ['equivane', 2.38], ['fennimarsh', 2.56], ['umbrelis', 2.74], ['ruskelby', 2.92]] as const) small(b, name, [a, 0.23], 0.14, '#e4e6ea')
   },
   frontWing: (b) => { b.fill(CARBON); b.shape(SAUBER_GREEN, [[1.4, 0.1], [4, 0.1], [4, 0.36], [1.6, 0.5]]); b.word('hobbenscale', { at: [2.6, 0.66], wide: 0.42, tall: 1.0, color: '#ffffff', style: heavy() }) },
-  frontEnd: (b) => { b.fill(CARBON); b.word('velmoora', { at: [-0.68, 0.24], wide: 0.3, tall: 0.13, color: '#ffffff', style: { name: 'Velm', symbol: undefined, weight: 700, lean: 0.3, serif: true, fill: true } }) },
+  frontEnd: (b) => { b.fill(CARBON); velmBlock(b, [-0.68, 0.24], 0.3, 0.099) },
   rearWing: (b) => b.fill(CARBON),
   rearEnd: (b) => { b.fill(CARBON); small(b, 'larkspindle', [0.33, 0.735], 0.42, '#d5d8db'); small(b, 'pondrake', [0.36, 0.62], 0.3, '#a9adb1') },
   plate: { nose: { along: 0.16, size: 0.1, color: INK }, cover: { at: [3.32, 0.75], size: 0.12, color: '#22b52a' } },

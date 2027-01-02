@@ -327,35 +327,54 @@ const alps = (bearing: number) => Math.max(0.55, ...([[345, 130, 0.8], [225, 100
 const LIE = -0.86
 const FIELDS: readonly (readonly [x: number, z: number, wide: number, deep: number, color: string])[] = [
   [470, 340, 330, 190, '#557e33'], [1120, 400, 300, 230, '#658b3b'], [150, 880, 340, 210, '#718f40'], [640, 850, 280, 190, '#4f7631'], [1170, 800, 300, 210, '#7a9546'], [900, 1010, 260, 170, '#567d34'],
-  [-230, 760, 260, 170, '#527932'], [1580, 760, 300, 210, '#5b8237'], [600, 1270, 360, 240, '#6e903f'], [-130, 1190, 320, 220, '#537b33'], [1620, 1130, 340, 240, '#698d3d'], [-560, 760, 240, 170, '#62883a'],
+  [-242, 784, 250, 160, '#527932'], [1580, 760, 300, 210, '#5b8237'], [600, 1270, 360, 240, '#6e903f'], [-130, 1190, 320, 220, '#537b33'], [1620, 1130, 340, 240, '#698d3d'], [-560, 760, 240, 170, '#62883a'],
   [1150, 1500, 480, 280, '#63893b'], [300, 1720, 460, 280, '#58803a'], [1950, 1300, 420, 280, '#719042'], [-420, 1560, 380, 240, '#678b3d'],
 ]
 /** From the middle of a field to a place `u` along it and `v` across. */
 const inField = (x: number, z: number, u: number, v: number): Pair => [x + u * Math.cos(LIE) - v * Math.sin(LIE), z + u * Math.sin(LIE) + v * Math.cos(LIE)]
-const onField = (x: number, z: number, edge = 0) => FIELDS.some(([cx, cz, w, d]) => {
-  const [dx, dz] = [x - cx, z - cz]
-  return Math.abs(dx * Math.cos(LIE) + dz * Math.sin(LIE)) < w / 2 + edge && Math.abs(dz * Math.cos(LIE) - dx * Math.sin(LIE)) < d / 2 + edge
+/** No field is a true rectangle: each of its corners lies a few metres off, along it and across. */
+const CORNERS = FIELDS.map(([x, z]) => {
+  const next = random(Math.abs(x * 7 + z))
+  return Array.from({ length: 8 }, () => (next() < 0.5 ? -1 : 1) * (6 + next() * 19))
 })
+/** A place in a field, from 0 to 1 along it and across. */
+const spotIn = (field: number, u: number, v: number): Pair => {
+  const [[x, z, w, d], c] = [FIELDS[field], CORNERS[field]]
+  const mix = (i: number) => (c[i] * (1 - u) + c[i + 2] * u) * (1 - v) + (c[i + 4] * (1 - u) + c[i + 6] * u) * v
+  return inField(x, z, (u - 0.5) * w + mix(0), (v - 0.5) * d + mix(1))
+}
+/** Whether a place is in a field, or closer to one than `edge` metres. */
+const onField = (x: number, z: number, edge = 0) => FIELDS.some(([, , w, d], i) => {
+  const [e, g] = [edge / w, edge / d]
+  const around = [spotIn(i, -e, -g), spotIn(i, 1 + e, -g), spotIn(i, 1 + e, 1 + g), spotIn(i, -e, 1 + g)]
+  return around.every(([ax, az], k) => {
+    const [bx, bz] = around[(k + 1) % 4]
+    return (bx - ax) * (z - az) - (bz - az) * (x - ax) > 0
+  })
+})
+/** What grows beside the grass: hay, ripe corn, bare earth and a darker green. */
+const CROPS = ['#7d9a48', '#a8a25c', '#b79a62', '#4e6e34', '#5f7f3a'] as const
 /** Hedgerows with trees in them along the far side and one end of every field. */
-const HEDGES: Line[] = FIELDS.map(([x, z, w, d]) => [13, 0.5, 'broadleaf', ...inField(x, z, -w / 2 - 6, -d / 2), ...inField(x, z, -w / 2 - 6, d / 2 + 6), ...inField(x, z, w / 2, d / 2 + 6)])
+const HEDGES: Line[] = FIELDS.map((_, i) => [13, 0.5, 'broadleaf', ...spotIn(i, -0.02, 0), ...spotIn(i, -0.02, 1.03), ...spotIn(i, 1, 1.03)])
 /** Long white halls at the edges of the fields. */
 const HALLS: readonly Pair[] = [[330, 700], [420, 760], [780, 560], [850, 500], [900, 790], [980, 720], [1380, 620], [1340, 1000], [380, 1120], [400, 1040]]
 
 /** The valley below: fields between hedges, villages with brown roofs, long halls, rows of parked cars. */
 function valley(site: Site) {
   const next = random(97)
-  for (const [cx, cz, w, d, color] of FIELDS) {
+  for (const [f, [, , w, d, color]] of FIELDS.entries()) {
     // In strips, as it is mown, each following the land.
-    const [n, m] = [Math.round(w / 45), Math.round(d / 45)]
-    const tint = new THREE.Color(color)
+    const [n, m] = [Math.round(w / 22), Math.round(d / 22)]
+    // Some of its strips belong to somebody else, who grows something different.
+    const [from, crop] = [Math.round(n * (0.3 + next() * 0.45)), CROPS[f % CROPS.length]]
     for (let i = 0; i < n; i++) {
-      const c = tint.clone().multiplyScalar(site.bright * (i % 2 ? 1 : 0.93))
+      const c = new THREE.Color(i < from ? color : crop).multiplyScalar(site.bright * (i % 2 ? 1 : 0.93))
       for (let j = 0; j < m; j++) {
-        const middle = inField(cx, cz, ((i + 0.5) / n - 0.5) * w, ((j + 0.5) / m - 0.5) * d)
+        const middle = spotIn(f, (i + 0.5) / n, (j + 0.5) / m)
         if (!site.free(...middle)) continue
         const p = ([[i, j + 1], [i + 1, j + 1], [i + 1, j], [i, j]] as const).map(([a, b]): P3 => {
-          const [x, z] = inField(cx, cz, (a / n - 0.5) * w, (b / m - 0.5) * d)
-          return [x, site.level(x, z) + 0.5, z]
+          const [x, z] = spotIn(f, a / n, b / m)
+          return [x, site.level(x, z) + 0.55, z]
         })
         site.out.quad(p[0], p[1], p[2], p[3], c)
       }
@@ -366,7 +385,7 @@ function valley(site: Site) {
     k.box(0, -1, 0, 56 + next() * 10, 10, 20, '#e2e4e4', 'shed')
     k.roof(0, 9, 0, 67, 3.6, 21.6, '#e2e4e4')
   }
-  const empty = villages({ ...site, free: (x, z) => site.free(x, z) && !onField(x, z, 12) && !HALLS.some(([u, v]) => Math.hypot(u - x, v - z) < 44) }, [[820, 640, 300, 6], [1500, 420, 280, 5], [380, 980, 300, 5], [1240, 1180, 340, 6], [-420, 860, 280, 5], [-960, 560, 260, 4], [0, 1500, 360, 5], [900, 1750, 380, 5], [1900, 900, 380, 5], [-700, 1450, 320, 3]], next,
+  const empty = villages({ ...site, free: (x, z) => site.free(x, z) && !onField(x, z, 26) && !HALLS.some(([u, v]) => Math.hypot(u - x, v - z) < 44) }, [[820, 640, 300, 6], [1500, 420, 280, 5], [380, 980, 300, 5], [1240, 1180, 340, 6], [-420, 860, 280, 5], [-960, 560, 260, 4], [0, 1500, 360, 5], [900, 1750, 380, 5], [1900, 900, 380, 5], [-700, 1450, 320, 3]], next,
     ['#efe9da', '#e6dcc4', '#f1f0ea', '#e2d3b0', '#d9dcd8'], ['#8a4632', '#7a4334', '#9a5038', '#6e4a40', '#5d5654'])
   // Works and warehouses lie together by the railway.
   for (const [cx, cz, turn, rows, count] of [[1330, 690, 0.35, 4, 7], [2050, 420, 0.35, 3, 6], [560, 1330, -0.2, 3, 5], [-150, 1130, 0.5, 2, 4]] as const) for (let j = 0; j < rows; j++) for (let i = 0; i < count; i++) {
@@ -483,7 +502,7 @@ function trees(course: Course): Planted[] {
     // Spruce on the rise behind the last two corners.
     [760, -160, 150, 90, 0.9, 'conifer'], [700, 60, 120, 50, 0.9, 'conifer'], [820, -420, 160, 80, 0.9, 'conifer'],
   ], 37, 20)]
-  return list.filter(([x, z]) => !onField(x, z))
+  return list.filter(([x, z]) => !onField(x, z, 1))
 }
 
 /**

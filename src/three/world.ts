@@ -14,7 +14,7 @@ import { type Place, pitTar, placeOf } from './env-places'
 import { buildRoad, joined, type Point, roadMaterial, sections, Strip } from './env-road'
 import { addBankCrowd, addStand, BANK, rise, roofed, slices, type StandPlan, standSeed } from './env-stands'
 import { signTexture } from './env-textures'
-import { addBarriers, addBoards, addFurniture, addGantry, type Barriers, FENCE, fenceMesh, Guards, placeBarriers, type Rail } from './env-trackside'
+import { addBarriers, addBoards, addFurniture, addGantry, type Barriers, FENCE, fenceMesh, Guards, placeBarriers, type Rail, shelter } from './env-trackside'
 import { Forest, kindsOf, type Tree, TREE, treeSheet, Tufts } from './env-trees'
 import { addQuays, addYachts } from './env-harbour'
 import { Tunnels } from './env-tunnel'
@@ -26,6 +26,7 @@ import { addRoadside, lower } from './roadside'
 import { random } from './textures'
 import type { Theme } from './theme'
 import { beads, halos, lit } from './evening'
+import { wildMesh } from './wild'
 
 /** Land drawn beyond the outermost bits of track, in metres. */
 const MARGIN = 550
@@ -60,6 +61,8 @@ export class World {
   /** Trees by 8 m square, to look up the ones near a point. */
   private planted = new Map<string, { x: number; y: number; z: number; wide: number }[]>()
   private guards = new Guards([])
+  /** What the people in the stands are drawn with. */
+  private audience: THREE.Material
   /** Points along the rows of people who sit on the grass. */
   private sitting: THREE.Vector3[] = []
   /** Catch fences by 8 m square. */
@@ -72,6 +75,7 @@ export class World {
   private strip: Strip
   private barriers: Barriers
   private water: Lake[]
+  private wet: (x: number, z: number) => number | null
   private tunnels: Tunnels
   private clock = { value: 0 }
   private decks: Deck[] = []
@@ -101,7 +105,8 @@ export class World {
     this.place = placeOf(slug, theme)
     this.tunnels = new Tunnels(course, slug)
     const far = circuit?.far
-    this.water = lakes(far?.water ?? scenery.water, course, this.place.quay)
+    this.water = lakes(far?.water ?? scenery.water, course, this.place.quay, this.place.ponds)
+    this.wet = wetAt(this.water)
     // The timing's own lane often lacks its ends.
     const lane = joined(course, line ?? course.replay.meta.pitLane.map(([x, y]) => new THREE.Vector2(x / 10, -y / 10)))
     this.strip = new Strip(course, sections(course))
@@ -141,7 +146,7 @@ export class World {
     const drop = new THREE.Vector2()
     if (!own?.stands) stands.push(...raceStands(slug, course, (x, z, at, quay) => {
       drop.set(x, z)
-      return !!pits?.(x, z, 3) || this.tunnels.cover(at, 12) > 0 || (!quay && this.water.some((w) => inside(w.pts, x, z))) || sights.some((s) => inside(s.pts, x, z)) ||
+      return !!pits?.(x, z, 3) || this.tunnels.cover(at, 12) > 0 || (!quay && this.wet(x, z) !== null) || sights.some((s) => inside(s.pts, x, z)) ||
         lane.some((p) => Math.hypot(p.x - x, p.y - z) < 7) || solids.some((b) => b.box.distanceToPoint(drop) < 1 && inside(b.pts, x, z))
     }))
     for (const { block } of stands) if (!this.blocks.includes(block)) this.blocks.push(block)
@@ -237,7 +242,7 @@ export class World {
     })
     const spot = new THREE.Vector2()
     const gravel = (x: number, z: number) => traps.some((t) => t.box.containsPoint(spot.set(x, z)) && inside(t.pts, x, z))
-    const plot = { course, gravel, out: town, lamps, seats, marks: names, glows, shell, beads: small, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && !this.water.some((w) => inside(w.pts, x, z)), ledges: fronts?.ledges }
+    const plot = { course, gravel, out: town, lamps, seats, marks: names, glows, shell, beads: small, bright, night, level: (x: number, z: number) => this.level(x, z, course.survey(x, z).y), clear: (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z)), free: (x: number, z: number) => !this.blocked(x, z) && this.wet(x, z) === null, shielded: shelter(course, this.strip, this.barriers), ledges: fronts?.ledges }
     let landmark: THREE.Mesh | null = null
     for (const house of houses) {
       if (slug === 'las-vegas' && house.h === 112 && fit(house.pts).long > 150) landmark = sphereMesh(house, this.clock)
@@ -246,6 +251,7 @@ export class World {
     }
     fronts?.addWalls()
     if (own?.build) this.spans.push(...own.build(plot))
+    if (own?.wild) this.put(wildMesh(own.wild(plot), night ? 0.75 : 1), false)
 
     this.tunnels.build(near, lamps, this.strip, night)
     addLandmarks(town, lamps, sights, bright, night)
@@ -261,7 +267,7 @@ export class World {
 
     const square = far ? farArea(far) : area
     const beyond = horizon(course, square, this.water, this.place)
-    const wet = wetAt(this.water)
+    const wet = this.wet
     if (far) {
       const taken = [...this.blocks]
       const open = (x: number, z: number) => !pits?.(x, z, 0) && !this.beside(x, z).some((b) => inside(b.pts, x, z))
@@ -272,7 +278,7 @@ export class World {
         return s.away > Math.min(this.fence(s.progress, x, z) + 0.8, 40)
       }))
     }
-    const trees = this.trees(scenery, own?.trees?.(course), own?.island)
+    const trees = this.trees(scenery, own?.trees?.(course), own?.island, own?.uncleared)
     const sun = sunAt(theme)
     const solid = [...houses, ...stands.map((s) => ({ pts: s.block.pts, h: s.plan.tall })), ...sights.filter((s) => s.stand.h > 4).map((s) => ({ pts: s.pts, h: s.stand.h * 0.8 }))]
     const plan = planTexture(area, scenery, theme, this.place, solid, trees.map((t) => ({ x: t.x, z: t.z, r: (TREE[t.species].wide / 2) * t.size, h: TREE[t.species].tall * t.size })), far?.roads.flatMap(([wide, ...line]) => {
@@ -293,7 +299,7 @@ export class World {
     this.look = groundLook(plan, area, theme, circuit?.photo, square)
 
     if (own?.mountains) {
-      const { geometry, material } = mountains(own.mountains.list, own.mountains.share, this.level(0, 0, course.survey(0, 0).y), bright)
+      const { geometry, material } = mountains(own.mountains.list, own.mountains.share, this.level(0, 0, course.survey(0, 0).y), bright, own.mountains.hazy)
       this.add(geometry, material, false)
     }
     const sharp = [...(own?.paint ?? []).filter((p) => crisp(course, p)), ...names]
@@ -315,7 +321,7 @@ export class World {
     const built = builtMaterial(theme, this.look.wet)
     this.add(near, built.material)
     this.add(town, built.material)
-    const crowd = this.add(seats, crowdMaterial(theme, this.place.fans))
+    const crowd = this.add(seats, (this.audience = crowdMaterial(theme, this.place.fans)))
     if (crowd) [this.sitting, crowd.customDepthMaterial] = [seated(crowd.geometry), crowdShadow()]
     const people = crowd && new Onlookers(crowd.geometry, night, this.place.fans)
     if (landmark) this.put(landmark, false)
@@ -363,6 +369,11 @@ export class World {
     })
   }
 
+  /** People who stand where others have built. */
+  welcome(guests: Builder) {
+    this.add(guests, this.audience, false)
+  }
+
   /** Things others have built here, which cameras have to look past too. */
   obstruct(solids: { pts: THREE.Vector2[]; base: number; h: number }[]) {
     for (const s of solids) this.blocks.push({ ...s, away: s.pts.map((p) => this.course.survey(p.x, p.y).away), box: new THREE.Box2().setFromPoints(s.pts) })
@@ -407,6 +418,19 @@ export class World {
 
   /** 1 where the road is in a tunnel, easing to 0 over `reach` metres on both sides. */
   roof = (progress: number, reach = 0) => this.tunnels.cover(progress, reach)
+
+  headroom(x: number, z: number): number {
+    let room = Infinity
+    for (const { a, b, wide, low } of this.spans) {
+      // A gantry or a footbridge is past in a moment.
+      if (wide < 12) continue
+      const [lx, lz] = [b.x - a.x, b.y - a.y]
+      const f = Math.min(1, Math.max(0, ((x - a.x) * lx + (z - a.y) * lz) / (lx * lx + lz * lz)))
+      const up = low - this.course.survey(x, z).y
+      if (up > 5 && Math.hypot(a.x + lx * f - x, a.y + lz * f - z) < wide / 2) room = Math.min(room, up)
+    }
+    return room
+  }
 
   hides(from: THREE.Vector3, to: THREE.Vector3): boolean {
     for (const { x, y, z, dx, dz, half } of this.decks) {
@@ -669,7 +693,7 @@ export class World {
   private free = (x: number, z: number, gap: number) => {
     const at = new THREE.Vector2(x, z)
     if (this.pits?.(x, z, gap) || this.blocks.some((b) => b.box.distanceToPoint(at) < gap) || this.taken.some((t) => t.distanceTo(at) < 5)) return false
-    if (this.water.some((w) => inside(w.pts, x, z))) return false
+    if (this.wet(x, z) !== null) return false
     const s = this.course.survey(x, z)
     if (s.away < this.fence(s.progress, x, z) + gap) return false
     this.taken.push(at)
@@ -750,7 +774,7 @@ export class World {
         return [6, 14, 24].every((d) => {
           const off = strip.edge(i, side) + (wall + d) * side
           const [x, z] = [s.pose.x - s.pose.dz * off, s.pose.z + s.pose.dx * off]
-          return !this.blocked(x, z) && course.survey(x, z).away > Math.abs(off) - 3 && !this.water.some((w) => inside(w.pts, x, z))
+          return !this.blocked(x, z) && course.survey(x, z).away > Math.abs(off) - 3 && this.wet(x, z) === null
         })
       }
       const list = Array.from({ length: span }, (_, k) => (a + k) % n)
@@ -832,14 +856,15 @@ export class World {
       const gone = strip.distanceToPoint(at)
       const apron = gone < reach ? lane.filter((p) => Math.hypot(p.x - cx, p.y - cz) < reach + 17) : []
       return (x: number, z: number) =>
-        (gone < 80 && !!this.pits?.(x, z, 0.5)) ||
         about.some((b) => b.box.containsPoint(at.set(x, z)) && inside(b.pts, x, z)) ||
         over.find((b) => b.box.containsPoint(at.set(x, z)) && within(b.edges, x, z))?.grass === false ||
-        apron.some((p) => (p.x - x) ** 2 + (p.y - z) ** 2 < 289)
+        apron.some((p) => (p.x - x) ** 2 + (p.y - z) ** 2 < 289) ||
+        // Last, as it takes longest.
+        (gone < 80 && !!this.pits?.(x, z, 0.5))
     }
   }
 
-  private trees(scenery: Scenery, extra: Planted[] = [], island?: Own['island']): Tree[] {
+  private trees(scenery: Scenery, extra: Planted[] = [], island?: Own['island'], uncleared?: Own['uncleared']): Tree[] {
     const { course, theme, place } = this
     const next = random(33)
     const out: Tree[] = []
@@ -857,10 +882,11 @@ export class World {
       if (s.away < this.fence(s.progress, x, z) + (theme.walls ? 1.5 : 2) + spread * (theme.walls ? 0.4 : 0.75)) return false
       // Woods are drawn thickest where the cameras go.
       if (thin && next() > Math.min(1, 260 / s.away)) return false
-      if (this.blocked(x, z) || this.water.some((w) => inside(w.pts, x, z)) || this.taken.some((t) => Math.hypot(t.x - x, t.y - z) < 7)) return false
+      if (this.wet(x, z) !== null || uncleared?.(x, z) === false || this.taken.some((t) => (t.x - x) ** 2 + (t.y - z) ** 2 < 49) || this.blocked(x, z)) return false
       const dark = nightFade(theme, s.away)
       const shade = (0.74 + next() * 0.48) * dark
       const tint = new THREE.Color(shade * (0.86 + next() * 0.32), shade, shade * (0.78 + next() * 0.26))
+      if (place.leaves) tint.multiply(new THREE.Color(...place.leaves))
       out.push({ x, y: s.away < 60 ? this.level(x, z, s.y) : s.y, z, species: kind, size, turn: next() * 6.28, tint })
       return true
     }
@@ -872,7 +898,7 @@ export class World {
     const dry = (x: number, z: number) => !!island && ((x - island[0]) / island[2]) ** 2 + ((z - island[1]) / island[3]) ** 2 < 1
     for (const [x, z, size, kind = species(x, z), tint, sunk = 0] of extra) {
       const s = course.survey(x, z)
-      if (s.away < this.fence(s.progress, x, z, 3) || this.pits?.(x, z, 1) || (!dry(x, z) && this.water.some((w) => inside(w.pts, x, z))) || this.taken.some((t) => Math.hypot(t.x - x, t.y - z) < 5)) continue
+      if (s.away < this.fence(s.progress, x, z, 3) || this.pits?.(x, z, 1) || (!dry(x, z) && this.wet(x, z) !== null) || this.taken.some((t) => Math.hypot(t.x - x, t.y - z) < 5)) continue
       if (this.beside(x, z).some((b) => b.box.distanceToPoint(spot.set(x, z)) < 1.5 && [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([dx, dz]) => inside(b.pts, x + dx, z + dz)))) continue
       const shade = 0.74 + next() * 0.4
       out.push({ x, y: (s.away < 60 ? this.level(x, z, s.y) : s.y) - sunk, z, species: kind, size, turn: next() * 6.28, tint: tint ? new THREE.Color(tint).multiplyScalar(shade * 1.8) : new THREE.Color(shade * (kind === 'conifer' ? 1.1 : 0.9 + next() * 0.3), shade, shade * 0.85) })
@@ -960,8 +986,11 @@ const turfed = (course: Course, paint: readonly Paint[] = []) => paint.filter((p
   return pieces(course, p, 0).map((ring) => ({ pts: ring.map(([x, z]) => new THREE.Vector2(x, z)), grass }))
 })
 
-function lakes(rings: number[][], course: Course, quay = false): Lake[] {
-  const pieces = rings.map(outline).filter((p) => p.length > 2)
+/** The same outline with every corner cut off twice. */
+const rounded = (pts: THREE.Vector2[]) => [0, 1].reduce((p) => p.flatMap((a, i) => [a.clone().lerp(p[(i + 1) % p.length], 0.25), a.clone().lerp(p[(i + 1) % p.length], 0.75)]), pts)
+
+function lakes(rings: number[][], course: Course, quay = false, soft = false): Lake[] {
+  const pieces = rings.map(outline).filter((p) => p.length > 2).map((p) => (soft && p.length > 8 && Math.abs(THREE.ShapeUtils.area(p)) > 800 ? rounded(p) : p))
   const boxes = pieces.map((p) => new THREE.Box2().setFromPoints(p).expandByScalar(1))
   const group = pieces.map((_, i) => i)
   const root = (i: number): number => (group[i] === i ? i : root(group[i]))

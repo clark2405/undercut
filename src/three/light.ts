@@ -175,7 +175,7 @@ export class Light {
     const look = skyOf(this.theme)
     const { cloudCoverage, cloudDensity } = this.dome.material.uniforms
     cloudCoverage.value = look.clouds + (1 - look.clouds) * amount
-    cloudDensity.value = 0.4 + amount * 0.35
+    cloudDensity.value = look.dense + amount * (0.75 - look.dense)
   }
 
   /** 0 is a dry day, 1 is heavy rain under full cloud. */
@@ -376,6 +376,7 @@ texColor = mix(texColor, veil, veiled * exp(-max(direction.y, 0.0) * ${look.veil
   u.mieCoefficient.value = look.mie
   u.mieDirectionalG.value = 0.8
   u.cloudCoverage.value = look.clouds
+  u.cloudDensity.value = look.dense
   return sky
 }
 

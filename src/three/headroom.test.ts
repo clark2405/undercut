@@ -5,7 +5,7 @@ import { circuitSlug } from '../engine/circuit'
 import { Course } from '../engine/course'
 import { loadFromDisk } from '../engine/testing'
 import { ownOf } from './circuits/own'
-import { addBridges } from './env-far'
+import { addBridges, type Span } from './env-far'
 import { addFootbridges } from './landmarks'
 import { Builder, outline } from './mesh'
 
@@ -64,15 +64,18 @@ describe('room above the road', () => {
     course.dunes = own?.dunes
     const [out, lamps, seats] = [new Builder(), new Builder(), new Builder()]
     const level = (x: number, z: number) => course.survey(x, z).y
-    own?.build?.({ course, out, lamps, seats, bright: 0.6, night: false, level, free: () => true })
-    const mapped = (circuit.scenery?.stands ?? []).map((s: { p: number[]; h: number }) => {
+    const ours = own?.build?.({ course, out, lamps, seats, bright: 0.6, night: false, level, free: () => true })
+    const seating = (circuit.scenery?.stands ?? []).map((s: { p: number[]; h: number }) => {
       const pts = outline(s.p)
       const feet = pts.map((p) => course.survey(p.x, p.y))
       return { pts, h: s.h, base: Math.min(...feet.map((f) => f.y)), away: feet.map((f) => f.away), box: new THREE.Box2().setFromPoints(pts) }
     })
-    for (const { plan } of own?.stands?.(course, mapped) ?? []) plan.own?.(out, seats, 0.6)
+    for (const { plan } of own?.stands?.(course, seating) ?? []) plan.own?.(out, seats, 0.6)
     addFootbridges(out, lamps, slug, course, 0.6, () => false)
-    if (far) addBridges(out, far, course, (p) => !!own?.bridged?.some((lap) => Math.abs(p * 100 - lap) < 0.8), () => true, () => false)
+    const mapped = far ? addBridges(out, far, course, (p) => !!own?.bridged?.some((lap) => Math.abs(p * 100 - lap) < 0.8), () => true, () => false) : []
+    const laps = (spans: Span[]) => spans.filter((s) => s.wide > 2 && s.low - level(s.a.x, s.a.y) > 4).map((s) => course.survey((s.a.x + s.b.x) / 2, (s.a.y + s.b.y) / 2)).filter((s) => s.away < 25).map((s) => s.progress * 100)
+    // A bridge of our own takes the place of the plain one on the map.
+    expect(laps(mapped).filter((lap) => laps(ours ?? []).some((o) => Math.abs(o - lap) * course.length < 1000)), slug).toEqual([])
     for (const made of [out, lamps, seats]) if (!made.empty) expect(low(course, made.build()), slug).toEqual([])
   }, 60000)
 })

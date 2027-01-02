@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Course } from '../../engine/course'
+import { addRow } from '../crowd'
 import type { Block } from '../env-buildings'
 import type { Span } from '../env-far'
 import { AD } from '../env-textures'
@@ -9,8 +10,8 @@ import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import { random } from '../textures'
 import { crossing, kitOf, marquee as tent, near, pagoda, people, sign } from './fixtures'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
-import { at, band, bed, block, flags, frame, gabled, gantry, groundName, type Hill, hillside, kitAt, L, lane, lay, type Pair, picnic, planting, R, ribbon, screenTruck, shades, shed, type Spot, villages, woods } from './parts'
-import { parked } from './pieces'
+import { at, band, bed, block, flags, frame, gabled, gantry, groundName, type Hill, hillside, kitAt, L, lane, lattice, lay, type Pair, picnic, planting, R, ribbon, screenTruck, shades, shed, type Spot, villages, woods } from './parts'
+import { parked, people as row } from './pieces'
 import { along, beside, deck, grandstand } from './seating'
 
 /**
@@ -71,20 +72,28 @@ const PATHS = [
   [-420, -620, -330, -520, -250, -400, -170, -240, -110, -110, -90, 0],
 ]
 const area = (color: string, strength: number, ...pts: number[]): Paint => ({ color, strength, soft: true, area: pts })
+/** Trodden ground, which has no edge but thins out into the grass over some metres. */
+const worn = (color: string, loose: number, ...pts: number[]): Paint => ({ color, loose, area: pts })
 const PAINT: Paint[] = [
   // Car parks and yards: west of the start, between the two pits, below them, and on the plateau to the north-east.
   area(LOT, 1, -400, -470, -372, -486, -240, -338, -150, -186, -78, -66, -46, 6, -118, 20, -150, -60, -230, -206, -326, -350),
   area(LOT, 1, -178, -404, -110, -386, -20, -334, 60, -270, 150, -182, 236, -92, 262, -40, 236, 0, 170, -20, 120, -62, 60, -112, 30, -130, 5, -100, -60, -215, -150, -372),
   area(LOT, 1, 112, -60, 150, -20, 204, 20, 286, 76, 268, 100, 190, 90, 110, 50, 90, 0), area('#7d776d', 0.95, 240, 110, 214, 180, 176, 360, 220, 395, 270, 440, 300, 440, 286, 380, 270, 260, 262, 170),
   area('#6f6d69', 0.95, 236, -628, 420, -624, 430, -380, 402, -326, 270, -330, 244, -460), area(EARTH, 0.9, 282, -298, 330, -322, 402, -290, 406, -212, 330, -172, 292, -90, 262, -112, 228, -206),
-  area(EARTH, 0.85, -90, -470, 60, -434, 150, -372, 110, -345, 40, -398, -40, -432), area(LOT, 0.95, 430, -60, 470, -20, 504, 150, 484, 168, 440, 20, 402, -40),
+  // Gravel and thin grass on the slope over the concrete steps, in patches.
+  ...[[-52, -444, -18, -436, -8, -424, -44, -430], [4, -434, 44, -420, 50, -404, 12, -416], [58, -404, 96, -388, 104, -372, 66, -386], [-20, -452, 14, -448, 26, -438, -10, -440]].map((p) => area('#8a8265', 0.42, ...p)), area(LOT, 0.95, 430, -60, 470, -20, 504, 150, 484, 168, 440, 20, 402, -40),
   // The yards of the karting course and the school inside Stavelot.
-  area('#a3967e', 0.9, -400, 1290, -370, 1200, -310, 1150, -290, 1230, -320, 1320, -250, 1270, -205, 1290, -240, 1370, -330, 1440, -390, 1390),
-  area('#87827a', 0.9, -470, 1380, -500, 1340, -640, 1470, -720, 1590, -690, 1610, -600, 1500), area('#9a9184', 0.8, 100, 960, 150, 960, 150, 1080, 100, 1200, 20, 1270, 0, 1230, 70, 1140),
+  worn('#6d6b47', 20, -415, 1180, -330, 1110, -200, 1060, -190, 1110, -270, 1240, -330, 1300, -360, 1420, -410, 1380),
+  worn('#7b725e', 7, -345, 1140, -310, 1160, -290, 1230, -300, 1310, -375, 1345, -410, 1330, -415, 1250, -370, 1225),
+  worn('#74705f', 7, -270, 1265, -235, 1240, -190, 1265, -225, 1300, -290, 1350, -330, 1440, -385, 1395, -340, 1330),
+  area('#87827a', 0.9, -470, 1380, -500, 1340, -640, 1470, -720, 1590, -690, 1610, -600, 1500),
+  // The clearing beside the road down from Pouhon: thin grass, with bare earth down its middle.
+  worn('#6a6947', 20, 92, 940, 172, 940, 146, 1080, 106, 1200, 30, 1290, -20, 1240, 50, 1150, 80, 1040),
+  worn('#756b57', 8, 112, 965, 140, 960, 128, 1050, 96, 1110, 104, 1030), worn('#756b57', 8, 84, 1130, 108, 1120, 84, 1200, 30, 1262, 4, 1236, 60, 1178),
   // Mown meadows between the woods, brighter than the verges.
-  area('#7d8a3c', 0.5, 0, -640, 60, -560, 120, -480, 60, -430, -90, -480, -160, -640), area('#5d8a35', 0.45, 0, 1540, 180, 1480, 220, 1540, 60, 1660, -20, 1700, -110, 1640), area('#5d8a35', 0.45, 480, 1640, 640, 1560, 660, 1660, 560, 1790, 330, 1800),
+  area('#7d8a3c', 0.28, 0, -640, 60, -560, 120, -480, 60, -430, -90, -480, -160, -640), area('#5d8a35', 0.45, 0, 1540, 180, 1480, 220, 1540, 60, 1660, -20, 1700, -110, 1640), area('#5d8a35', 0.45, 480, 1640, 640, 1560, 660, 1660, 560, 1790, 330, 1800),
   // Bare earth between the tyres and the forest above the climb, and mown grass down the hill, greener than the banks.
-  { color: '#988a78', strength: 0.9, soft: true, band: band(R, [18.2, 27, 28], [18.7, 27, 40], [19.4, 30, 50], [20.6, 30, 48], [21.3, 24, 40], [22.2, 14, 26]) },
+  { color: '#8f826f', loose: 6, band: band(R, [18.2, 27, 28], [18.7, 27, 40], [19.4, 30, 50], [20.6, 30, 48], [21.3, 24, 40], [22.2, 14, 26]) },
   { color: '#6f9c2f', strength: 0.4, soft: true, band: band(L, [8.4, 5, 15], [9.4, 5, 24], [13, 5, 24], [14.6, 5, 13]) },
   { color: '#6f9c2f', strength: 0.4, soft: true, band: band(R, [15.4, 5, 7], [16.2, 5, 15], [16.9, 5, 17], [17.8, 5, 10], [18.2, 5, 7]) },
   ...PATHS.map((p) => lane('#8d8a83', 5, ...p)),
@@ -103,7 +112,10 @@ const WALLS: Record<-1 | 1, readonly (readonly (readonly [lap: number, off: numb
     [[83, 12], [84, 27], [86, 31], [88, 35], [89.4, 34], [91, 27], [92, 18], [93, 12]],
   ],
 }
+const HAIRPIN = [4.5, 6.1]
 const wall = (lap: number, side: -1 | 1): number | undefined => {
+  // None inside the hairpin: there is no room for one between the road and the way out of the pits.
+  if (side > 0 && lap > HAIRPIN[0] && lap < HAIRPIN[1]) return NaN
   for (const run of WALLS[side]) {
     const k = run.findIndex(([l]) => l > lap)
     if (k > 0) return run[k - 1][1] + ((run[k][1] - run[k - 1][1]) * (lap - run[k - 1][0])) / (run[k][0] - run[k - 1][0])
@@ -112,7 +124,9 @@ const wall = (lap: number, side: -1 | 1): number | undefined => {
 }
 
 /** The big stand above the climb: its front row, and how high its first row stands over the ground. */
-const HIGH = { line: [425, 20, 463, 146], deep: 24, lift: 8.2, rise: 12.4 }
+const HIGH = { line: [425, 20, 463, 146], deep: 24, lift: 12.4, rise: 12.4, top: 32 }
+/** The lattice mast past the end of the pits. */
+const MAST = { lap: 99.35, off: 27 }
 const MAIN = { line: [-61, -113, -113, -196], deep: 24 }
 const OLD = { line: [57, -338, 137, -277], deep: 27 }
 const HOLLOW = [244, -218, 296, -300]
@@ -130,10 +144,10 @@ function stands(course: Course): Grandstand[] {
     // Pale steps let into the slope below La Source, with gravel between them and nowhere to sit but the stone.
     grandstand(course, along(CONCRETE, 17, L), { tiers: [deck(16, 6.6, 0.5, 1)], seats: '#c9c6bd', steps: '#a79f90', full: 0.85, front: '#c2bfb6', ends: '#bdb9af', back: ['#aaa496', 'concrete'], pitch: 1.35 }, 13),
     // The long stand across from the old pits: a thin dark roof, grey seats on concrete.
-    grandstand(course, along(OLD.line, OLD.deep, L), { tiers: [deck(OLD.deep - 1.4, 10.4, 1.6, 1.4)], seats: mixed(['#c3c4c2', '#cfd0cd'], 5), full: 0.95, front: '#b9b7b0', ends: '#b2afa6', back: ['#a5a49d', 'concrete'], steps: '#8b8880', roof: { shape: [[1, 16.6], [28.4, 15]], color: '#d3d4d0', under: '#c6c9c8', edge: '#dcdcd7', thick: 0.7, posts: [27], gap: 7.5, post: '#8c8f8f', stout: 0.6 } }, 17),
+    grandstand(course, along(OLD.line, OLD.deep, L), { tiers: [deck(OLD.deep - 1.4, 10.4, 1.6, 1.4)], seats: mixed(['#b3202c', '#c9c8c4', '#c9c8c4', '#bdbdb9'], 5), full: 0.82, front: '#b9b7b0', ends: '#b2afa6', back: ['#a5a49d', 'concrete'], steps: '#8b8880', roof: { shape: [[1, 16.6], [28.4, 15]], color: '#d3d4d0', under: '#6e262c', edge: '#8e1f2f', thick: 0.7, posts: [2.2, 27], gap: 6, post: '#8e1f2f', stout: 0.34, girders: '#7d1f2b' } }, 17),
     grandstand(course, along(HOLLOW, 22, L), { tiers: [deck(21, 9, 2, 1)], seats: mixed(['#b9bcbd', '#a7abad'], 7), full: 0.85, front: '#8f9497', frame: '#6d7276', back: ['#7b8084', 'truss'] }, 19),
     // Above the climb: rooms behind glass at its foot, concrete that leans out over them, and a flat roof held at the back.
-    grandstand(course, along(HIGH.line, HIGH.deep, L), { tiers: [{ lift: HIGH.lift, walk: 1.4, deep: HIGH.deep - 1.4, rise: HIGH.rise }], seats: mixed(['#c6c4ba', '#d0cec4', '#bcbab0'], 9), full: 0.96, steps: '#b1ada2', front: '#c9c6bb', ends: '#dbd8cd', back: ['#c9c6bb', 'concrete'], roof: { shape: [[-1, 28.2], [HIGH.deep + 5, 24.6]], color: '#a3a9ad', under: '#d9d6cc', edge: '#d6d5cf', thick: 0.7, posts: [HIGH.deep + 4], gap: 11, post: '#d3d0c6', stout: 0.8 } }, 23),
+    grandstand(course, along(HIGH.line, HIGH.deep, L), { tiers: [{ lift: HIGH.lift, walk: 1.4, deep: HIGH.deep - 1.4, rise: HIGH.rise }], seats: mixed(['#c6c4ba', '#d0cec4', '#bcbab0'], 9), full: 0.96, steps: '#b1ada2', front: '#c9c6bb', ends: '#62666a', back: ['#8b8d8b', 'concrete'], roof: { shape: [[-1, HIGH.top], [HIGH.deep + 5, HIGH.top - 3.6]], color: '#8b98a6', under: '#4d5257', edge: '#c9cac6', thick: 0.7, posts: [HIGH.deep + 4], gap: 11, post: '#d3d0c6', stout: 0.8 } }, 23),
     // Blue seats on scaffolding that only stand here for the race.
     grandstand(course, beside(course, 15.7, 16.45, -47, 17), { ...loose, tiers: [deck(16, 6.6, 1.6)] }, 29),
     grandstand(course, beside(course, 13.2, 14.5, -31, 18), { ...loose, tiers: [deck(17, 7.4, 1.8)], front: '#3b2470' }, 31),
@@ -158,23 +172,39 @@ function highStand(site: Site): Span[] {
   const k = kitAt(site, (x0 + x1) / 2, (z0 + z1) / 2, -uz, ux, site.bright, base)
   const w = long / 2
   k.box(0, -3, 0.5, long + 2, 4.4, 1.6, '#8a7d68', 'stone')
-  // A floor of dark rooms with pale posts, a walkway in front, and boards along the lower edge.
-  k.box(0, -3, -7, long, 11, 13.4, '#c4c1b6')
-  k.box(0, 1.4, 0.4, long, 2.9, 0.8, '#2d4a48', 'glass')
-  k.box(0, 4.3, 1.4, long + 2, 0.35, 3.6, '#b7b4ab')
-  k.box(0, 4.65, 0.5, long, 2.9, 0.9, '#33424a', 'glass')
-  k.box(0, 7.5, 1.3, long + 2, 0.5, 3.2, '#bcb9b0')
-  for (let x = -w; x <= w + 0.1; x += 5.5) k.box(x, 1, 2.6, 0.35, 6.6, 0.35, '#c6c3b9')
-  for (const [x, wide, color] of [[w - 12, 18, '#00a650'], [w - 34, 10, '#2b1a55'], [w - 46, 10, '#e4e4e0']] as const) k.box(x, 1.2, 2.9, wide, 2.6, 0.2, color)
-  sign(k, 'GLISKANE', w - 12, 1.9, 3.02, 1.3, '#f2f4f2')
-  const [front, back]: [number, number][] = [[1, 28.5], [-HIGH.deep - 5, 24.9]]
+  k.box(0, -3, -7, long, 15, 13.4, '#3a3e44')
+  // At its foot dark rooms behind green boards, then a terrace where guests stand, then rooms behind glass, each under a pale slab.
+  k.box(0, 1.4, 0.2, long, 3.9, 0.8, '#26302f', 'glass')
+  const n = Math.round(long / 11)
+  for (let i = 0; i < n; i++) {
+    const x = -w + (long * (i + 0.5)) / n
+    if (i % 5 === 4) continue
+    k.box(x, 2, 3.2, 9.4, 3, 0.2, '#178a5a')
+    if (i % 2 === 0) sign(k, 'GLISKANE', x, 2.9, 3.32, 1.25, '#f0e2b0')
+  }
+  k.box(0, 5.4, 1.4, long + 2, 0.35, 4.4, '#85878a')
+  k.box(0, 5.75, -1.2, long, 2.8, 0.9, '#33424a', 'glass')
+  const y = base + 5.75
+  for (const [z, seed] of [[2.3, 61], [1.4, 62], [0.5, 63]] as const) {
+    const [p, q] = [k.at([-w + 1, 0, z]), k.at([w - 1, 0, z])]
+    row(site, [p[0], y, p[2]], [q[0], y, q[2]], seed, undefined, 0.85)
+  }
+  k.box(0, 5.75, 3.5, long + 2, 1.05, 0.14, '#5d6266')
+  k.box(0, 8.6, 1.2, long + 2, 0.4, 4, '#85878a')
+  k.box(0, 9, 0.5, long, 2.7, 0.9, '#33424a', 'glass')
+  k.box(0, HIGH.lift - 0.7, 1.3, long + 2, 0.45, 3.2, '#9b9c9a')
+  for (let x = -w; x <= w + 0.1; x += 5.5) k.box(x, 1, 2.9, 0.35, HIGH.lift - 1.7, 0.35, '#6c7074')
+  // The lower end shows how it is built: floors behind glass, and a dark hollow under the leaning beam.
+  k.quad([-w - 0.1, 12.2, -HIGH.deep], [-w - 0.1, 12.2, -2], [-w - 0.1, HIGH.lift + 1.2, -2], [-w - 0.1, HIGH.lift + HIGH.rise - 1.6, -HIGH.deep], '#3b4044')
+  for (const up of [2, 5.8, 9]) k.quad([-w - 0.1, up, -13], [-w - 0.1, up, -1], [-w - 0.1, up + 2.5, -1], [-w - 0.1, up + 2.5, -13], '#33424a', 'glass')
+  const [front, back]: [number, number][] = [[1, HIGH.top + 0.3], [-HIGH.deep - 5, HIGH.top - 3.3]]
   for (let i = 0; i <= 12; i++) {
     const x = -w + (long * i) / 12
     k.beam([x, front[1], front[0]], [x, back[1], back[0]], 0.45, '#d9dad6')
-    k.beam([x, 15, -HIGH.deep - 4], [x, 25.6, -HIGH.deep * 0.55], 0.4, '#cfccc2')
+    k.beam([x, 18, -HIGH.deep - 4], [x, HIGH.top - 2.6, -HIGH.deep * 0.55], 0.4, '#8f9396')
   }
   const [a, b] = [k.at([-w, 0, -12]), k.at([w, 0, -12])]
-  return [{ a: new THREE.Vector2(a[0], a[2]), b: new THREE.Vector2(b[0], b[2]), wide: 34, low: base + 23.5, high: base + 29.4 }]
+  return [{ a: new THREE.Vector2(a[0], a[2]), b: new THREE.Vector2(b[0], b[2]), wide: 34, low: base + HIGH.top - 4.7, high: base + HIGH.top + 1.2 }]
 }
 
 /** Long arms of red steel that lean out from behind the main stand and carry its roof. */
@@ -351,6 +381,29 @@ export function outside(course: Course, x: number, z: number, more = 3) {
   return away > (wall(progress * 100, (x - p.x) * -p.dz + (z - p.z) * p.dx < 0 ? L : R) ?? 16) + more
 }
 
+/** The long white wall between the paddock and the road that falls away beside it. It hides the steps by which the yard comes down. */
+function paddockWall(site: Site) {
+  const k = kitAt(site, 0, 0, 0, 1, site.bright, 0)
+  const step = 0.1
+  const post = (lap: number): [P3, P3] => {
+    const p = at(site.course, lap, 17.5)
+    const low = site.level(p.x, p.z)
+    return [[p.x, low - 1, p.z], [p.x, low + 1.9 + 1.5 * (1 - THREE.MathUtils.smoothstep(lap, 7.4, 8)), p.z]]
+  }
+  for (let lap = 6.5; lap < 8.55; lap += step) {
+    const [[a, b], [c, d]] = [post(lap), post(lap + step)]
+    k.quad(c, a, b, d, '#d9dad7')
+    k.quad(a, c, d, b, '#c4c5c1')
+  }
+  // White tents look over it.
+  for (const lap of [7.3, 7.42, 7.54, 7.66, 7.78]) {
+    const p = at(site.course, lap, 22.5)
+    const t = kitAt(site, p.x, p.z, p.dx, p.dz)
+    t.box(0, -1, 0, 7.4, 3.6, 7.4, '#bdbeba')
+    pagoda(t.part(0, 2.6, 0), 0, 0, 6.4)
+  }
+}
+
 /** White halls and tents, lorries and parked cars on every yard, and what stands on the car parks for the fans. */
 function yards(site: Site) {
   // The yards lie close round houses that stand askew, so what counts is whether the thing itself has room.
@@ -359,7 +412,14 @@ function yards(site: Site) {
     return (site.clear ?? site.free)(px, pz) && outside(site.course, px, pz)
   })
   const put = (x: number, z: number, fx: number, fz: number, w: number, d: number, h: number, color?: string) => room(x, z, fz, -fx, w) && tent(kitAt(site, x, z, fx, fz), w, d, h, color)
-  tent(kitAt(site, HALL.x, HALL.z, HALL.fx, HALL.fz), HALL.w, HALL.d, HALL.h)
+  const hall = kitAt(site, HALL.x, HALL.z, HALL.fx, HALL.fz)
+  tent(hall, HALL.w, HALL.d, HALL.h)
+  // It looks at the start through a wall of glass, between posts and under a name.
+  hall.box(0, 0.5, HALL.d / 2 + 0.06, HALL.w - 3, 3.6, 0.12, '#33434c', 'glass')
+  hall.box(0, 4.3, HALL.d / 2 + 0.12, HALL.w - 1, 1, 0.12, '#8c1f24')
+  for (const x of [-15, 15]) sign(hall, 'HALVERIC', x, 4.5, HALL.d / 2 + 0.2, 0.62, '#f2f2ee')
+  for (let x = -HALL.w / 2 + 1.6; x < HALL.w / 2; x += 5.45) hall.box(x, 0, HALL.d / 2 + 0.2, 0.3, 5.4, 0.2, '#aeb3b5')
+  for (const s of [-1, 1]) hall.box(s * (HALL.w / 2 + 0.06), 0.4, 0, 0.12, 3.4, HALL.d - 6, '#3b4a52', 'glass')
   put(-22, -44, 0.9, -0.43, 20, 10, 6)
   for (const [x, z, w, d] of [[46, -190, 26, 16], [66, -160, 30, 14], [34, -232, 24, 14], [120, -120, 22, 12]] as const) put(x, z, 0.72, 0.7, w, d, 6)
   for (let i = 0; i < 9; i++) {
@@ -401,20 +461,43 @@ function build(site: Site): Span[] {
   const { course } = site
   const year = course.replay.meta.date
   lay(site, RIBBONS)
-  // Above the climb the left was painted green, with a sponsor's name, and blue from 2026 on.
-  lay(site, [ribbon(L, [DARK, year < '2026' ? GREEN : BLUE, year < '2026' ? GREEN : BLUE, DARK], [17.7, 24, 26], [18.2, 12, 25], [18.7, 8, 22], [19.4, 6.8, 18], [20.2, 6.4, 13], [20.8, 6, 8])])
-  for (const lap of [18.75, 19.35]) {
-    const p = at(course, lap, lap < 19 ? -16 : -14)
-    groundName(site, 'TORMELUND', p.x, p.z, 4, THREE.MathUtils.radToDeg(Math.atan2(p.dx, -p.dz)) - 78, '#f2f3f4', 0.95)
+  // Above the climb the left was painted green, with a sponsor's name, and blue once that name had gone in 2025.
+  lay(site, [ribbon(L, [DARK, year < '2025' ? GREEN : BLUE, year < '2025' ? GREEN : BLUE, DARK], [17.7, 24, 26], [18.2, 12, 25], [18.7, 8, 22], [19.4, 6.8, 18], [20.2, 6.4, 13], [20.8, 6, 8])])
+  for (const [lap, off] of [[18.72, -16], [19.5, -13]] as const) {
+    const p = at(course, lap, off)
+    groundName(site, 'TORMELUND', p.x, p.z, 5.4, THREE.MathUtils.radToDeg(Math.atan2(p.dx, -p.dz)) - 78, '#f2f3f4', 0.95)
   }
   groundName(site, 'SPA', -246, -462, 6.4, 140, '#d9d9d5', 1.3, 1.5)
-  // Blue lies inside the second corner of Les Combes.
-  site.marks?.push({ color: '#4a9cc9', soft: false, band: band(L, [35.35, 7, 12], [35.7, 7, 26], [36.1, 7, 28], [36.5, 7, 18], [36.75, 7, 8]) })
+  // The tarmac inside the second corner of Les Combes is painted blue from the kerb to a straight edge, worn by tyres, with two drains across it.
+  const lens = (t: number): [lap: number, far: number] => [35.42 + t * 1.25, 8 + 13 * Math.sin(t * Math.PI) ** 0.8]
+  const curve = (f: number, from = 0, to = 1) => Array.from({ length: 13 }, (_, i) => {
+    const [lap, far] = lens(from + ((to - from) * i) / 12)
+    const p = at(course, lap, -(7.2 + (far - 7.2) * f))
+    return [p.x, p.z]
+  }).flat()
+  site.marks?.push({ color: '#2a6f9b', soft: false, band: band(L, ...Array.from({ length: 11 }, (_, i) => {
+    const [lap, far] = lens(i / 10)
+    return [lap, 7.2, far] as const
+  })) })
+  const stroke = (color: string, wide: number, path: number[]) => site.marks?.push({ color, wide, soft: false, path })
+  for (const [f, from, to, wide] of [[0.14, 0.05, 0.62, 0.5], [0.22, 0.02, 0.7, 0.3], [0.4, 0.1, 0.55, 0.35], [0.47, 0.12, 0.5, 0.3], [0.72, 0.4, 0.9, 0.3]] as const) stroke('#285f83', wide, curve(f, from, to))
+  stroke('#d5d8d8', 0.3, curve(1))
+  for (const t of [0.36, 0.64]) {
+    const [lap, far] = lens(t)
+    const [p, q] = [at(course, lap, -7.4), at(course, lap, -far + 0.4)]
+    stroke('#5b5f62', 0.45, [p.x, p.z, q.x, q.z])
+  }
   // The road out of the old pits, between white lines.
   for (const [wide, color] of [[7.4, WHITE], [6.9, ROAD]] as const) site.marks?.push({ color, soft: false, band: band(R, ...BYROAD.map(([lap, off]) => [lap, off - wide / 2, off + wide / 2] as const)) })
 
   const spans = [...highStand(site), ...oldPits(site)]
   mainStand(site)
+  // A tall lattice mast with lamps stands past the end of the pits, on the side of the bus stop.
+  const mast = frame(site, MAST.lap).part(MAST.off, 0, 0)
+  lattice(mast, 0, 0, 0.7, 0.55, 0, 30, '#b9bebf', 0.16, 14)
+  mast.box(0, 30, 0, 2.6, 0.9, 0.5, '#4b5054')
+  // Below La Source a long white wall closes off the paddock.
+  paddockWall(site)
   for (const [lap, text, color, ink] of [[1.9, 'HALVERIC', '#b51f2b', '#ffffff'], [3.7, 'HALVERIC', '#b51f2b', '#ffffff'], [10.2, 'QUILLMOOR', '#7a1f45', '#ffffff'], [13.55, 'QUILLMOOR', '#7a1f45', '#ffffff'], [31.4, 'TORMELUND', '#123a7c', '#ffffff'], [93.2, 'BARNAQUAY', '#0a5fc4', '#ffffff']] as const) spans.push(gantry(site, lap, text, color, ink))
   // Screens that the crowds on the slopes look at.
   for (const [lap, off, to, side] of [[22.9, 24, 23.4, -40], [55.6, -30, 55.2, 60], [71.6, 34, 71.8, -40], [90.6, 40, 90.4, -30]] as const) {
@@ -436,7 +519,7 @@ const solids = (course: Course): Block[] => {
   const strip = (a: number, b: number, near: number, far: number, h: number) => block(course, [[a, near], [b, near], [b, far], [a, far]].map(([lap, off]) => at(course, lap, off)).map((p) => new THREE.Vector2(p.x, p.z)), h)
   const { x, z, fx, fz, w, d } = HALL
   const hall = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => new THREE.Vector2(x + (fz * i * w) / 2 + (fx * j * d) / 2, z - (fx * i * w) / 2 + (fz * j * d) / 2))
-  return [block(course, hall, HALL.h + 1), strip(PITS.tower - 0.16, PITS.tower + 0.16, PITS.near - 1, PITS.far + 2, 31), strip(8.6, 9.45, PITS.near - 1, PITS.far + 1, 12)]
+  return [block(course, hall, HALL.h + 1), strip(PITS.tower - 0.16, PITS.tower + 0.16, PITS.near - 1, PITS.far + 2, 31), strip(8.6, 9.45, PITS.near - 1, PITS.far + 1, 12), strip(MAST.lap - 0.02, MAST.lap + 0.02, MAST.off - 1.4, MAST.off + 1.4, 31)]
 }
 
 /**
@@ -495,27 +578,38 @@ const dunes = (x: number, z: number, away: number) => {
 }
 
 /**
- * The floors over the garages: grey, with a long balcony full of guests, and above it a terrace under a row of
- * white tents from end to end. Towards La Source it closes with a tent like a pyramid and a narrow red tower.
+ * The floors over the garages: grey sheet metal, with a glazed floor full of guests and above it a terrace under one
+ * low white roof from end to end. Towards the bus stop the top floor reaches out over the lane, beside a narrow red
+ * tower and a plain block with guests on its roof.
  */
-function pits({ layout, shell, glass, rail, sweep }: PitTools) {
+function pits({ layout, shell, glass, rail, sweep, guests }: PitTools) {
   const { front: face, back, from, to } = layout
-  const [grey, pale, pane, white] = ['#74787b', '#c9cac6', '#3b454c', '#e4e6e6']
+  const [grey, ribbed, dark, pale, pane, white] = ['#74787b', '#82878a', '#6d7174', '#c9cac6', '#3b454c', '#e4e6e6']
   const spot = (u: number, out: number, up: number) => frameAt(layout, u, out, up)
   const eave = face - 2
   const [one, two] = [FLOOR + 0.5, FLOOR + 4.7]
   const slab = (a: number, b: number, up: number, near: number, far = back, thick = 0.5) => sweep(shell, layout, a, b, [
     [[near, up - thick], [far, up - thick], '#8d9093'], [[near, up], [near, up - thick], pale], [[far, up], [near, up], '#9b9a95'], [[far, up - thick], [far, up], pale],
   ], 6)
+  // The block, the tower, and the floor that reaches out end here, counted from the bus stop.
+  const [block, tower, bay] = [from + 24, from + 31, from + 58]
+  const reach = face - 3.8
   slab(from, to, one, eave)
-  slab(from, to, two, eave - 0.6)
+  slab(from, tower, two, eave - 0.6)
+  slab(tower, bay, two, reach - 0.2)
+  slab(bay, to, two, eave - 0.6)
   for (const plot of layout.plots) shell.in(spot(plot.at - plot.width / 2, face - 0.3, 0)).box([0, FLOOR / 2, 0], [0.9, FLOOR, 0.7], '#6b6f72')
   // Boards hang over the garages in orange and red, and glass stands behind the balcony.
   const n = Math.round((to - from) / 12)
   for (let i = 0; i < n; i++) sweep(shell, layout, from + i * 12 + 1, from + i * 12 + 11, [[[eave - 0.08, one + 0.05], [eave - 0.08, one - 0.9], i % 3 === 2 ? '#c5202c' : '#e08a1e']], 6)
   sweep(glass, layout, from, to, [[[face + 1.4, two - 0.5], [face + 1.4, one], pane], [[back, one], [back, two - 0.5], pane]], 6)
   sweep(shell, layout, from, to, [[[back, -1.5], [back, one], grey]], 6)
-  sweep(rail, layout, from, to, [[[eave + 0.1, one + 1.1], [eave + 0.1, one], '#b9c4c6'], [[eave - 0.5, two + 1.1], [eave - 0.5, two], '#b9c4c6']], 6)
+  // Ribbed metal hangs under the terrace, with a thin pale canopy along its foot.
+  for (const y of [0.5, 0.95, 1.4]) sweep(shell, layout, bay, to, [[[eave - 0.5, two - y], [eave - 0.5, two - y - 0.45], y === 0.95 ? '#767b7e' : ribbed]], 6)
+  for (let u = bay + 1; u + 11 < to; u += 13) sweep(shell, layout, u, u + 11, [[[eave + 0.4, two - 1.8], [eave - 1.5, two - 2.1], '#d3d6d6'], [[eave - 1.5, two - 2.16], [eave + 0.4, two - 1.86], '#a9adae']], 6)
+  sweep(rail, layout, from, to, [[[eave + 0.1, one + 1.1], [eave + 0.1, one], '#b9c4c6']], 6)
+  sweep(rail, layout, bay, to, [[[eave - 0.5, two + 1.1], [eave - 0.5, two], '#b9c4c6']], 6)
+  sweep(rail, layout, tower, bay, [[[reach, two + 1.1], [reach, two], '#b9c4c6']], 6)
   for (let u = from; u <= to; u += 6) shell.in(spot(u, face + 1.2, one)).box([0, 1.9, 0], [0.5, 3.8, 0.5], u % 24 < 6 ? '#a3262c' : grey)
   shell.in(new THREE.Matrix4())
   glass.in(new THREE.Matrix4())
@@ -524,42 +618,72 @@ function pits({ layout, shell, glass, rail, sweep }: PitTools) {
     return [q.x, q.y + up, q.z]
   }
   const both = (kit: typeof shell, four: [P3, P3, P3, P3], color: string) => kit.patch(four, color).patch([...four].reverse() as [P3, P3, P3, P3], color)
-  // Tents side by side over the terrace, with their gables to the road.
-  const [low, high] = [two + 3.4, two + 6]
-  const [first, last] = [from + 26, to - 25]
-  const count = Math.round((last - first) / 15)
-  for (let i = 0; i < count; i++) {
-    const [a, b] = [first + ((last - first) * i) / count, first + ((last - first) * (i + 1)) / count]
-    const m = (a + b) / 2
-    both(shell, [p(a, face - 0.6, low), p(m, face - 0.6, high), p(m, back, high), p(a, back, low)], white)
-    both(shell, [p(m, face - 0.6, high), p(b, face - 0.6, low), p(b, back, low), p(m, back, high)], '#d6d9d9')
-    both(shell, [p(a, face - 0.5, low - 0.4), p(b, face - 0.5, low - 0.4), p(m, face - 0.5, high), p(m, face - 0.5, high)], '#dfe1e1')
-    for (const out of [face - 0.4, back - 0.2]) shell.in(spot(a, out, two)).box([0, 1.7, 0], [0.2, 3.4, 0.2], '#aeb3b5')
-    shell.in(new THREE.Matrix4())
+  // The floor that reaches out: closed metal round a band of windows, and a yellow board along its foot.
+  sweep(shell, layout, tower, bay, [
+    [[reach, two - 0.5], [reach, two - 1.9], ribbed], [[reach, one + 0.7], [reach, one + 0.1], dark], [[reach - 0.06, one + 0.1], [reach - 0.06, one - 0.8], '#e7a81f'],
+    [[reach, one - 0.8], [eave, one - 0.8], '#5c6063'],
+  ], 6)
+  sweep(glass, layout, tower, bay, [[[reach, two - 1.9], [reach, one + 0.7], pane]], 6)
+  for (const u of [tower, bay]) both(shell, [p(u, reach, one - 0.8), p(u, face + 1.4, one - 0.8), p(u, face + 1.4, two), p(u, reach, two)], dark)
+  both(glass, [p(bay + 0.08, reach + 0.6, one + 0.7), p(bay + 0.08, reach + 2.2, one + 0.7), p(bay + 0.08, reach + 2.2, two - 1.9), p(bay + 0.08, reach + 0.6, two - 1.9)], pane)
+  // Guests stand along the balcony, two deep on the terrace, and on the roof of the block.
+  const [low, high] = [two + 3.3, two + 5.6]
+  const roof = two + 3.2
+  for (const [a, b, out, up, full] of [[bay + 1, to - 2, eave + 0.6, one, 0.7], [bay + 1, to - 1, eave + 0.1, two, 0.9], [bay + 1, to - 1, eave + 1.3, two, 0.8], [tower + 1, bay - 1, reach + 0.6, two, 0.9], [tower + 1, bay - 1, reach + 1.8, two, 0.75], [from + 1, block - 1, face, roof, 0.8]] as const) {
+    const pieces = Math.round((b - a) / 5)
+    for (let i = 0; i < pieces; i++) {
+      const [u, v] = [i, i + 1].map((j) => a + ((b - a) * j) / pieces)
+      addRow(guests, p(u, out, up), p(v, out, up), p(v, out, up + 1.72), p(u, out, up + 1.72), u - a, v - u, Math.round(out * 40 + up * 7), { full })
+    }
   }
-  sweep(glass, layout, first, last, [[[face + 8, low], [face + 8, two], pane], [[back - 0.3, two], [back - 0.3, low], pane]], 6)
-  // A plain block with offices at the end by the bus stop, the tower and the last tent at the other.
+  // One white roof with its ridge along the middle, laid in long lengths that sit a hand's breadth higher one after the other.
+  const ridge = (face + back) / 2
+  const lengths = Math.round((to - bay) / 46)
+  const parts = [[tower, bay, reach - 0.5], ...Array.from({ length: lengths }, (_, i) => [bay + ((to - bay) * i) / lengths, bay + ((to - bay) * (i + 1)) / lengths, eave - 1])]
+  parts.forEach(([a, b, out], i) => {
+    const more = (i % 2) * 0.25
+    sweep(shell, layout, a, b, [
+      [[ridge, high + more], [out, low + more], white], [[back + 0.5, low + more], [ridge, high + more], '#dadddd'],
+      [[out, low + more], [out, low + more - 0.35], '#c6caca'], [[back + 0.5, low + more - 0.35], [back + 0.5, low + more], '#c6caca'],
+      [[out, low + more - 0.35], [back + 0.5, low + more - 0.35], '#9ba0a2'],
+    ], 6)
+    for (const u of [a, b]) both(shell, [p(u, out, low - 0.35), p(u, back + 0.5, low - 0.35), p(u, ridge, high + more), p(u, out, low + more)], '#d2d6d6')
+    // Long dark vents lie on the slope towards the road.
+    for (let u = a + 10; u + 6 < b; u += 17) {
+      const f = 0.3
+      shell.in(spot(u + 3, ridge + (out - ridge) * f, high + more + (low - high) * f)).box([0, 0.2, 0], [6.4, 0.7, 1.1], '#8b9093')
+    }
+    shell.in(new THREE.Matrix4())
+  })
+  // White posts stand in front of dark glass at the back of the terrace.
+  sweep(glass, layout, tower, to, [[[face + 2.6, low - 0.3], [face + 2.6, two], pane], [[back - 0.3, two], [back - 0.3, low - 0.3], pane]], 6)
+  for (let u = tower + 1.5; u < to; u += 3) shell.in(spot(u, face + 1.6, two)).box([0, 1.5, 0], [0.34, 3, 0.2], '#dcdfdf')
+  // Three flags on the ridge, as in the pictures: the country's own, and plain ones beside it.
+  const tricolour = ['#17181a', '#f0c21c', '#d4232f']
+  ;[bay + 8, bay + 30, bay + 37].forEach((u, i) => {
+    const pole = shell.in(spot(u, ridge, high))
+    pole.box([0, 2.1, 0], [0.09, 4.4, 0.09], '#c9cccd')
+    for (let j = 0; j < 3; j++) pole.box([0.42 + j * 0.72, 3.4, 0.05 * j], [0.72, 1.5, 0.05], ['#f0c21c', tricolour[j], '#eceeee'][i])
+  })
+  shell.in(new THREE.Matrix4())
+  // The plain block with offices, and the red tower beside it.
   const cube = (a: number, b: number, near: number, base: number, top: number, color: string, bands: number) => {
     sweep(shell, layout, a, b, [[[near, top], [near, base], color], [[back - 0.1, top], [near, top], '#8f938f'], [[back - 0.1, base], [back - 0.1, top], color]], 6)
     for (const u of [a, b]) both(shell, [p(u, near, base), p(u, back - 0.1, base), p(u, back - 0.1, top), p(u, near, top)], color)
     for (let i = 0; i < bands; i++) {
       const y = base + 1 + ((top - base) / bands) * i
-      sweep(glass, layout, a + 1.4, b - 1.4, [[[near - 0.06, y + 1.7], [near - 0.06, y], pane], [[back, y], [back, y + 1.7], pane]], 6)
-      for (const [u, s] of [[a, -0.07], [b, 0.07]] as const) both(glass, [p(u + s, near + 2, y), p(u + s, back - 2, y), p(u + s, back - 2, y + 1.7), p(u + s, near + 2, y + 1.7)], pane)
+      sweep(glass, layout, a + 1.4, b - 1.4, [[[near - 0.06, y + 1.5], [near - 0.06, y], pane], [[back, y], [back, y + 1.5], pane]], 6)
+      for (const [u, s] of [[a, -0.07], [b, 0.07]] as const) both(glass, [p(u + s, near + 2, y), p(u + s, back - 2, y), p(u + s, back - 2, y + 1.5), p(u + s, near + 2, y + 1.5)], pane)
     }
   }
-  cube(from, from + 24, face - 0.6, two, two + 4, '#6d7174', 1)
-  cube(to - 7, to + 0.2, back - 9, 0.4, two + 6.4, '#a3202a', 0)
-  const [a, b, near, far] = [to - 24, to + 1.4, face - 2.2, back - 9.4]
-  const [m, mid] = [(a + b) / 2, (near + far) / 2]
-  const four = [p(a, near, low + 0.6), p(b, near, low + 0.6), p(b, far, low + 0.6), p(a, far, low + 0.6)]
-  const tip = p(m, mid, low + 6)
-  for (let i = 0; i < 4; i++) both(shell, [four[i], four[(i + 1) % 4], tip, tip], i % 2 ? '#d2d5d6' : white)
-  both(glass, [p(to + 0.1, face + 2, one + 0.6), p(to + 0.1, back - 11, one + 0.6), p(to + 0.1, back - 11, two - 0.8), p(to + 0.1, face + 2, two - 0.8)], pane)
-  both(shell, [p(to + 0.12, face + 2, one - 1.4), p(to + 0.12, face + 12, one - 1.4), p(to + 0.12, face + 12, one + 0.2), p(to + 0.12, face + 2, one + 0.2)], '#e08a1e')
-  for (const u of [a + 1, m, b - 1.6]) for (const out of [near + 0.6, far - 0.6]) shell.in(spot(u, out, two)).box([0, 2, 0], [0.35, 4, 0.35], '#7b8083')
+  cube(from, block, face - 0.6, two, roof, dark, 1)
+  sweep(rail, layout, from, block, [[[face - 0.5, roof + 1.1], [face - 0.5, roof], '#b9c4c6']], 6)
+  sweep(shell, layout, from + 2, block, [[[back - 1, roof + 3.2], [ridge - 2, roof + 3.2], '#c9cccc'], [[ridge - 2, roof + 3.2], [ridge - 2, roof + 2.9], pale], [[ridge - 2, roof + 2.9], [back - 1, roof + 2.9], '#8d9294']], 6)
+  for (const u of [from + 3, from + 13, block - 1]) for (const out of [ridge - 1, back - 2]) shell.in(spot(u, out, roof)).box([0, 1.5, 0], [0.25, 3, 0.25], '#7b8083')
   shell.in(new THREE.Matrix4())
+  cube(block, tower, face - 2.8, one - 0.9, low + 0.5, '#b3212c', 0)
   for (const u of [from, to]) both(shell, [p(u, face + 1.4, -1.5), p(u, back, -1.5), p(u, back, two), p(u, face + 1.4, two)], grey)
+  both(shell, [p(to, face + 2.6, two), p(to, back - 0.3, two), p(to, back - 0.3, low - 0.3), p(to, face + 2.6, low - 0.3)], grey)
 }
 
 /** Boards: wine red down the hill, red over the start, yellow at Les Combes, and blocks of tyres in red and yellow outside the corners. */
@@ -581,6 +705,6 @@ const RANGES: Range[] = [[3000, 10, 130, '#22392a', '#64813c', 0.5], [4000, 60, 
 export const SPA: Own = {
   mountains: { list: RANGES, share: (bearing) => 0.72 + 0.28 * Math.sin(((bearing - 60) * Math.PI) / 180) },
   gravel: GRAVEL, tarmac: [...TARMAC, ...BEDS], paint: PAINT, bare: [...TARMAC, ...BEDS], stands, solids, house, build, trees, dunes, wall, board, pits,
-  fenced: (lap, side) => (side < 0 ? (lap > 8 && lap < 34) || (lap > 83 && lap < 97) || (lap > 69 && lap < 75) : (lap > 14 && lap < 22) || (lap > 48 && lap < 61)),
+  fenced: (lap, side) => (side < 0 ? lap < 34 || (lap > 42 && lap < 50.5) || (lap > 83 && lap < 97) || (lap > 69 && lap < 75) : (lap > 14 && lap < 22) || (lap > 48 && lap < 61)),
   cover: ['#c4262b', '#e3b021'],
 }

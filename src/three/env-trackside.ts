@@ -22,6 +22,25 @@ const BEHIND = 0.6
 const slot = (i: number, side: number) => i * 2 + (side > 0 ? 1 : 0)
 
 /**
+ * Tells how many metres a place lies behind the barrier on its side of the road, or in front of it when below 0.
+ * Where none stands, or a circuit builds its own, that is no limit.
+ */
+export function shelter(course: Course, strip: Strip, barriers: Barriers) {
+  const n = strip.all.length
+  return (x: number, z: number) => {
+    const { progress, away } = course.survey(x, z)
+    const i = Math.floor(progress * n) % n
+    const { pose } = strip.all[i]
+    const side = (x - pose.x) * -pose.dz + (z - pose.z) * pose.dx < 0 ? -1 : 1
+    // It may stand further back at the next section, and a place can be as near to that one.
+    return Math.min(...[i, (i + 1) % n, (i + n - 1) % n].map((j) => {
+      const off = barriers[slot(j, side)]
+      return Number.isNaN(off) ? Infinity : away - Math.abs(strip.edge(j, side)) - off
+    }))
+  }
+}
+
+/**
  * Puts the barrier behind any gravel or tarmac run-off, and in front of stands and buildings.
  * `most` has the furthest it may stand near a bridge, by section and side. On city streets it stands
  * right by the road, except behind the outlines in `escapes`.
@@ -319,14 +338,15 @@ export function addBoards(site: Site, faces: Builder, posts: Builder) {
   const white = new THREE.Color('#ffffff')
   const [grey, steel] = ['#70767b', '#c3c8ca'].map((c) => new THREE.Color(c))
   posts.kind = layerOf('plain')
-  const board = (m: number, side: -1 | 1, cell: number, size: number, low: number) => {
+  /** `off` is how many metres from the road it stands at most. */
+  const board = (m: number, side: -1 | 1, cell: number, size: number, low: number, off = 5) => {
     const i = ((Math.round(m / STEP) % n) + n) % n
     const s = strip.all[i]
     if (s.bridge || strip.room(i, side) < 2) return
     const wall = barrierAt(site, i, side)
     // On streets the boards stand on top of the wall.
     const on = theme.walls && !Number.isNaN(wall)
-    const d = on ? wall + 0.17 : theme.walls ? 1.6 : Math.min(5, Number.isNaN(wall) ? 5 : wall - 1.4)
+    const d = on ? wall + 0.17 : theme.walls ? 1.6 : Number.isNaN(wall) ? 5 : Math.min(off, wall - 1.4)
     const [x, y, z] = strip.ground(i, side, d)
     if (site.blocked(x, z)) return
     const { dx, dz } = s.pose
@@ -347,7 +367,8 @@ export function addBoards(site: Site, faces: Builder, posts: Builder) {
   corners.slice(0, 32).forEach((c, i) => {
     const corner = course.survey(c.x / 10, -c.y / 10).progress * course.length
     const outside = course.bend(corner / course.length) > 0 ? -1 : 1
-    board(corner - 25, outside, i, 1.1, 1.5)
+    // At the barrier, clear of whatever run-off there is.
+    board(corner - 25, outside, i, theme.walls ? 1.1 : 1.3, 1.5, 60)
     // Where the brakes go on before this corner, and how long the run up to it is.
     const back = Array.from({ length: 60 }, (_, k) => strip.all[((Math.round(corner / STEP) - k) % n + n) % n])
     const zone = back.filter((s) => s.brake > 0.5).length * STEP

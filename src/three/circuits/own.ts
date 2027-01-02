@@ -7,16 +7,21 @@ import type { StandPlan } from '../env-stands'
 import type { Ledge } from '../facade-parts'
 import type { Builder } from '../mesh'
 import type { Range } from '../mountains'
+import type { Wild } from '../wild'
 import type { PitTools } from '../pit-building'
+import { AUSTIN } from './austin'
 import { BAKU } from './baku'
 import { MELBOURNE } from './melbourne'
 import { MIAMI } from './miami'
 import { MONTE_CARLO } from './monte-carlo'
+import { MONTREAL } from './montreal'
+import { MONZA } from './monza'
 import { SHANGHAI } from './shanghai'
 import { HUNGARORING } from './hungaroring'
 import { SPA } from './spa-francorchamps'
 import { SILVERSTONE } from './silverstone'
 import { SPIELBERG } from './spielberg'
+import { SUZUKA } from './suzuka'
 import { YAS_MARINA } from './yas-marina'
 import { ZANDVOORT } from './zandvoort'
 
@@ -39,7 +44,7 @@ export type Paint = { color: string; strength?: number; soft?: boolean; loose?: 
  * A tree: where, how big, what kind, and the colour its leaves are tinted with, which also makes them brighter.
  * `sunk` hides that many metres of the trunk in the ground, which makes a bush of a tree.
  */
-export type Planted = [x: number, z: number, size: number, kind?: Species, tint?: string, sunk?: number]
+export type Planted = [x: number, z: number, size: number, kind?: Species, tint?: string | THREE.Color, sunk?: number]
 
 export interface Grandstand {
   block: Block
@@ -66,6 +71,8 @@ export interface Site {
   free: (x: number, z: number) => boolean
   /** Whether a place lies in a gravel trap, where nobody may sit. */
   gravel?: (x: number, z: number) => boolean
+  /** How many metres a place lies behind the barrier beside the road, where people may watch. */
+  shielded?: (x: number, z: number) => number
   /** Balconies and roofs of the houses with real fronts, for people to stand on. */
   ledges?: readonly Ledge[]
   /** The same for something small, which may stand right beside a wall. */
@@ -89,7 +96,7 @@ export interface Own {
   /** Draws one building of the map, or says it has nothing special for it. */
   house?(site: Site, block: Block): boolean
   /** Mountains round the horizon, and how high they are at a compass bearing, from 0 to 1. */
-  mountains?: { list: readonly Range[]; share: (bearing: number) => number }
+  mountains?: { list: readonly Range[]; share: (bearing: number) => number; hazy?: boolean }
   /** Everything else that stands there, and what of it hangs in the air where cameras have to look past. */
   build?(site: Site): Span[]
   /** Solid things it builds that the map does not have, which trees and barriers keep clear of. */
@@ -98,6 +105,10 @@ export interface Own {
   dunes?(x: number, z: number, away: number, height: number): number
   /** Trees the map leaves out: where they stand, how big they are and what kind. */
   trees?(course: Course): Planted[]
+  /** Grass, flowers and thorn that grow wild beside the road. */
+  wild?(site: Site): Wild[]
+  /** Whether the woods of the map grow at a place, where the land has been cleared since. */
+  uncleared?(x: number, z: number): boolean
   /** Which board stands at a place by the road: a number from the list, null for a bare barrier, tyres, or undefined for the usual mix. */
   board?(lap: number, side: -1 | 1): number | 'tyres' | null | undefined
   /** Metres from the middle of the road to the barrier, where it does not stand at the usual distance. */
@@ -120,7 +131,7 @@ export interface Own {
   pits?(tools: PitTools): void
 }
 
-const OWN: Record<string, Own> = { baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, shanghai: SHANGHAI, silverstone: SILVERSTONE, 'spa-francorchamps': SPA, spielberg: SPIELBERG, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, zandvoort: ZANDVOORT }
+const OWN: Record<string, Own> = { austin: AUSTIN, baku: BAKU, melbourne: MELBOURNE, miami: MIAMI, 'monte-carlo': MONTE_CARLO, montreal: MONTREAL, monza: MONZA, shanghai: SHANGHAI, silverstone: SILVERSTONE, 'spa-francorchamps': SPA, spielberg: SPIELBERG, suzuka: SUZUKA, 'yas-marina-circuit': YAS_MARINA, hungaroring: HUNGARORING, zandvoort: ZANDVOORT }
 
 export const ownOf = (slug: string): Own | undefined => OWN[slug]
 

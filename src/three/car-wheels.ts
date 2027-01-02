@@ -129,28 +129,28 @@ const FACES = {
   plain: { front: (p) => cover(p) },
   // 2024 and 2025
   alpine24: {
-    front: (p) => { cover(p, GLOSS, '#c03a2c'); p.arcs(['#3f9bea', '#2c6fe4', '#2b45c8', '#3f86ea'], 0.44, 0.58, 1, 0.1) },
-    rear: (p) => { cover(p); p.arcs(['#f0689c', '#f57fb2'], 0.46, 0.58, 0.97, 0.12) },
+    front: (p) => { cover(p, GLOSS, '#c03a2c'); p.rainbow(['#4aa6f0', '#3f86ea', '#2b45c8', '#2f62dc'], 0.44, 0.59, 0.1); p.disc('#1a0c0b', 0.24); hub(p, '#d0402e') },
+    rear: (p) => { cover(p); p.arc('#f2759b', 0.46, 0.6, 0.12, 1.09) },
   },
   alpine25: { front: (p) => { cover(p, GLOSS, '#c3222a'); p.ring('#24262a', 0.44, 0.455) } },
-  aston24: { front: (p) => { cover(p, GLOSS, '#8b7b3c'); p.bars('#cfe04a', 8, 0.5, 0.67, 0.012, 0.019, 0.02) } },
+  aston24: { front: (p) => { cover(p, GLOSS, '#8b7b3c'); p.bars('#cfe04a', 8, 0.47, 0.67, 0.015, 0.025, 0.02) } },
   aston25: { front: (p) => { cover(p, GLOSS, '#8b7b3c'); p.bars('#d7ee2f', 7, 0.5, 0.8, 0.008, 0.034, 0.01); p.dots('#d7ee2f', 6, 0.17, 0.012) } },
-  ferrari24: { front: (p) => { cover(p, '#d3221f', '#c9b23a'); p.ring('#0b0c0d', 0.86, 0.9); p.ring('#f3df4a', 0.375, 0.395); p.ring('#f2efe6', 0.34, 0.36); p.disc('#101113', 0.34); hub(p, '#c9b23a'); p.dots('#5c0c0c', 12, 0.76, 0.02) } },
+  ferrari24: { front: (p) => { cover(p, '#d92b25', '#c9b23a'); p.ring('#0b0c0d', 0.82, 0.9); p.ring('#f0b43c', 0.385, 0.415); p.ring('#d92b25', 0.37, 0.385); p.ring('#f2efe6', 0.34, 0.37); p.disc('#101113', 0.34); hub(p, '#c9b23a'); p.dots('#5c0c0c', 12, 0.76, 0.02) } },
   ferrari25: { front: (p) => { cover(p, '#a3141d', '#c9b23a'); p.ring('#0b0c0d', 0.83, 0.9); p.ring('#ecc22c', 0.355, 0.38); p.disc('#101113', 0.355); hub(p, '#8c7a30'); p.dots('#4a0a0d', 12, 0.74, 0.02) } },
-  haas24: { front: (p) => { cover(p, GLOSS, '#a89a4a'); p.ring('#f6e3da', 0.46, 0.53); p.ring('#1a1b1d', 0.435, 0.46); p.ring('#e9d9d2', 0.42, 0.432); p.dots('#d32a22', 4, 0.495, 0.028, 0.06) } },
+  haas24: { front: (p) => { cover(p, GLOSS, '#a89a4a'); p.ring('#f6ebe6', 0.43, 0.505); p.ring('#1a1b1d', 0.505, 0.53); p.ring('#e9d9d2', 0.53, 0.545); p.dots('#d32a22', 4, 0.495, 0.028, 0.06) } },
   haas25: { front: (p) => { cover(p, GLOSS, '#8d9440'); p.ring('#ecdcd5', 0.46, 0.545); p.ring('#b3262b', 0.545, 0.556); p.ring('#e6e2dd', 0.255, 0.285); p.dots('#d32a22', 4, 0.5, 0.034, 0.02) } },
   // Four broad quarters round a bright yellow bowl.
   mclaren: { front: (p) => { cover(p, GLOSS, '#4a4b45'); p.arcs(['#e0483a', '#f0a53a', '#3f7fe0', '#2c9f56'], 0.42, 0.66, 0.9, 0.77, 8); p.ring('#101113', 0.39, 0.42); p.arc('#d4ee35', 0.24, 0.36, 0, 1); p.ring('#101113', 0.2, 0.25) } },
   mercedes24: { front: (p) => { cover(p, '#111214', '#1fae5f'); p.arc('#2fd07c', 0.16, 0.19, 0, 0.6) } },
   mercedes25: { front: (p) => { cover(p, '#111214', '#2bd653'); p.ring('#2bd653', 0.19, 0.225) }, rear: (p) => { cover(p, '#111214', '#111214'); p.arcs(['#2bd653'], 0.14, 0.24, 0.42, 0, 5); p.ring('#2bd653', 0.13, 0.16) } },
-  rb24: { front: (p) => { cover(p, GLOSS, '#c0352c'); p.ring('#f0483c', 0.9, 0.945) } },
+  rb24: { front: (p) => { cover(p, GLOSS, '#c0352c'); p.ring('#e0463e', 0.86, 0.905) } },
   racingbulls25: { front: (p) => { cover(p, GLOSS, '#7c1e1e'); p.ring('#24408e', 0.925, 0.955) } },
-  redbull24: { front: (p) => { cover(p, GLOSS, '#d6d23c'); p.ring('#e23a33', 0.89, 0.92); p.ring('#d6d23c', 0.19, 0.21) } },
+  redbull24: { front: (p) => { cover(p, GLOSS, '#d6d23c'); p.ring('#cf3a36', 0.855, 0.905); p.ring('#d6d23c', 0.19, 0.225) } },
   redbull25: { front: (p) => { cover(p, GLOSS, '#cfd638'); p.ring('#dc2a2e', 0.9, 0.93); p.ring('#dcea35', 0.225, 0.262) } },
   // Green blocks round the edge, and a dashed ring inside them.
-  sauber24: { front: (p) => { cover(p, GLOSS, '#d8d3cf'); green(p, '#25e03f') } },
+  sauber24: { front: (p) => { cover(p, GLOSS, '#d8d3cf'); green(p, '#0fd033'); p.disc('#101113', 0.36); p.ring('#d8d3cf', 0.19, 0.215); hub(p, '#5a3a36') } },
   sauber25: { front: (p) => { cover(p, GLOSS, '#d8322c'); green(p, '#2b9a3c'); p.ring('#d8322c', 0.17, 0.2) }, rear: (p) => { cover(p, GLOSS, '#d8322c') } },
-  williams24: { front: (p) => { cover(p, GLOSS, '#d8452c'); p.ring('#f3eef0', 0.55, 0.585) } },
+  williams24: { front: (p) => { cover(p, GLOSS, '#d8452c'); p.ring('#f3eef0', 0.53, 0.572); p.disc('#150a09', 0.23); hub(p, '#d8452c') } },
   williams25: { front: (p) => { cover(p, GLOSS, '#d92a1f'); p.ring('#dc2f23', 0.2, 0.27); beads(p, 16, 0.44, 0.6, ['#f1eef6']); p.word('YONDERLITH', '#f1eef6', 0.73, 0.13, 0, 0.62); p.word('YONDERLITH', '#f1eef6', 0.73, 0.13, 0.5, 0.62) } },
   // 2026
   alpine26: { front: (p) => { open(p, 7, 0, 0.055, 0.1); p.ring('#f394cd', 0.72, 0.86); hub(p, '#c6d42c') }, deep: 0.3 },
@@ -175,16 +175,32 @@ const FACES = {
   // Four broad gold arms over black.
   gold: { front: (p) => { cover(p, '#101113', '#c9b23a'); p.ring('#b9913f', 0.2, 0.52); p.bars('#b9913f', 4, 0.3, 0.8, 0.3, 0.38, 0.125); p.ring('#0b0c0d', 0.8, 0.9); p.ring('#b9913f', 0.9, 0.93); p.disc('#101113', 0.24); hub(p, '#c9b23a') } },
   skyblue: { front: (p) => { cover(p, '#7fc3d6', '#c9b23a'); p.ring('#0b0c0d', 0.86, 0.9); p.ring('#f3df4a', 0.375, 0.395); p.disc('#101113', 0.34); hub(p, '#c9b23a') } },
+  crimson: { front: (p) => { cover(p, '#1a0e11', '#c03a2c'); p.ring('#5c1220', 0.44, 0.59); p.disc('#120809', 0.24); hub(p, '#d0402e') } },
+  // A burnt orange cover that darkens inwards, with pale rings.
+  amber: { front: (p) => { cover(p, '#c8741c', '#8d5a1c'); p.ring('#e9a53a', 0.46, 0.62); p.ring('#f4e3bd', 0.84, 0.88); p.disc('#1b1009', 0.42); hub(p, '#8d5a1c') } },
+  rose: { front: (p) => { cover(p, GLOSS, '#c03a2c'); p.ring('#c02a33', 0.4, 0.68); p.word('WENDAROO', '#f1dfe2', 0.54, 0.13, 0, 0.5); p.word('WENDAROO', '#f1dfe2', 0.54, 0.13, 0.5, 0.5); p.disc('#1a0c0b', 0.24); hub(p, '#d0402e') } },
+  // Green out to the rim, broken by dark slots.
+  blaze: { front: (p) => { cover(p, GLOSS, '#5a3a36'); green(p, '#0fd033'); p.ring('#0fd033', 0.73, 0.89); p.arcs(['#101113'], 0.79, 0.85, 0.22, 0.05, 10); p.disc('#101113', 0.38); hub(p, '#5a3a36') } },
   pink: { front: (p) => { cover(p, '#efc9da', '#d9365a'); p.ring('#c9869f', 0.88, 0.92); p.dots('#8c4a6a', 12, 0.79, 0.018); p.ring('#e0607f', 0.2, 0.3) } },
   azure: { front: (p) => { cover(p, '#f1f1ef', '#c9b23a'); p.ring('#2a52cc', 0.8, 0.9); p.ring('#2a52cc', 0.36, 0.44); p.disc('#101113', 0.36); hub(p, '#c9b23a') } },
   silver: { front: (p) => { cover(p, '#e3e8f0', '#d9365a'); p.rainbow(['#8fd6ee', '#c4a3ee', '#f0c3dc', '#8fd6ee'], 0.86, 0.94); p.ring('#16181c', 0.2, 0.34); p.ring('#d9365a', 0.17, 0.2) } },
   rainbow: { front: (p) => { cover(p, GLOSS, '#4a4b45'); p.rainbow(['#e8412f', '#f2a53a', '#e8d84a', '#36b85a', '#3f86e6', '#8f5be0', '#e8412f'], 0.5, 0.78); p.ring('#dcea35', 0.2, 0.24) } },
   // Amber patches on brown-black.
-  tortoise: { front: (p) => { cover(p, '#1d130d', '#7c1e1e'); for (const [at, from, to, wide] of [[0.02, 0.5, 0.84, 0.07], [0.13, 0.34, 0.6, 0.06], [0.24, 0.55, 0.86, 0.05], [0.33, 0.36, 0.7, 0.07], [0.45, 0.6, 0.86, 0.08], [0.56, 0.36, 0.58, 0.07], [0.66, 0.5, 0.82, 0.05], [0.77, 0.34, 0.64, 0.06], [0.88, 0.58, 0.86, 0.07]]) { p.arc('#e08a2c', from, to, at, at + wide); p.arc('#c9661f', from + 0.08, to - 0.06, at + wide, at + wide * 1.6) } } },
+  tortoise: { front: (p) => { cover(p, '#1d130d', '#7c1e1e'); tortoise(p) } },
   pixel: { front: (p) => { cover(p, GLOSS, '#d8322c'); p.ring('#2fae2c', 0.42, 0.74); p.arcs(['#101113'], 0.66, 0.74, 0.5, 0, 14); p.arcs(['#101113'], 0.42, 0.48, 0.5, 0.03, 14); p.ring('#d8322c', 0.17, 0.2) } },
 } satisfies Record<string, { front: Face; rear?: Face; deep?: number }>
 export type WheelFace = keyof typeof FACES
 
+/** Ragged amber blots on a dark cover, each built from short pieces of ring that do not line up. */
+function tortoise(p: Pen) {
+  for (let i = 0; i < 11; i++) {
+    const [at, from] = [i / 11 + (i % 3) * 0.012, i % 2 ? 0.58 : 0.36]
+    for (let k = 0; k < 5; k++) {
+      const shift = Math.sin(i * 5.3 + k * 2.1) * 0.018
+      p.arc(k === 2 ? '#f09a3c' : '#e08a2c', from + k * 0.05, from + 0.056 + k * 0.05, at + shift, at + shift + 0.03 + 0.028 * Math.sin(1 + k * 0.75 + (i % 4) * 0.3))
+    }
+  }
+}
 function green(p: Pen, color: string) {
   p.ring(color, 0.42, 0.74)
   p.arcs(['#101113'], 0.62, 0.7, 0.42, 0.03, 10)
