@@ -111,6 +111,43 @@ float pools(float dry) {
 }
 `
 
+/**
+ * Asphalt beside the road, `off` metres from its middle: laid in lanes that follow it, no two quite alike, in the same
+ * grain as the road, with pairs of tyre marks here and there, each in a square of a grid that is turned by some angle.
+ */
+const ASPHALT = `
+float chance(vec2 n) { return fract(sin(dot(n, vec2(12.9898, 78.233))) * 43758.5453); }
+float skids(vec2 at, float size, float turn, float px) {
+  vec2 p = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * at / size;
+  vec2 cell = floor(p);
+  vec2 q = (fract(p) - 0.5) * size;
+  float a = (chance(cell) - 0.5) * 0.7;
+  q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
+  float across = q.y + q.x * q.x * (chance(cell + 3.1) - 0.5) * 0.02 - (chance(cell + 7.7) - 0.5) * size * 0.4;
+  float beside = abs(abs(across) - 0.8);
+  float reach = size * (0.16 + 0.2 * chance(cell + 1.3));
+  return clamp((0.15 + px * 0.5 - beside) / px, 0.0, 1.0) * min(1.0, 0.3 / px) * smoothstep(reach, reach * 0.55, abs(q.x)) * step(0.45, chance(cell + 5.9));
+}
+vec3 asphalt(vec3 color, vec2 at, float off) {
+  vec2 askew = mat2(0.788, -0.616, 0.616, 0.788) * at;
+  float stone = texture2D(tone, at.yx / 0.62 + 0.17).r;
+  float worn = texture2D(tone, askew / 3.7 + 0.4).a;
+  float patchy = texture2D(tone, at.yx / 9.7).a;
+  float broad = texture2D(tone, at / 57.0).a * 0.4 + texture2D(tone, askew / 71.0 + 0.2).a * 0.6;
+  float row = off / 3.7;
+  float px = max(fwidth(off), 0.001);
+  float wide = max(length(fwidth(at)), 0.001);
+  vec3 tar = color * (0.2 + 0.62 * texture2D(tone, at / 1.35).r + 0.34 * stone + 0.4 * texture2D(tone, askew / 2.3).b + 0.4 * smoothstep(0.78, 0.95, stone));
+  tar *= (0.86 + 0.12 * patchy + 0.16 * worn) * (0.84 + 0.32 * chance(vec2(floor(row), 4.0)));
+  // Lamps light it in wide soft pools.
+  tar *= 0.7 + 0.62 * smoothstep(0.3, 0.7, broad);
+  float seam = (0.5 - abs(fract(row) - 0.5)) * 3.7;
+  tar *= 1.0 - 0.5 * clamp((0.06 + px * 0.5 - seam) / px, 0.0, 1.0) * min(1.0, 0.12 / px + 0.15);
+  tar *= 1.0 - 0.6 * min(1.0, skids(at, 31.0, 0.5, wide) + skids(at, 43.0, 2.0, wide) + 0.7 * skids(at, 37.0, 1.2, wide));
+  // Sand blows over it in places.
+  return mix(tar, vec3(0.13, 0.1, 0.066), 0.05 * smoothstep(0.5, 0.8, patchy * 0.6 + broad * 0.4));
+}`
+
 /** Adds the shared ground shading to a material. `paint` sets diffuseColor, gloss, still and slopes. `sheen` is how much a dry surface shines, from 0 to 1, `dim` how much of the light it shines with gets there, and `gleam` what it mirrors besides. */
 export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?: string; vertex?: string; head?: string; paint: string; sheen?: number; dim?: string; gleam?: string }, uniforms: Record<string, { value: unknown }> = {}, options: THREE.MeshStandardMaterialParameters = {}) {
   const material = new THREE.MeshStandardMaterial({ roughness: 1, ...options })
@@ -148,11 +185,11 @@ export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?
 /** `over` has the colours one circuit lays over its land. */
 export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
   const c = (hex: string) => ({ value: new THREE.Color(hex) })
-  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue} ${!!over} ${!!place.wild} ${!!place.woods} ${!!place.groomed} ${place.slabs ?? ''}`, {
+  return groundMaterial(look, `land ${place.land} ${!!place.quay} ${!!place.avenue} ${!!over} ${!!place.wild} ${!!place.woods} ${!!place.groomed} ${place.slabs ?? ''} ${!!place.tarred} ${place.afar ?? ''}`, {
     vertexHead: 'attribute float away;\nattribute float brink;\nvarying float vAway;\nvarying float vBrink;',
     // Only the strip beside the road has a brink: 1 at the edge of the tarmac or kerb, and 0 five metres out.
     vertex: 'vAway = away;\nvBrink = brink;',
-    head: 'varying float vAway;\nvarying float vBrink;\nuniform vec3 open;\nuniform vec3 strip;\nuniform vec3 stony;\nuniform vec3 seenAs;\nuniform float painted;\nuniform vec3 paintA;\nuniform vec3 paintB;\nuniform vec3 wild;\nuniform vec3 woods;' + (over ? '\nuniform sampler2D over;\nuniform vec4 overArea;' : ''),
+    head: 'varying float vAway;\nvarying float vBrink;\nuniform vec3 open;\nuniform vec3 strip;\nuniform vec3 stony;\nuniform vec3 seenAs;\nuniform float painted;\nuniform vec3 paintA;\nuniform vec3 paintB;\nuniform vec3 wild;\nuniform vec3 woods;' + (over ? '\nuniform sampler2D over;\nuniform vec4 overArea;' : '') + (place.tarred ? ASPHALT : ''),
     paint: `
       ${place.quay ? '// The land ends at the quay.\n      if (zone.r > 0.5 && zone.g > 0.5) discard;' : ''}
       vec2 at = vWorld.xz;
@@ -214,6 +251,10 @@ export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
         land = mix(land, masonry, steep);
         gloss = mix(0.92, 0.36, wet);
         still = pools(1.0) * 0.8 * (1.0 - steep);`}
+      float lit = smoothstep(lamplit.x, lamplit.y, vAway);
+      ${place.afar ? `// Slopes further out that face the circuit still catch some of the light.
+      vec2 facing = (vec4(normalize(vNormal), 0.0) * viewMatrix).xz;
+      lit = max(lit, ${place.afar.toFixed(2)} * max(0.0, dot(facing, normalize(area.xy + area.zw * 0.5 - at))) * smoothstep(420.0, 80.0, vAway));` : ''}
       float edge = (near2.a - 0.5) * 0.24 + (near1.b - 0.5) * 0.12;
       float bed = smoothstep(0.42, 0.56, zone.r + edge);
       vec3 pebbles = ${place.land === 'city'
@@ -283,11 +324,17 @@ export function landMaterial(look: GroundLook, place: Place, over?: Painted) {
         ${place.groomed ? `// Only what has the colour of sand is raked.
         float sandy = hue.r / max(hue.b, 0.001);
         hue *= mix(1.0, furrow, smoothstep(1.4, 1.5, sandy) * smoothstep(2.6, 2.2, sandy));` : ''}
+        ${place.tarred ? `// What is dark and grey is asphalt, which the masts round it light further out than the sand.
+        float most = max(coat.r, max(coat.g, coat.b)) / max(coat.a, 0.01);
+        float least = min(coat.r, min(coat.g, coat.b)) / max(coat.a, 0.01);
+        float laidTar = smoothstep(0.24, 0.2, most) * smoothstep(0.045, 0.025, most - least) * hold;
+        if (laidTar > 0.0) hue = mix(hue, asphalt(pow(coat.rgb / max(coat.a, 0.01), vec3(2.2)), at, vAway), laidTar);
+        lit = mix(lit, smoothstep(125.0, 45.0, vAway), laidTar);` : ''}
         land = mix(land, hue, hold * 0.93);
         slopes *= 1.0 - 0.6 * hold;` : ''}
       // Leaf litter under the trees shows through where it is always shaded.
       land *= 1.0 - 0.34 * wet;
-      diffuseColor.rgb = land * vColor.rgb * mix(1.0, mix(lamplit.z, 1.0, smoothstep(lamplit.x, lamplit.y, vAway)), night);`,
+      diffuseColor.rgb = land * vColor.rgb * mix(1.0, mix(lamplit.z, 1.0, lit), night);`,
     dim: 'mix(1.0, smoothstep(lamplit.x, lamplit.y, vAway), night * step(lamplit.z, 0.04))',
   }, { open: c(place.ground), strip: c(place.verge), stony: c(place.stones ?? (place.land === 'grass' ? '#a89878' : '#a08a66')), seenAs: c(place.seen ?? '#ffffff'), ...(place.wild && { wild: c(place.wild) }), ...(place.woods && { woods: c(place.woods) }), painted: { value: place.runoff ? 1 : 0 }, paintA: c(place.runoff?.[0] ?? '#000'), paintB: c(place.runoff?.[1] ?? '#000'), ...(over && { over: { value: over.texture }, overArea: { value: over.area } }) }, { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
 }

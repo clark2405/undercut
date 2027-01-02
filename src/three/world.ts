@@ -25,7 +25,7 @@ import { raceStands } from './race-stands'
 import { addRoadside, lower } from './roadside'
 import { random } from './textures'
 import type { Theme } from './theme'
-import { beads, halos, lit } from './evening'
+import { beads, halos, lampMaterial, lit } from './evening'
 import { wildMesh } from './wild'
 
 /** Land drawn beyond the outermost bits of track, in metres. */
@@ -329,7 +329,7 @@ export class World {
     if (crowd) [this.sitting, crowd.customDepthMaterial] = [seated(crowd.geometry), crowdShadow()]
     const people = crowd && new Onlookers(crowd.geometry, night, this.place.fans)
     if (landmark) this.put(landmark, false)
-    if (glows.length) this.object.add((this.halos = halos(glows)))
+    if (glows.length) this.object.add((this.halos = halos(glows, own?.lofty)))
     if (small.length) this.object.add((this.beads = beads(small)))
     if (night) for (const lights of [this.halos, this.beads]) if (lights) lights.material.opacity = 0.9
     if (!shell.empty) this.add(shell, (this.shell = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6 })))
@@ -340,7 +340,7 @@ export class World {
       dressed.meshes.forEach((mesh, i) => eye.add(this.put(mesh, i === 0)))
       this.object.add(eye)
     }
-    this.add(lamps, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), false)
+    this.add(lamps, lampMaterial(own?.lofty), false)
     this.add(signs, new THREE.MeshStandardMaterial({ map: signTexture(course.replay.meta.corners.map((c) => c.n)), roughness: 0.6 }), false)
     if (!wire.empty) this.put(fenceMesh(wire, theme, !!own?.curved), false)
 

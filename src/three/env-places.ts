@@ -73,6 +73,10 @@ export interface Place {
   crowns?: number
   /** What the red, green and blue of the leaves near the circuit are multiplied by. */
   leaves?: readonly [number, number, number]
+  /** The dark grey in the colours laid over its land is asphalt, with the seams and tyre marks of a road. */
+  tarred?: boolean
+  /** How much light slopes beyond the lamps of a night race catch where they face the circuit, for each metre they fall. */
+  afar?: number
   /** What the ground on high land further off is multiplied by, where woods cover it. */
   slopes?: string
   /** Colour of far hills. */
@@ -200,7 +204,7 @@ const PLACES: Record<string, Partial<Place> & { like: Place }> = {
   madring: { like: CITY, ground: '#77715e', verge: '#5d5c57', trees: [['pine', 0.5], ['broadleaf', 0.5]], hills: [[0, 360, 20], [330, 100, 120]] },
   // A paved promenade between the lagoon and the Red Sea, not open desert.
   jeddah: { like: CITY, quay: true, avenue: 15, trees: [['palm', 1]], ground: '#7b7061', verge: '#5b5a57', walls: PARK.walls, paint: DESERT.paint, hills: [[0, 360, 4]], far: DESERT.far },
-  sakhir: { like: DESERT, tar: '#353436', ground: '#7e6645', verge: '#756043', trees: [['broadleaf', 0.68], ['date', 0.32]], crowns: 0.46, leaves: [1.05, 0.82, 0.62], far: '#6d5636', fans: { colors: ['#f1efe9'], share: 0.25 } },
+  sakhir: { like: DESERT, tar: '#302f31', tarred: true, afar: 1.3, seen: '#b8946a', ground: '#7e6645', verge: '#756043', trees: [['broadleaf', 0.68], ['date', 0.32]], crowns: 0.46, leaves: [1.05, 0.82, 0.62], far: '#6d5636', fans: { colors: ['#f1efe9'], share: 0.25 } },
   lusail: { like: DESERT },
   // Many men wear the long white shirt of the Gulf.
   'yas-marina-circuit': { fans: { colors: ['#f1efe9'], share: 0.3 }, quay: true, like: DESERT, runoff: ['#1c5f96', '#5d8fb0'], hills: [[0, 360, 4]] },

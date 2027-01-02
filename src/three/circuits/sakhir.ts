@@ -31,14 +31,14 @@ const SANDY: readonly Band[] = [
   band(R, [50.5, 8, 15], [51.4, 8, 20], [53, 8, 16.5], [62.6, 8, 15.5]),
   band(R, [68, 8, 20], [68.6, 8.4, 26], [70, 8.4, 24], [71.5, 8.4, 20], [72.5, 8.4, 22], [74, 8.4, 22], [75, 8, 20], [76.4, 8, 20], [77.5, 8, 11]),
   band(R, [79.6, 8, 11], [80.4, 8, 18], [87.6, 8, 17]), band(R, [88.9, 8, 18], [89.7, 8, 20], [90.2, 9, 27], [91.5, 9, 25], [92, 8, 26], [93.5, 8, 16], [94.5, 8, 11]),
-  band(L, [16.8, 8, 10], [17.3, 8.2, 30], [18.4, 8.4, 37], [19.5, 8.4, 28], [21.1, 8.4, 18], [22, 8.4, 15], [27, 8, 14]),
+  band(L, [16.8, 8, 10], [17, 11, 18], [17.4, 18, 30.6], [18, 25, 34.5], [18.4, 24.4, 37], [18.7, 24, 34.5], [19.2, 16, 30.5], [19.6, 10, 27.4], [19.7, 8.4, 26.7], [21.1, 8.4, 18], [22, 8.4, 15], [27, 8, 14]),
   band(L, [33, 8, 42], [33.5, 8, 22], [33.8, 8, 9]),
   band(L, [42.2, 9, 20], [42.8, 8.4, 25], [43.6, 8.4, 24], [44.6, 8.4, 16], [49.4, 8.4, 16], [49.9, 8, 13]),
   band(L, [50.6, 8, 14], [51, 8, 18], [62.5, 8, 16], [63.9, 8, 14], [66, 8.4, 20], [67.5, 8.4, 14], [67.9, 8, 10]),
   band(L, [75.7, 8, 12], [76, 8.4, 25], [77.5, 8.4, 24], [79, 8.4, 15], [80.5, 8.4, 18], [82, 8.4, 14], [87.9, 8, 14]),
   band(L, [91, 14, 30], [91.4, 14, 62], [92, 11, 50], [92.8, 8.4, 35], [93.5, 8.4, 20], [94.5, 8, 12], [95.2, 8, 9]),
 ]
-/** The two lenses of tarmac beside the road after turn 2. */
+/** The two lenses of tarmac beside the road after turn 2. The sand begins behind them. */
 const LENSES: readonly Band[] = [band(L, [17, 8.4, 11], [17.4, 8.4, 18], [18, 8.4, 25], [18.7, 8.4, 24], [19.2, 8.4, 16], [19.6, 8.4, 10])]
 /** Green paint beside the straight and round turn 1. */
 const GREENS: readonly Band[] = [
@@ -76,7 +76,7 @@ const PANEL: readonly Pair[] = [[20, -823], [18.5, -792], [-1.5, -792], [-1.5, -
 const PAINT: Paint[] = [
   ...areasOf(SAKHIR_LAND).map((p) => ({ ...p, strength: 0.95 })),
   ...SANDY.map((b): Paint => ({ color: CREAM, soft: false, band: b })),
-  ...LENSES.map((b): Paint => ({ color: '#232527', soft: false, band: b })),
+  ...LENSES.map((b): Paint => ({ color: '#2a2a2c', soft: true, band: b })),
   ...GREENS.map((b): Paint => ({ color: GREEN, soft: false, band: b })),
   ...facets(),
   ...([['#a8323a', 6.3, 6.8], ['#cfd0cc', 6.8, 7.2], ['#a8323a', 7.2, 7.7]] as const).map(([color, a, b]): Paint => ({ color, soft: false, band: band(R, [0, a, b], [4, a, b], [7.4, a + 0.3, b + 0.2]) })),
@@ -176,7 +176,7 @@ function ridge(site: Site) {
 }
 
 /** A board across the road on two towers of open steel, in one colour or in two halves. */
-function sign(site: Site, lap: number, text: string, colors: readonly [string, string], low: number, tall: number, foot?: number): Span {
+function sign(site: Site, lap: number, text: string, colors: readonly [string, string], low: number, tall: number, foot?: number): Span[] {
   const { left, right } = site.course.edges((((lap / 100) % 1) + 1) % 1)
   const k = frame(site, lap)
   const [a, b] = [-left - 5, foot ?? right + 5]
@@ -195,7 +195,13 @@ function sign(site: Site, lap: number, text: string, colors: readonly [string, s
   const size = Math.min(tall * 0.5, (b - a) / 2 / (text.length * 0.95))
   for (const s of [-1, 1]) for (const c of [(a + m) / 2, (m + b) / 2]) write(site, text, size, '#f0f1f0', (u, v) => k.at([c + u * s, low + tall * 0.26 + v, s * 0.48]))
   const [p, q] = [k.at([a, 0, 0]), k.at([b, 0, 0])]
-  return { a: new THREE.Vector2(p[0], p[2]), b: new THREE.Vector2(q[0], q[2]), wide: 2, low: p[1] + low - 0.1, high: p[1] + low + tall + 0.1 }
+  const across = (from: number, to: number, under: number): Span => {
+    const [c, d] = [from, to].map((f) => new THREE.Vector2(p[0] + (q[0] - p[0]) * f, p[2] + (q[2] - p[2]) * f))
+    return { a: c, b: d, wide: 2, low: p[1] + under - 0.1, high: p[1] + low + tall + 0.1 }
+  }
+  // A camera right behind a tower would see nothing but steel.
+  const thick = 1 / (b - a)
+  return [across(0, 1, low), across(-thick, thick, -1), ...(foot ? [] : [across(1 - thick, 1 + thick, -1)])]
 }
 
 const LAMP = new THREE.Color('#fff3dc').multiplyScalar(4)
@@ -363,12 +369,12 @@ function build(site: Site): Span[] {
     ...sails(site, main(), { bays: 7, front: 16, back: 15, from: -0.16, to: 1.55 }),
     ...sails(site, east(), { bays: 5, front: 15, back: 14, from: -0.16, to: 1.65 }),
     ...ROOFED.flatMap(({ line, side, bays, lift }) => plates(site, front(line, 17, side), bays, 12.6 + lift)),
-    sign(site, 4.9, 'HALVERIC', [NAVY, NAVY], 6.6, 1.9, 8.2),
-    sign(site, 21.1, 'KYRVANTA', [YELLOW, YELLOW], 6.6, 1.9),
-    sign(site, 30.3, 'HALVERIC', [NAVY, NAVY], 6.6, 1.5),
-    sign(site, 43.2, 'HALVERIC', [NAVY, NAVY], 6.6, 1.5),
-    sign(site, 56.7, 'CALDRIVO', [TEAL, '#1a57a8'], 6.2, 4),
-    sign(site, 67.7, 'HALVERIC', [NAVY, NAVY], 6.6, 1.5),
+    ...sign(site, 4.9, 'HALVERIC', [NAVY, NAVY], 6.6, 1.9, 8.2),
+    ...sign(site, 21.1, 'KYRVANTA', [YELLOW, YELLOW], 6.6, 1.9),
+    ...sign(site, 30.3, 'HALVERIC', [NAVY, NAVY], 6.6, 1.5),
+    ...sign(site, 43.2, 'HALVERIC', [NAVY, NAVY], 6.6, 1.5),
+    ...sign(site, 56.7, 'CALDRIVO', [TEAL, '#1a57a8'], 6.2, 4),
+    ...sign(site, 67.7, 'HALVERIC', [NAVY, NAVY], 6.6, 1.5),
     ...arms(site),
     ...masts(site),
     ...wheel(site, -150, -42, 1, 0),
@@ -519,6 +525,7 @@ function rail(site: Site) {
 
 export const SAKHIR: Own = {
   paint: PAINT, stands, house, build, solids: hallSolids, trees, board, wall, pits, dunes,
+  lofty: true,
   bare: [...SANDY, ...LENSES, ...GREENS],
   fenced: (lap, side) => (side === L && (lap > 97 || lap < 13)) || (side === R && lap > 50 && lap < 62),
   concrete: '#b5afa2',

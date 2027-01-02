@@ -105,13 +105,30 @@ export function beads(list: readonly (readonly [number, number, number, string])
 /** How far such lamps are lit when it is this dark, from 0 to 1: from soon after sunset until the sky has gone. */
 export const lit = (dark: number) => Math.min(1, Math.max(0, (dark - 0.5) / 0.35))
 
+/** `dazzle` is 1 for what stands close to a camera that is about as high up, as the helicopter is beside a mast. */
+const softened = (shader: { vertexShader: string }, then: string) => {
+  shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', `vec3 from = cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz;
+    float dazzle = smoothstep(130.0, 70.0, length(from)) * smoothstep(-16.0, -6.0, from.y);
+    ${then}
+    #include <fog_vertex>`)
+}
+
+/** What lamps are drawn with. Where they are `lofty`, the white ones lose their glare close to the helicopter. */
+export function lampMaterial(lofty = false) {
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })
+  if (lofty) material.onBeforeCompile = (shader) => softened(shader, 'if (min(vColor.r, vColor.b) > 2.0) vColor.rgb *= 1.0 - 0.68 * dazzle;')
+  return material
+}
+
 /** The glow round banks of lamps, which grows as it gets dark: one soft disc each, all drawn in one go. */
-export function halos(at: readonly (readonly [number, number, number])[]) {
+export function halos(at: readonly (readonly [number, number, number])[], lofty = false) {
   const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at.flat(), 3))
   const material = new THREE.PointsMaterial({ ...glowing, map: disc('255, 246, 226', [[0, 1], [0.12, 0.6], [0.3, 0.2], [0.6, 0.05], [1, 0]]), size: 15, opacity: 0.3 })
   // Right beside a camera one would cover the picture, so there it grows no further.
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', 'gl_PointSize = min(gl_PointSize, scale * 0.8);\n#include <logdepthbuf_vertex>')
+    if (lofty) softened(shader, 'gl_PointSize = mix(gl_PointSize, 1.0, dazzle);')
   }
+  if (lofty) material.customProgramCacheKey = () => 'lofty halos'
   return new THREE.Points(geometry, material)
 }

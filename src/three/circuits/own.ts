@@ -136,6 +136,8 @@ export interface Own {
   arm?: -1 | 1
   /** It hangs up its own lamps over the road, so no floodlight masts stand there. */
   hung?: boolean
+  /** Its lamps hang as high as the helicopter flies, and must not dazzle it when it passes close to one. */
+  lofty?: boolean
   /** An island that the map shows as open water, where trees may stand: its middle, and half its width and length. */
   island?: readonly [x: number, z: number, wide: number, long: number]
   /** Colour of the covers over its walls of tyres, or the two that take turns there. */
