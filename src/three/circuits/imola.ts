@@ -475,8 +475,8 @@ const WOODS: Wood[] = [
 const BELTS: readonly (readonly [from: number, to: number, side: -1 | 1, offs: readonly number[], gap: number, kinds: readonly Planted[3][]])[] = [
   [10.2, 17.3, R, [19, 27], 9, ['broadleaf']], [10.4, 15.8, L, [19], 10, ['broadleaf', 'oak', 'broadleaf', 'umbrella']], [10.4, 17.2, L, [27], 10, ['broadleaf', 'oak', 'broadleaf', 'umbrella']], [24.9, 30.4, R, [19, 27, 35], 9, ['broadleaf']], [22.6, 24.4, L, [34, 42], 9, ['broadleaf', 'pine']],
   [57.6, 59.4, R, [19, 27], 9, ['broadleaf', 'broadleaf', 'pine']], [64.9, 66.6, R, [27], 13, ['broadleaf', 'oak']], [69.6, 71.4, R, [30], 13, ['broadleaf', 'oak']], [69.6, 71.6, L, [28, 36], 11, ['broadleaf', 'umbrella']],
-  // Further back where the stairs of a footbridge stand.
-  [66.6, 69.6, R, [33], 12, ['broadleaf', 'oak']], [66.9, 69.6, L, [32, 40], 11, ['broadleaf', 'umbrella']], [76.4, 84.6, L, [19, 27], 10, ['broadleaf', 'oak']], [76.4, 84.2, R, [20], 12, ['broadleaf', 'cypress', 'oak']],
+  // Further back where the stairs of a footbridge stand, and with a clearing for a camera along the way to the last corners.
+  [66.6, 69.6, R, [33], 12, ['broadleaf', 'oak']], [66.9, 69.6, L, [32, 40], 11, ['broadleaf', 'umbrella']], [76.4, 84.6, L, [19, 27], 10, ['broadleaf', 'oak']], [76.4, 80.2, R, [20], 12, ['broadleaf', 'cypress', 'oak']], [81.8, 84.2, R, [20], 12, ['broadleaf', 'cypress', 'oak']],
   [48.6, 50.8, R, [19, 28], 9, ['broadleaf', 'umbrella', 'pine']], [49, 50.6, L, [20, 28], 11, ['broadleaf', 'oak']],
 ]
 const within = (pts: readonly number[], x: number, z: number) => {
