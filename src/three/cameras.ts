@@ -161,7 +161,7 @@ export class Cameras {
     }
     share(options)
     // Between tall trees or close to a bridge, one low beside the road will do that sees along its middle.
-    if (!indoors) share([...left].flatMap((i) => this.low(from + ((i + 0.5) / SLOTS) * long)).map((spot) => {
+    if (!indoors) share([...left].flatMap((i) => this.low(from + ((i + 0.5) / SLOTS) * long).filter((spot) => !this.world.blocked(spot.x, spot.z) && !this.world.walled(spot, points[i * 2 + 1][0]))).map((spot) => {
       const clear = points.map(([p]) => p.distanceTo(spot) > 9 && p.distanceTo(spot) < 110 && !this.world.covers(spot, p) && !this.world.hides(spot, p) && !this.buried(spot, p))
       return { spot, seen: targets.map((_, i) => Number(clear[i * 2] && clear[i * 2 + 1] && clear[i * 2 + 2])) }
     }))
