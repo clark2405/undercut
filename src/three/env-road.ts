@@ -493,11 +493,14 @@ function pitRoad(course: Course, strip: Strip, gpsLane: THREE.Vector2[], road: S
   }
 }
 
-export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunnels: THREE.Vector2[] = [], lanes: THREE.Vector2[] = []) {
+export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunnels: THREE.Vector2[] = [], lanes: THREE.Vector2[] = [], odd = new THREE.Vector2(-9, -9)) {
   const kerb = [0, 1, 2, 3].map((i) => new THREE.Color(place.kerb[i % place.kerb.length]))
   const uniforms = {
     kerbs: { value: kerb },
     tints: { value: place.kerb.length },
+    /** Where the kerbs have two colours of their own, in metres of the lap. */
+    odd: { value: odd },
+    odds: { value: [0, 1].map((i) => new THREE.Color(place.odd?.colors[i] ?? '#ffffff')) },
     // City streets are older and lighter than race tracks.
     glow: { value: theme.walls && theme.sky === 'night' ? 0.035 : 0 },
     /** Where the road runs under lamps, in metres of the lap. */
@@ -515,6 +518,8 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
       varying vec3 vKind;
       uniform vec3 kerbs[4];
       uniform float tints;
+      uniform vec2 odd;
+      uniform vec3 odds[2];
       uniform vec3 tar;
       uniform float glow;
       uniform float mended;
@@ -630,6 +635,10 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
         float part = fract(count);
         vec3 block = mix(tooth(floor(count)), tooth(floor(count) + 1.0), smoothstep(1.0 - min(soft, 0.5), 1.0, part));
         vec3 blend = (tints > 2.5 ? (kerbs[0] + kerbs[1] + kerbs[2]) / 3.0 : (kerbs[0] + kerbs[1]) * 0.5);
+        if (along > odd.x && along < odd.y) {
+          block = mix(odds[0], odds[1], step(1.0, mod(count, 2.0)));
+          blend = (odds[0] + odds[1]) * 0.5;
+        }
         block = mix(block, blend, smoothstep(0.6, 1.6, soft));
         // Some wear the colours of a flag from one end to the other, green beside the road and red beside the grass.
         if (vRoad.w > 6.5) {

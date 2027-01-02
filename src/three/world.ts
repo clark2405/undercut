@@ -263,7 +263,7 @@ export class World {
       return line.some((_, i) => i % 2 === 0 && Math.hypot(line[i] / 10 - c.x, -line[i + 1] / 10 - c.z) < 45)
     })
     this.decks = addFootbridges(near, lamps, slug, course, bright, crossed)
-    if (this.place.quay) addQuays(town, this.water, course)
+    if (this.place.quay) addQuays(town, this.water, course, theme.spill)
     this.spans.push(...addYachts(town, lamps, this.water, course, mooringsOf(slug), bright, night, stands.map((s) => s.block.pts), seats))
     for (const pts of (far?.pools ?? []).map(outline)) if (pts.length > 2 && !under(pts[0].x, pts[0].y)) this.pool(town, pts, bright)
 
@@ -315,7 +315,7 @@ export class World {
     const hidden = (x: number, y: number, z: number) => this.strip.covers(x, y, z)
     const coats = sharp.length ? paintGeometry(course, sharp, [{ g: verge }, { g: plain, hidden }, ...(bank ? [{ g: bank, hidden }] : [])], this.strip.all.length) : null
     if (coats) this.add(coats, paintMaterial(this.look), false)!.renderOrder = -1
-    this.add(road, roadMaterial(this.look, this.place, theme, this.tunnels.list.map((t) => new THREE.Vector2(t.from, t.to).multiplyScalar(course.length)), (this.place.lanes ?? []).map((l) => new THREE.Vector2(...l).multiplyScalar(course.length))), false)
+    this.add(road, roadMaterial(this.look, this.place, theme, this.tunnels.list.map((t) => new THREE.Vector2(t.from, t.to).multiplyScalar(course.length)), (this.place.lanes ?? []).map((l) => new THREE.Vector2(...l).multiplyScalar(course.length)), this.place.odd && new THREE.Vector2(...this.place.odd.laps).multiplyScalar(course.length)), false)
     const sea = waterMesh(this.water, beyond.sea, square, this.look, theme, this.clock, this.place.water)
     if (sea) this.put(sea, false)
 

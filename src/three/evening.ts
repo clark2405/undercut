@@ -108,5 +108,10 @@ export const lit = (dark: number) => Math.min(1, Math.max(0, (dark - 0.5) / 0.35
 /** The glow round banks of lamps, which grows as it gets dark: one soft disc each, all drawn in one go. */
 export function halos(at: readonly (readonly [number, number, number])[]) {
   const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at.flat(), 3))
-  return new THREE.Points(geometry, new THREE.PointsMaterial({ ...glowing, map: disc('255, 246, 226', [[0, 1], [0.12, 0.6], [0.3, 0.2], [0.6, 0.05], [1, 0]]), size: 15, opacity: 0.3 }))
+  const material = new THREE.PointsMaterial({ ...glowing, map: disc('255, 246, 226', [[0, 1], [0.12, 0.6], [0.3, 0.2], [0.6, 0.05], [1, 0]]), size: 15, opacity: 0.3 })
+  // Right beside a camera one would cover the picture, so there it grows no further.
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', 'gl_PointSize = min(gl_PointSize, scale * 0.8);\n#include <logdepthbuf_vertex>')
+  }
+  return new THREE.Points(geometry, material)
 }

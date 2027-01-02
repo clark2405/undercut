@@ -31,12 +31,13 @@ export function builtMaterial(theme: Theme, wet: { value: number }) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { layers, lamps, even, wet })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float kind;\nvarying float vLayer;\nvarying vec2 vWall;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = kind;\nvWall = uv;')
+      .replace('#include <common>', '#include <common>\nattribute float kind;\nvarying float vLayer;\nvarying vec2 vWall;\nvarying float vHigh;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = kind;\nvWall = uv;\nvHigh = (modelMatrix * vec4(position, 1.0)).y;')
     shader.fragmentShader = undersides(shader.fragmentShader)
       .replace('#include <common>', `#include <common>
         varying float vLayer;
         varying vec2 vWall;
+        varying float vHigh;
         uniform highp sampler2DArray layers;
         uniform float lamps;
         uniform float even;
@@ -51,6 +52,16 @@ export function builtMaterial(theme: Theme, wet: { value: number }) {
         // Paint colours the walls and not the glass, and walls are darker near the ground.
         diffuseColor.rgb = wall.rgb * mix(vColor.rgb, vec3(1.0), pane * homes);
         diffuseColor.rgb *= mix(1.0, 0.6 + 0.4 * smoothstep(-0.05, 0.4, vWall.y), homes);
+        // Lamps that only light the road leave the upper floors in the dark.
+        if (even < 0.2) diffuseColor.rgb *= mix(1.0, mix(1.0, 0.5, smoothstep(8.0, 36.0, vHigh)), homes);
+        // At night a big screen shows a lit road and a car under a black sky.
+        if (which == 14.0 && lamps > 2.0 && pane > 0.5) {
+          vec2 shown = vWall - vec2(0.55, 0.2);
+          float road2 = step(abs(wall.r - wall.g), 0.03);
+          wall.rgb = vWall.y > 0.56 ? mix(vec3(0.012, 0.01, 0.03), vec3(0.9, 0.85, 0.7), step(0.88, roll(floor(vWall * vec2(34.0, 30.0)))) * step(vWall.y, 0.7)) * vec3(0.3, 0.27, 0.22) : road2 > 0.5 ? vec3(0.085, 0.088, 0.098) * (0.8 + 0.5 * vWall.y) : vec3(0.008, 0.016, 0.012);
+          if (abs(shown.x) < 0.085 && abs(shown.y) < 0.055) wall.rgb = shown.y > 0.015 ? vec3(0.006) : vec3(0.3, 0.012, 0.01);
+          diffuseColor.rgb = wall.rgb;
+        }
         // From behind, a board is bare metal and not a name in mirror writing.
         vec2 across = dFdx(vWall), upward = dFdy(vWall);
         float board = step(${BOARDS}, which) * step(0.0, across.x * upward.y - across.y * upward.x);
@@ -71,7 +82,7 @@ export function builtMaterial(theme: Theme, wet: { value: number }) {
         float floors2 = step(0.86 - 0.36 * roll(vec2(own, 5.0)), level2);
         float stretch = step(0.24, roll(vec2(floor(room.x / 3.0 + level2 * 3.0), room.y + own)));
         float rows2 = floors2 * mix(stretch, 0.76, smoothstep(0.1, 0.5, fwidth(vWall.x) * 1.4)) * (0.3 + 0.7 * level2) * (0.55 + 0.45 * mix(roll(mod(room, 512.0) + 9.0), 0.5, blur));
-        vec3 lamp = mix(vec3(1.0, 0.68, 0.34), vec3(0.62, 0.82, 1.0), office * step(0.62, roll(vec2(own, 9.0))));
+        vec3 lamp = mix(vec3(1.0, 0.68, 0.34), vec3(0.62, 0.82, 1.0), office * step(even < 0.2 ? 0.3 : 0.62, roll(vec2(own, 9.0))));
         lamp = mix(lamp, vec3(1.0, 0.84, 0.62), 0.5 * roll(vec2(own, room.y + 3.0)));
         // Ceilings are lit and floors are not, and blinds hang at different heights.
         vec2 inside2 = fract(vWall * vec2(4.0, 2.0));

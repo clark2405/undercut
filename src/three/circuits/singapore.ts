@@ -11,7 +11,7 @@ import { random } from '../textures'
 import { areasOf, treesOf } from './land'
 import { type Flat, lettering } from './lettering'
 import type { Grandstand, Own, Paint, Planted, Site } from './own'
-import { band, bed, front, grandstand, kitAt, L, lay, marquee, type Pair, R, ribbon, type Seating, upright, write } from './parts'
+import { band, bed, block, front, grandstand, kitAt, L, lay, marquee, type Pair, R, ribbon, type Seating, upright, write } from './parts'
 import { people as standing } from './fixtures'
 import { behind, crossing, screen, solid } from './pieces'
 import { SINGAPORE_LAND } from './singapore-land'
@@ -54,7 +54,8 @@ const STANDS: (Seats & { from: number; to: number; side: -1 | 1; away: number })
   { from: 50.7, to: 52.3, side: L, away: 6, tiers: [deck(9, 4, 1.4), deck(10, 5.4, 1.2)], full: 0.9, seed: 7, seats: padang },
   // Beside Esplanade Drive, yellow in front and red behind.
   { from: 68.3, to: 71.4, side: L, away: 6, tiers: [deck(5, 1.7, 1), deck(9, 4.4, 1, 2.4)], full: 0.82, seed: 8, seats: (_, row, tier) => (tier || row > 0.75 ? '#b3202c' : MUSTARD) },
-  { from: 80.2, to: 85.4, side: R, away: 6, tiers: [deck(12, 6.4, 1.3)], full: 0.85, seed: 9, seats: (m) => (Math.floor(m / 18) % 2 ? AZURE : '#c9ced6') },
+  // Outside the bend under the bridges, in two sections. The long stand before it has been gone since 2023.
+  { from: 88.75, to: 89.5, side: R, away: 6, tiers: [deck(10, 5.4, 1.3)], full: 0.85, seed: 9, seats: () => ASH },
 ]
 /** Round the outside of the run-off at the first corner: front rows on the map, with the crowd behind them. */
 const FIRST: readonly (readonly Pair[])[] = [[[96, -348], [95, -385], [84, -410]], [[72, -418], [40, -430], [6, -428]]]
@@ -98,7 +99,31 @@ function facade(site: Site, b: Block, bright = site.bright) {
   return { k: kitAt(site, f.x, f.z, best[0], best[1], bright, b.base), w: best[2], d: best[3] }
 }
 
-/** The convention hall: white walls between columns, and a roof of white pyramids whose rim goes up and down like a saw. */
+/** An outline moved outwards by so many metres, every wall by the same. */
+function grown(foot: readonly (readonly [number, number])[], by: number): [number, number][] {
+  const turn = Math.sign(THREE.ShapeUtils.area(foot.map(([x, z]) => new THREE.Vector2(x, z))))
+  const out = (i: number) => {
+    const [[x0, z0], [x1, z1]] = [foot[i % foot.length], foot[(i + 1) % foot.length]]
+    const long = Math.hypot(x1 - x0, z1 - z0) || 1
+    return [((z1 - z0) / long) * turn, (-(x1 - x0) / long) * turn]
+  }
+  return foot.map(([x, z], i) => {
+    const [[a, b], [c, d]] = [out(i + foot.length - 1), out(i)]
+    const s = by / Math.max(0.5, 1 + a * c + b * d)
+    return [x + (a + c) * s, z + (b + d) * s]
+  })
+}
+
+/** Places along an outline, about so many metres apart. */
+function along(foot: readonly (readonly [number, number])[], gap: number, put: (x: number, z: number) => void) {
+  foot.forEach(([x0, z0], i) => {
+    const [x1, z1] = foot[(i + 1) % foot.length]
+    const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / gap)
+    for (let j = 0; j < n; j++) put(x0 + ((x1 - x0) * (j + 0.5)) / n, z0 + ((z1 - z0) * (j + 0.5)) / n)
+  })
+}
+
+/** The convention hall: white walls between columns, and a white roof folded like paper, whose rim goes up to each column and down between them. */
 function convention(site: Site, b: Block) {
   const { k, w, d } = facade(site, b, site.bright * 0.95)
   const [wall, pale] = ['#e3e5e2', '#f4f5f2']
@@ -106,18 +131,40 @@ function convention(site: Site, b: Block) {
   k.box(0, 0, 0, w - 8, 7, d - 8, '#5d666b', 'suite')
   k.box(0, 7, 0, w - 2, h - 7, d - 2, wall)
   const [n, m] = [Math.round(w / 19), Math.round(d / 19)]
-  const rim = (i: number, j: number) => h + ((i + j) % 2 ? 7.5 : 0.5)
-  const p = (i: number, j: number): P3 => [((i / n) * 2 - 1) * (w / 2 + 3), rim(i, j), ((j / m) * 2 - 1) * (d / 2 + 3)]
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+  const r = facade(site, b, site.bright * 1.45).k
+  // Two folds to a bay: up to the columns, down half way between them.
+  const p = (i: number, j: number, up = 0): P3 => [(i / n - 1) * (w / 2 + 3), h + (i % 2 || j % 2 ? 0.5 : 9.5) + up, (j / m - 1) * (d / 2 + 3)]
+  for (let i = 0; i < n * 2; i++) for (let j = 0; j < m * 2; j++) {
     const ring = [p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)]
-    const top: P3 = [(ring[0][0] + ring[1][0]) / 2, h + 9, (ring[0][2] + ring[3][2]) / 2]
-    ring.forEach((a, q) => k.triangle(a, ring[(q + 1) % 4], top, q % 2 ? '#454b4e' : '#363c3f'))
+    // The fold runs from the high corner to the one across.
+    const q = ring.findIndex((a) => a[1] > h + 5)
+    const [a, e, c, g] = [0, 1, 2, 3].map((s) => ring[(q + s) % 4])
+    r.triangle(a, e, c, '#dfe3e2')
+    r.triangle(a, c, g, '#b9bfbf')
   }
+  // White tubes over every bay, with a sail hung from where they meet.
+  for (let i = 1; i < n * 2; i += 2) for (let j = 1; j < m * 2; j += 2) {
+    const feet = [p(i - 1, j - 1), p(i + 1, j - 1), p(i + 1, j + 1), p(i - 1, j + 1)]
+    const top = p(i, j, 17)
+    feet.forEach((a, q) => {
+      const e = feet[(q + 1) % 4]
+      r.beam(a, top, 0.55, '#ffffff')
+      r.beam(a, e, 0.5, '#ffffff')
+      if (i === 1 || j === 1 || i > n * 2 - 2 || j > m * 2 - 2) r.triangle([a[0], a[1] + 1, a[2]], [e[0], e[1] + 1, e[2]], [top[0], top[1] - 2, top[2]], q % 2 ? '#cfd2cd' : '#e4e6e1')
+    })
+  }
+  // The gables under the rim are dark glass, and the rim itself has a thick white edge.
+  const gable = (a: P3, e: P3) => {
+    k.quad([a[0], h - 1, a[2]], [e[0], h - 1, e[2]], e, a, '#4d5d5e')
+    r.beam(a, e, 1.1, '#ffffff')
+  }
+  for (const j of [0, m * 2]) for (let i = 0; i < n * 2; i++) gable(p(i, j), p(i + 1, j))
+  for (const i of [0, n * 2]) for (let j = 0; j < m * 2; j++) gable(p(i, j), p(i, j + 1))
   // Glass behind slats between white columns, on every side.
   for (const [turn, wide, deep, bays] of [[0, w, d, n], [Math.PI / 2, d, w, m], [Math.PI, w, d, n], [-Math.PI / 2, d, w, m]] as const) {
     const s = k.part(0, 0, 0, turn)
     const z = deep / 2 - 0.9
-    for (let i = 0; i <= bays; i++) s.box((i / bays - 0.5) * (wide - 3), 0, z + 0.4, 1.5, h + 2, 1.5, pale)
+    for (let i = 0; i <= bays; i++) s.box((i / bays - 0.5) * (wide - 3), 0, z + 0.4, 1.5, h + 8.5, 1.5, pale)
     for (let i = 0; i < bays; i++) {
       const x = ((i + 0.5) / bays - 0.5) * (wide - 3)
       const bay = wide / bays - 2.4
@@ -135,7 +182,13 @@ function convention(site: Site, b: Block) {
 function louvres(site: Site, b: Block) {
   const k = chart(site, b.base, site.bright * 1.1)
   k.prism(footOf(b, -2), 0, 38, '#4c5e68', 'office', '#3a3f42')
-  for (let y = 4.5; y < 38; y += 4.2) for (const up of [0, 0.75, 1.5]) k.prism(footOf(b, 0.6), y + up, 0.28, '#eef0ee')
+  // Lamps behind the louvres make the whole front glow, brightest at the posts.
+  for (let y = 4.5; y < 38; y += 4.2) {
+    for (const up of [0, 0.75, 1.5]) k.prism(footOf(b, 0.6), y + up, 0.28, '#eef0ee')
+    k.prism(footOf(b, -1.7), y + 1.9, 1.5, '#585c5b', 'light', 'none')
+  }
+  along(footOf(b, 0.7), 11, (x, z) => k.beam([x, 3, z], [x, 38, z], 0.35, '#e9e4da', 'light'))
+  k.prism(footOf(b, 0.9), 38.6, 0.4, '#ffa04c', 'light', 'none')
   const f = fit(b.pts)
   const r = kitAt(site, f.x, f.z, f.ux, f.uz, site.bright * 1.1, b.base)
   for (let i = -8; i <= 8; i++) r.beam([-f.wide / 2 - 1, 39.6, (i / 17) * f.long], [f.wide / 2 + 1, 42, (i / 17) * f.long], 0.6, '#f2f3f1')
@@ -209,6 +262,10 @@ interface Tower {
   band?: [color: string, gap: number]
   /** Slimmer towards the top. */
   taper?: number
+  /** Lit lines up the front and round it, each with metres from one to the next, and a lit sign near the top. */
+  fins?: [color: string, gap: number]
+  lines?: [color: string, gap: number]
+  sign?: string
 }
 
 /** Hotels and offices near the road that the map has too low, or not at all. */
@@ -222,16 +279,16 @@ const TOWERS: Tower[] = [
   { x: -842, z: -352, turn: 30, w: 58, d: 28, h: 158, color: '#33444e', layer: 'glass', plan: 'bow', rim: '#9fd4ff', taper: 0.9 },
   { x: -800, z: -452, turn: 30, w: 50, d: 26, h: 192, color: '#3d4c54', layer: 'glass', plan: 'bow', rim: '#dfeaff', taper: 0.92 },
   // Four of the five that stand in a ring behind the hall, and the hotels of Marina Centre.
-  { x: -703, z: -68, turn: 200, w: 62, d: 40, h: 84, color: '#c2b9a8', layer: 'balcony', plan: 'fan', rim: '#ffd9a0' },
-  { x: -568, z: 36, turn: 200, w: 70, d: 44, h: 78, color: '#d2c6ae', layer: 'balcony', plan: 'fan', rim: '#ffcf8a' },
-  { x: -518, z: -126, turn: 24, w: 40, d: 40, h: 146, color: '#c9c6bc', layer: 'balcony', rim: '#dfeaff', band: ['#dcdad1', 13] },
-  { x: -360, z: 52, turn: 28, w: 78, d: 18, h: 112, color: '#c4c0b6', layer: 'balcony', rim: '#ffe6b8' },
-  { x: -351, z: -256, turn: 0, w: 52, d: 46, h: 148, color: '#8f9ea6', layer: 'glass', plan: 'round', rim: '#cfe0ff' },
+  { x: -703, z: -68, turn: 200, w: 62, d: 40, h: 84, color: '#c2b9a8', layer: 'balcony', plan: 'fan', rim: '#ffd9a0', fins: ['#a8763e', 9], sign: '#fff2d8' },
+  { x: -568, z: 36, turn: 200, w: 70, d: 44, h: 78, color: '#d2c6ae', layer: 'balcony', plan: 'fan', rim: '#ffcf8a', lines: ['#a87a46', 9.9], sign: '#ffd28a' },
+  { x: -518, z: -126, turn: 24, w: 40, d: 40, h: 146, color: '#e2cfb2', layer: 'grid', rim: '#ffe2b4', band: ['#efe0c8', 26], fins: ['#8c6a42', 20], sign: '#ffffff' },
+  { x: -360, z: 52, turn: 28, w: 78, d: 18, h: 112, color: '#e6e4dc', layer: 'bands', rim: '#ffe6b8', fins: ['#b9c4d6', 13], sign: '#dfeaff' },
+  { x: -351, z: -256, turn: 0, w: 52, d: 46, h: 148, color: '#aeb9bf', layer: 'glass', plan: 'round', rim: '#cfe0ff', band: ['#dfe4e6', 7], lines: ['#6d86b4', 35], sign: '#eef3ff' },
 ]
 
 function tower(site: Site, t: Tower) {
   const a = THREE.MathUtils.degToRad(t.turn)
-  const k = kitAt(site, t.x, t.z, Math.sin(a), Math.cos(a), site.bright * 0.36)
+  const k = kitAt(site, t.x, t.z, Math.sin(a), Math.cos(a), site.bright * 0.55)
   const { w, d, h, taper = 1 } = t
   const shape = (g: number): [number, number][] => {
     const [x, z] = [(w / 2) * g, (d / 2) * g]
@@ -244,6 +301,119 @@ function tower(site: Site, t: Tower) {
   if (t.band) for (let y = t.band[1]; y < h; y += t.band[1]) k.prism(shape(1.03 * (1 - (1 - taper) * (y / h))), y, 1.1, t.band[0], 'plain', 'none')
   k.prism(shape(taper * 0.55), h, 5, '#6b7276')
   if (t.rim) k.prism(shape(taper * 1.01), h - 0.9, 0.9, t.rim, 'light', 'none')
+  if (t.lines) for (let y = 14; y < h - 4; y += t.lines[1]) k.prism(shape(1.045), y, 0.7, t.lines[0], 'light', 'none')
+  if (t.fins) along(shape(1.02), t.fins[1], (x, z) => k.beam([x, 9, z], [x, h - 2, z], 0.5, t.fins![0], 'light'))
+  // The sign hangs on the front and on the back.
+  if (t.sign) for (const s of [-1, 1]) for (let i = 0; i < 7; i++) k.box((i - 3) * 2.5, h - 9, s * (d / 2 + (t.plan === 'fan' && s > 0 ? -d * 0.13 : 0.6)), 1.6, 3.4 - (i % 3) * 0.5, 0.5, t.sign, 'light')
+}
+
+/** The four pale office towers behind the convention hall: eight walls each, with a part cut away at two heights, and deep square windows. */
+const SUNTEC: readonly Pair[][] = [
+  [[-391.9, -364], [-368.5, -403], [-407.5, -426.3], [-430.9, -387.2]],
+  [[-387.4, -470.2], [-426.8, -493.2], [-449.7, -454.2], [-410.4, -431.2]],
+  [[-518.1, -491], [-557, -512.9], [-576.8, -477.9], [-537.8, -456]],
+  [[-476.5, -478.1], [-456.5, -513.5], [-495.7, -535.4], [-515.7, -500]],
+]
+const middle = (foot: readonly Pair[]): Pair => [foot.reduce((s, [x]) => s + x, 0) / foot.length, foot.reduce((s, [, z]) => s + z, 0) / foot.length]
+
+function suntec(site: Site) {
+  SUNTEC.forEach((foot, t) => {
+    const k = chart(site, site.level(...middle(foot)), site.bright * 1.6)
+    // The corners are cut, one of them further the higher it gets.
+    const cut = (low: number, deep: number) => foot.flatMap(([x, z], i): Pair[] => {
+      const by = i === (t + 1) % 4 ? deep : low
+      const to = ([a, b]: Pair): Pair => [x + (a - x) * by, z + (b - z) * by]
+      return [to(foot[(i + 3) % 4]), to(foot[(i + 1) % 4])]
+    })
+    const steps = [[0, 90, 0.12, 0.14], [90, 60, 0.16, 0.34], [150, 31, 0.2, 0.46]] as const
+    for (const [y, tall, low, deep] of steps) {
+      const ring = cut(low, deep)
+      const way = THREE.ShapeUtils.area(ring.map(([x, z]) => new THREE.Vector2(x, z))) > 0 ? [...ring].reverse() : ring
+      k.prism(way, y, tall, '#f1eee6', (['grid', 'grid', 'bands', 'grid'] as const)[t], '#5c6163')
+      k.prism(grown(way, 0.25), y + tall - 1.4, 1.4, '#ffffff', 'plain', 'none')
+    }
+    const top = cut(0.3, 0.5)
+    k.prism(top, 181, 5, '#a9aba6')
+    k.prism(grown(top, 0.2), 185.4, 0.6, '#cfe0ff', 'light', 'none')
+  })
+}
+
+interface Look {
+  wall: string
+  layer: Layer
+  /** The light of the shops along the street, and of the line round the roof. */
+  shops: string
+  line: string
+  /** Lit strips up the walls, and floors that stick out as white shelves. */
+  fin?: string
+  shelf?: string
+}
+
+const SHOPS = ['#a08c6c', '#8fa0b0', '#6f5a42', '#b08a5a', '#8a5f74', '#54708c', '#c0b49a']
+
+/** A mall or the foot of a hotel: shops behind columns under a canopy, and a wall of its own above. */
+const podium = (look: Look) => (site: Site, b: Block) => {
+  const k = chart(site, b.base, site.bright * 0.8)
+  const foot = footOf(b)
+  const { h } = b
+  k.prism(foot, 0, h, look.wall, look.layer, '#33383b')
+  // Each window has the light of its own shop, and some are shut.
+  const next = random(Math.round(b.box.min.x))
+  const street = grown(foot, 0.12)
+  const [low, high] = [0.5, Math.min(4, h * 0.6)]
+  street.forEach(([x0, z0], i) => {
+    const [x1, z1] = street[(i + 1) % street.length]
+    const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 7.5))
+    for (let j = 0; j < n; j++) {
+      const at = (f: number): Pair => [x0 + ((x1 - x0) * (j + f)) / n, z0 + ((z1 - z0) * (j + f)) / n]
+      const [[a, c], [e, g], roll] = [at(0.05), at(0.95), next()]
+      if (roll < 0.86) k.quad([a, low, c], [e, low, g], [e, high, g], [a, high, c], roll < 0.4 ? look.shops : SHOPS[Math.floor(roll * 97) % SHOPS.length], 'light')
+      const [px, pz] = at(0)
+      k.beam([px, 0, pz], [px, Math.min(4.6, h), pz], 0.9, '#d9d7d0')
+    }
+  })
+  if (h > 5) k.prism(grown(foot, 2.2), 4.3, 0.55, '#eeeeea')
+  if (look.shelf) for (let y = 8.8; y < h - 1; y += 4.4) k.prism(grown(foot, 0.9), y, 0.5, look.shelf)
+  if (look.fin && h > 9) along(grown(foot, 0.3), 11, (x, z) => k.beam([x, 5.4, z], [x, h - 1, z], 0.32, look.fin!, 'light'))
+  k.prism(grown(foot, 0.2), h, 1.1, '#c9c8c2', 'plain', 'none')
+  k.prism(grown(foot, 0.35), h + 0.7, 0.35, look.line, 'light', 'none')
+  // Glass roofs, gardens and machines on top.
+  const { min, max } = b.box
+  for (let x = min.x + 12; x < max.x - 8; x += 24) for (let z = min.y + 12; z < max.y - 8; z += 24) {
+    const [a, c] = [x + next() * 8, z + next() * 8]
+    if (![[-6, -6], [6, -6], [6, 6], [-6, 6]].every(([p, q]) => inside(b.pts, a + p, c + q)) || TOWERS.some((t) => Math.hypot(t.x - a, t.z - c) < t.w * 0.75)) continue
+    const sort = next()
+    if (sort < 0.4) for (const s of [-4, 0, 4]) {
+      k.box(a, h, c + s, 11, 0.7, 2.2, '#9da3a5')
+      k.box(a, h + 0.7, c + s, 10.4, 0.15, 1.6, next() < 0.5 ? '#6e5c42' : '#4d5d6e', 'light')
+    }
+    else if (sort < 0.75) k.box(a, h, c, 9, 2.6, 6, '#7b8184', 'plain', '#565b5e')
+    else k.box(a, h, c, 11, 0.8, 9, '#2d4426')
+  }
+}
+
+/** The new stage on the water, still a building site: floors on columns, a fence round it and two cranes. */
+function site2(site: Site, b: Block) {
+  const k = chart(site, b.base, site.bright * 0.5)
+  const foot = footOf(b)
+  k.prism(grown(foot, -3), 0, 1.2, '#4c4f50')
+  k.prism(grown(foot, -0.4), 0, 2.6, '#d9dcdb', 'plain', 'none')
+  for (const y of [5.4, 10.2]) k.prism(grown(foot, y > 6 ? -16 : -9), y, 0.6, '#85888a', 'plain', '#55585a')
+  along(grown(foot, -10), 12, (x, z) => k.beam([x, 1, z], [x, 5.4, z], 0.8, '#8f9294'))
+  along(grown(foot, -17), 12, (x, z) => {
+    k.beam([x, 5.8, z], [x, 13, z], 0.7, '#8f9294')
+    site.beads?.push([...k.at([x, 9.4, z]), '#ffe9c4'])
+  })
+  const f = fit(b.pts)
+  for (const s of [-0.24, 0.2]) {
+    const c = kitAt(site, f.x + f.ux * f.long * s, f.z + f.uz * f.long * s, 0.6 * Math.sign(s), 0.8, site.bright, b.base)
+    c.box(0, 0, 0, 1.8, 46, 1.8, '#e0b33a', 'truss')
+    c.box(0, 46, 14, 1.4, 1.5, 44, '#e0b33a', 'truss')
+    c.box(0, 44, -7, 2.4, 3, 3, '#9a9c9c')
+    c.beam([0, 53, 0], [0, 47, 30], 0.18, '#9fa4a6')
+    c.beam([0, 46, 0], [0, 53, 0], 0.7, '#e0b33a')
+    for (const [y, z] of [[53.6, 0], [48, 35]] as const) site.beads?.push([...c.at([0, y, z]), '#ff4030'])
+  }
 }
 
 /** The block of flats by the sea whose white floors reach out further now on one side and now on the other. */
@@ -266,6 +436,48 @@ function crowns(site: Site) {
     k.box(0, h - 34, r * 0.95, r * 0.8, 5, 1, r % 2 ? '#ff4a3a' : '#f2f5ff', 'light')
     for (let i = 0; i < 4; i++) k.prism(eight(r * (1 - i * 0.1)), h - 20 + i * 6.5, 1.6, color, 'light', '#3a3f48')
     k.prism(eight(r * 0.55), h, 12, color, 'light', '#3a3f48')
+  }
+}
+
+/** The towers round those: what stands on each roof, how high, and the colour of its lit edges and corners. */
+const TOPS: readonly (readonly [foot: readonly Pair[], h: number, sort: 'slope' | 'steps' | 'frame' | 'mast', rise: number, line: string, corners?: string])[] = [
+  [[[-1530, 1024], [-1530, 1040], [-1490, 1066], [-1473, 1041], [-1474, 1002], [-1503, 983]], 242, 'slope', 26, '#dfe9ff', '#7f9fd8'],
+  [[[-1201, 1067], [-1216, 1082], [-1167, 1112], [-1151, 1105], [-1170, 1083]], 245, 'slope', 34, '#bcd2ff'],
+  [[[-1351, 1210], [-1384, 1190], [-1416, 1238], [-1379, 1262]], 245, 'steps', 22, '#ffe3b0'],
+  [[[-1054, 1181], [-1071, 1229], [-1036, 1241], [-1004, 1194]], 245, 'frame', 16, '#e6eeff', '#5f86ff'],
+  [[[-901, 1258], [-920, 1246], [-958, 1271], [-945, 1294]], 245, 'slope', 20, '#8fd0ff'],
+  [[[-1619, 1549], [-1632, 1569], [-1614, 1587], [-1598, 1562]], 237, 'mast', 42, '#fff0d0'],
+  [[[-1284, 1093], [-1236, 1064], [-1257, 1029], [-1305, 1059]], 245, 'frame', 12, '#ffffff', '#b9c6e6'],
+  [[[-1040, 1314], [-1046, 1353], [-985, 1381], [-977, 1323]], 245, 'steps', 18, '#cfe0ff'],
+  [[[-1254, 1172], [-1271, 1176], [-1262, 1220], [-1239, 1214]], 227, 'mast', 34, '#ff5a46'],
+]
+
+function tops(site: Site) {
+  for (const [line, h, sort, rise, lit, corners] of TOPS) {
+    const k = chart(site, site.level(...middle(line)), site.bright * 0.3)
+    const foot = THREE.ShapeUtils.area(line.map(([x, z]) => new THREE.Vector2(x, z))) > 0 ? [...line].reverse() : line
+    const [x0, x1] = [Math.min(...foot.map(([x]) => x)), Math.max(...foot.map(([x]) => x))]
+    const up = ([x]: Pair) => h + (sort === 'slope' ? 1 + (rise * (x - x0)) / (x1 - x0) : 1)
+    if (corners) for (const [x, z] of grown(foot, 0.5)) k.beam([x, 30, z], [x, h, z], 1.3, corners, 'light')
+    foot.forEach((a, i) => {
+      const b = foot[(i + 1) % foot.length]
+      const [p, q]: P3[] = [[a[0], up(a), a[1]], [b[0], up(b), b[1]]]
+      k.quad([a[0], h, a[1]], [b[0], h, b[1]], q, p, '#4d5c6c', 'plain')
+      k.beam(p, q, 1.5, lit, 'light')
+      if (sort === 'frame') for (const f of [0, 0.25, 0.5, 0.75]) k.beam([p[0] + (q[0] - p[0]) * f, h, p[2] + (q[2] - p[2]) * f], [p[0] + (q[0] - p[0]) * f, h + rise, p[2] + (q[2] - p[2]) * f], 1.1, lit, 'light')
+      if (sort === 'frame') k.beam([p[0], h + rise, p[2]], [q[0], h + rise, q[2]], 1.3, lit, 'light')
+    })
+    if (sort === 'slope') for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(foot.map(([x, z]) => new THREE.Vector2(x, z)), [])) k.triangle(...([a, b, c].map((i): P3 => [foot[i][0], up(foot[i]), foot[i][1]]) as [P3, P3, P3]), '#3c4854')
+    if (sort === 'steps') for (const f of [1, 2, 3]) {
+      k.prism(grown(foot, -5 * f), h + (rise / 3) * (f - 1), rise / 3, '#55606c')
+      k.prism(grown(foot, -5 * f + 0.4), h + (rise / 3) * f - 1.3, 1.3, lit, 'light', 'none')
+    }
+    if (sort === 'mast') {
+      const [x, z] = middle(foot)
+      k.prism(grown(foot, -7), h, 9, '#55606c')
+      k.beam([x, h + 9, z], [x, h + rise, z], 1.4, '#aab4c0', 'light')
+      site.beads?.push([...k.at([x, h + rise, z]), '#ff4030'])
+    }
   }
 }
 
@@ -334,7 +546,7 @@ function helix(site: Site): Span[] {
   }
   for (let i = 0; i < n; i++) {
     for (const turn of [0, Math.PI]) k.beam(spot(i, turn, 5.2), spot(i + 1, turn, 5.2), 0.34, '#d7dcdf')
-    for (const turn of [1.2, 1.2 + Math.PI]) k.beam(spot(i, -turn, 4.4), spot(i + 1, -turn, 4.4), 0.26, i % 2 ? '#7a5cf0' : '#b7a4ff', 'light')
+    for (const turn of [1.2, 1.2 + Math.PI]) k.beam(spot(i, -turn, 4.4), spot(i + 1, -turn, 4.4), 0.42, i % 2 ? '#8a4dff' : '#c79bff', 'light')
     const [p, q] = [curve.getPointAt(i / n), curve.getPointAt((i + 1) / n)]
     if (i % 2 === 0) k.beam([p.x, 8.6, p.z], [q.x + (q.x - p.x), 8.6, q.z + (q.z - p.z)], 5.4, '#6d6a66')
   }
@@ -367,6 +579,23 @@ function cathedral(site: Site) {
   for (const x of [-1, 1]) for (const z of [-1, 1]) k.round(x * 4.8, 30, 30 + z * 4.8, [[1, 0], [1, 2.5], [0.05, 10]], stone, 6)
   k.round(0, 30, 30, [[4.6, 0], [3.4, 8], [0.12, 33]], stone, 8)
   for (const [y, r] of [[36, 4], [44, 2.9]] as const) k.round(0, y, 30, [[r, 0], [r, 0.5]], shade, 8)
+}
+
+/** The dome of the old court on its tall drum with columns all round, and the clock tower further on, both under floodlights. */
+function rotunda(site: Site) {
+  const k = kitAt(site, -1351, 141, 0.87, -0.5, site.bright * 1.25)
+  const [stone, copper] = ['#e9e6dc', '#c3d3cd']
+  k.cylinder(0, 14, 0, 13.5, 5, stone, 24)
+  k.cylinder(0, 19, 0, 8.6, 10.5, '#b9b5a8', 24)
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2
+    k.cylinder(Math.cos(a) * 10.6, 19, Math.sin(a) * 10.6, 0.75, 9.4, stone, 8)
+    k.box(Math.cos(a + 0.2) * 9, 19.4, Math.sin(a + 0.2) * 9, 1.1, 5.4, 1.1, '#c9a568', 'light')
+  }
+  k.round(0, 28.4, 0, [[11.8, 0], [11.8, 1.3], [10.2, 1.5], [10.2, 4]], stone, 24)
+  k.dome(0, 32.4, 0, 9.9, 10.4, copper, 24)
+  k.round(0, 42.4, 0, [[1.9, 0], [1.9, 2.6], [1.2, 3.4], [0.1, 6]], stone, 10)
+  k.round(0, 18.9, 0, [[13.2, 0], [13.2, 0.35]], '#ffd9a0', 24, 'light')
 }
 
 /** Four white columns that lean together as they rise, over a pool. */
@@ -456,7 +685,8 @@ function oldBridge(site: Site): Span[] {
   const flat = (p: P3) => new THREE.Vector2(p[0], p[2])
   return [
     ...rows.slice(0, 2).flatMap((out) => [0, 0.25, 0.5, 0.75].map((u) => ({ a: flat(at(u, out, 0)), b: flat(at(u + 0.25, out, 0)), wide: 0.8, low: y, high: y + rise(Math.abs(u - 0.5) < 0.3 ? 0.5 : 0.25) + 0.5 }))),
-    { a: flat(at(0.5, rows[0], 0)), b: flat(at(0.5, rows[2], 0)), wide: 20, low: y + 6.6, high: y + 9.8 },
+    // Only bars, which a helicopter sees through, so it need not come down for a roof.
+    ...[0.42, 0.58].map((u) => ({ a: flat(at(u, rows[0], 0)), b: flat(at(u, rows[2], 0)), wide: 10, low: y + 6.6, high: y + 9.8 })),
   ]
 }
 
@@ -472,6 +702,9 @@ function pier(site: Site, b: Block) {
 /** Where flyovers hang low over the road, there is no room for the lamps. */
 const LOW: readonly Pair[] = [[5.4, 8.5], [12, 13.6], [14.3, 17.2], [21, 23.4], [88.8, 91.2], [58.5, 60.5]]
 const WALL = behind(BEDS, 1.2)
+
+/** Where the lamps hang on each truss, as shares of its length. */
+const LAMPS = [0.12, 0.37, 0.63, 0.88]
 
 /** What makes night into day here: a truss full of lamps on poles, along both sides of the road for the whole lap. */
 function lights(site: Site): Span[] {
@@ -492,6 +725,8 @@ function lights(site: Site): Span[] {
       const y = Math.max(a.p.y, site.level(a.p.x, a.p.z))
       site.out.kind = 0
       site.out.box(a.p.x, y - 1.5, a.p.z, 0.3, 12.2, 0.3, a.p.dx, a.p.dz, steel)
+      // A post right before a camera would hide a whole car.
+      spans.push({ a: new THREE.Vector2(a.p.x, a.p.z), b: new THREE.Vector2(a.p.x + 0.1, a.p.z), wide: 1.2, low: y, high: y + 10 })
       if (shut(b)) continue
       const z = Math.max(b.p.y, site.level(b.p.x, b.p.z))
       const k = kitAt(site, 0, 0, 0, 1, site.bright, 0)
@@ -504,13 +739,15 @@ function lights(site: Site): Span[] {
       // Heads of lamps under it, turned to the road.
       const way = new THREE.Vector3(q[0] - p[0], 0, q[2] - p[2]).normalize()
       const [ix, iz] = [side * way.z, -side * way.x]
-      for (const f of [0.15, 0.38, 0.62, 0.85]) {
+      for (const f of LAMPS) {
         const [x, h, w] = [p[0] + (q[0] - p[0]) * f + ix * 0.7, p[1] + (q[1] - p[1]) * f - 0.1, p[2] + (q[2] - p[2]) * f + iz * 0.7]
-        const c = (s: number, t: number): P3 => [x + way.x * s * 0.55 - ix * t * 0.34, h + t * 0.22, w + way.z * s * 0.55 - iz * t * 0.34]
+        const c = (s: number, t: number): P3 => [x + way.x * s * 0.34 - ix * t * 0.2, h + t * 0.2, w + way.z * s * 0.34 - iz * t * 0.2]
         lamps.quad(c(-1, -1), c(1, -1), c(1, 1), c(-1, 1), glow)
       }
-      if (i % 2 === 0) site.glows?.push([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2])
-      if (i % 2 === 0 || !spans.length) spans.push({ a: new THREE.Vector2(p[0], p[2]), b: new THREE.Vector2(q[0], q[2]), wide: 0.8, low: Math.min(p[1], q[1]) - 0.3, high: Math.max(p[1], q[1]) + 0.9 })
+      // Each bank of lamps dazzles, so the whole line of them shines.
+      for (const f of LAMPS) site.glows?.push([p[0] + (q[0] - p[0]) * f + ix, p[1] + (q[1] - p[1]) * f - 0.1, p[2] + (q[2] - p[2]) * f + iz])
+      // No camera may stand right at the lamps, which would dazzle it.
+      spans.push({ a: new THREE.Vector2(p[0], p[2]), b: new THREE.Vector2(q[0], q[2]), wide: 1.9, low: Math.min(p[1], q[1]) - 0.9, high: Math.max(p[1], q[1]) + 0.9 })
     }
   }
   return spans
@@ -565,6 +802,30 @@ function violet(site: Site) {
   }
 }
 
+/** The edge of the run-off at the first corner: pink and white, with black squares in it. */
+function teeth(site: Site) {
+  const { course } = site
+  const [pink, white, black] = ['#e0708c', '#e6e6e2', '#1d1e22']
+  // The wide outer row, where the blue ends in front of the red stand.
+  const rim = RUNOFF[0].rows
+  const far = (lap: number) => {
+    const i = Math.max(1, rim.findIndex(([l]) => l >= lap))
+    const [[l0, , a], [l1, , b]] = [rim[i - 1], rim[i]]
+    return a + ((b - a) * (lap - l0)) / (l1 - l0)
+  }
+  const spot = (lap: number, off: number) => {
+    const q = course.at(lap / 100, far(lap) - 5.4 + off)
+    return [q.x, q.z]
+  }
+  const wide = (1.15 / course.length) * 100
+  for (let i = 0; 8.9 + i * wide < 9.9; i++) {
+    const lap = 8.9 + i * wide
+    for (const [a, b, colors] of [[0, 1.2, [pink, black]], [1.2, 2.4, [white, white]], [2.4, 3.6, [black, pink]], [3.6, 6, [pink, '#ef9db0']]] as const) {
+      site.marks?.push({ color: colors[i % 2], area: [...spot(lap, a), ...spot(lap + wide, a), ...spot(lap + wide, b), ...spot(lap, b)] })
+    }
+  }
+}
+
 /** The lamps of the streets all round, warm and white, with a red or a blue one here and there. */
 function streets(site: Site) {
   const next = random(64)
@@ -593,9 +854,12 @@ function build(site: Site): Span[] {
   lay(site, RUNOFF)
   for (const t of TOWERS) tower(site, t)
   stacked(site)
+  suntec(site)
   crowns(site)
+  tops(site)
   waves(site)
   cathedral(site)
+  rotunda(site)
   memorial(site)
   supertrees(site)
   tents(site)
@@ -603,12 +867,13 @@ function build(site: Site): Span[] {
   gardens(site)
   streets(site)
   violet(site)
+  teeth(site)
   festival(site)
   backRail(site)
   const spans = [flyer(site), ...helix(site), ...lights(site), ...oldBridge(site)]
   // Bridges for people, their sides lit in blue and in green, and the board over the straight.
-  spans.push(...crossing(site, 43.4, { text: 'MARINA BAY', color: '#1f56c9', out: 7 }), ...crossing(site, 53, { text: 'SINGAPORE', color: '#12805a', out: 7 }))
-  for (const [lap, color] of [[43.4, '#5f9dff'], [53, '#5ff0b0']] as const) {
+  spans.push(...crossing(site, 43.4, { text: 'MARINA BAY', color: '#1f56c9', out: 7 }), ...crossing(site, 53, { text: 'SINGAPORE', color: '#12805a', out: 7 }), ...crossing(site, 47.9, { text: 'PADANG', color: '#12805a', out: 7 }))
+  for (const [lap, color] of [[43.4, '#5f9dff'], [53, '#5ff0b0'], [47.9, '#5ff0b0']] as const) {
     const { left, right } = site.course.edges(lap / 100)
     const p = site.course.at(lap / 100)
     const k = kitAt(site, p.x, p.z, -p.dx, -p.dz, site.bright, p.y)
@@ -637,6 +902,10 @@ function straightBoard(site: Site): Span {
   return upright(k, b - a, 8.4)
 }
 
+const CREAM: Look = { wall: '#cbbd9f', layer: 'stone', shops: '#c48f4c', line: '#ffb866', fin: '#a97c44' }
+const PALE: Look = { wall: '#dde0df', layer: 'bands', shops: '#c9b489', line: '#dfeaff', shelf: '#f2f3f1' }
+const GLASSY: Look = { wall: '#9fb2ba', layer: 'glass', shops: '#9fb4cc', line: '#6fd0ff', fin: '#5d7ea6' }
+
 /** Buildings that look like themselves, by a place inside each. */
 const HOUSES: readonly (readonly [x: number, z: number, build: (site: Site, b: Block) => void])[] = [
   [-684, -272, convention],
@@ -646,6 +915,10 @@ const HOUSES: readonly (readonly [x: number, z: number, build: (site: Site, b: B
   [-1103, 440, pier],
   [-1074, 463, pier],
   [-1062, -128, pavilion],
+  // From the bay to the memorial, and the hotels along the water.
+  [-689, -50, podium(CREAM)], [-740, -42, podium(PALE)], [-597, -144, podium(GLASSY)], [-533, -135, podium({ wall: '#e4e2da', layer: 'office', shops: '#b0a58c', line: '#ffe9c8', fin: '#8f9fb8', shelf: '#f2f0ea' })], [-487, -143, podium({ ...PALE, shops: '#b98a4e' })],
+  [-398, 41, podium(PALE)], [-505, 14, podium(GLASSY)], [-567, 46, podium({ wall: '#dccbb4', layer: 'balcony', shops: '#b58a58', line: '#ffcf8a', shelf: '#efe6d6' })], [-377, 65, podium({ ...GLASSY, line: '#ffe2ae' })],
+  [-462, 251, site2], [-496, 173, podium(GLASSY)], [-109, 109, podium({ ...PALE, line: '#7fd8c8' })], [-771, 199, podium({ ...CREAM, line: '#ff9f6a' })], [-695, 216, podium(PALE)],
   // Stands, tents and huts of another year, and the ones that `build` puts up in full.
   ...([[60, -430], [92, -380], [134, -8], [118, -140], [-969, -209], [-1235, -150], [-1230, -165], [-343, -172], [-23, 190], [-20, 186], [10, 61], [30, -225], [15, -120], [24, -60], [33, 30], [-840, -340]] as Pair[]).map(([x, z]) => [x, z, () => {}] as const),
 ]
@@ -661,6 +934,7 @@ const solids = (course: Course): Block[] => [
     const a = THREE.MathUtils.degToRad(t.turn)
     return solid(course, t.x, t.z, Math.sin(a), Math.cos(a), t.w, t.d, t.h)
   }),
+  ...SUNTEC.map((foot) => block(course, foot.map(([x, z]) => new THREE.Vector2(x, z)), 181)),
   solid(course, -970, -211, 0, 1, 12, 12, 67), solid(course, -1230, -135, 0.47, -0.883, 36, 70, 24),
 ]
 

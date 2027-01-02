@@ -107,8 +107,8 @@ const SIGHTS: Record<string, Sights> = {
   silverstone: { items: [] },
   singapore: {
     items: [
-      on('skypark', 'skypark', { broad: true, paint: ['#5d5a86', '#b9b6d8'] }), on('durian', 'durian'), on('durian', 'durian#1'), on('lotus', 'lotus', { h: 50 }), on('merlion', 'merlion'),
-      on('columns', 'dome', { paint: ['#d3cfc2', '#6f9a86'] }), by('columns', 61, R, 30, 100, 60, 37, ['#c9c2b0']), by('campanile', 55, R, 34, 12, 12, 54, ['#efe6cf', '#f6f1e2', '#8f8a7c'], 0),
+      on('skypark', 'skypark', { broad: true, paint: ['#5d5a86', '#b9b6d8'] }), on('durian', 'durian', { paint: ['#eef1f4', '#8f9aa4'] }), on('durian', 'durian#1', { paint: ['#eef1f4', '#8f9aa4'] }), on('lotus', 'lotus', { h: 50 }), on('merlion', 'merlion'),
+      on('columns', 'dome', { paint: ['#d3cfc2'] }), by('columns', 61, R, 30, 100, 60, 37, ['#c9c2b0']), by('campanile', 55, R, 34, 12, 12, 54, ['#fbf3ee', '#ffffff', '#d9cfc8'], 0),
     ],
   },
   'spa-francorchamps': { items: [] },

@@ -399,17 +399,17 @@ const skypark: Shape = (k, [wall = '#c9d6dc', deck = '#eef0ee']) => {
 /** Two halves of a spiky fruit. */
 const durian: Shape = (k, [shell = '#b8b5a2', glass = '#4d5d63']) => {
   const { w, d, h } = k.s
-  const n = 30
+  const n = 48
   const squash = Math.min(d / w, 1)
   k.dome(0, 0, 0, w / 2, h * 0.94, glass, n, 'plain', squash)
   const p = (a: number, b: number, f: number): P3 => {
-    const [t, u] = [(a / n) * Math.PI * 2, (b / 12) * (Math.PI / 2)]
+    const [t, u] = [(a / n) * Math.PI * 2, (b / 19) * (Math.PI / 2)]
     return [Math.cos(t) * Math.cos(u) * (w / 2) * f, Math.sin(u) * h * 0.94 * f, Math.sin(t) * Math.cos(u) * (w / 2) * squash * f]
   }
-  for (let b = 0; b < 11; b++) for (let a = 0; a < n; a++) {
+  for (let b = 0; b < 18; b++) for (let a = 0; a < n; a++) {
     const s = (b % 2) / 2
-    k.triangle(p(a + s, b, 1.01), p(a + 1 + s, b, 1.01), p(a + 0.5 + s, b + 0.5, 1.1), shell)
-    k.triangle(p(a + s, b, 1.01), p(a + 0.5 + s, b + 0.5, 1.1), p(a + 0.5 + s, b + 1, 1.01), shell)
+    k.triangle(p(a + s, b, 1.01), p(a + 1 + s, b, 1.01), p(a + 0.5 + s, b + 0.5, 1.07), shell)
+    k.triangle(p(a + s, b, 1.01), p(a + 0.5 + s, b + 0.5, 1.07), p(a + 0.5 + s, b + 1, 1.01), shell)
   }
 }
 

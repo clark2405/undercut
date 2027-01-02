@@ -33,8 +33,8 @@ const NEAR = 520
 const DRY = 2.6
 
 /** Upright walls along the water, with a stone edge on top. */
-export function addQuays(out: Builder, water: Lake[], course: Course) {
-  const [stone, edge] = ['#a89f8d', '#c9c2b2'].map((c) => new THREE.Color(c).multiplyScalar(0.66))
+export function addQuays(out: Builder, water: Lake[], course: Course, lit = 1) {
+  const [stone, edge] = ['#a89f8d', '#c9c2b2'].map((c) => new THREE.Color(c).multiplyScalar(0.66 * lit))
   // A map that is a few metres off would put the quay on the road, so it is kept beside it.
   const beside = (p: THREE.Vector2) => {
     const { progress, away } = course.survey(p.x, p.y)

@@ -111,8 +111,8 @@ float pools(float dry) {
 }
 `
 
-/** Adds the shared ground shading to a material. `paint` sets diffuseColor, gloss, still and slopes. `sheen` is how much a dry surface shines, from 0 to 1, and `dim` how much of the light it shines with gets there. */
-export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?: string; vertex?: string; head?: string; paint: string; sheen?: number; dim?: string }, uniforms: Record<string, { value: unknown }> = {}, options: THREE.MeshStandardMaterialParameters = {}) {
+/** Adds the shared ground shading to a material. `paint` sets diffuseColor, gloss, still and slopes. `sheen` is how much a dry surface shines, from 0 to 1, `dim` how much of the light it shines with gets there, and `gleam` what it mirrors besides. */
+export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?: string; vertex?: string; head?: string; paint: string; sheen?: number; dim?: string; gleam?: string }, uniforms: Record<string, { value: unknown }> = {}, options: THREE.MeshStandardMaterialParameters = {}) {
   const material = new THREE.MeshStandardMaterial({ roughness: 1, ...options })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, look, uniforms)
@@ -135,7 +135,8 @@ export function groundMaterial(look: GroundLook, key: string, own: { vertexHead?
         reflectedLight.directSpecular *= sunlit;
         reflectedLight.indirectDiffuse *= 1.0 - zone.b * 0.3;${own.dim ? `
         reflectedLight.directSpecular *= ${own.dim};
-        reflectedLight.indirectSpecular *= ${own.dim};` : ''}${own.sheen === undefined ? '' : `
+        reflectedLight.indirectSpecular *= ${own.dim};` : ''}${own.gleam ? `
+        totalEmissiveRadiance += ${own.gleam};` : ''}${own.sheen === undefined ? '' : `
         float shine = mix(${own.sheen.toFixed(2)}, 1.0, max(still, wet * 0.6));
         reflectedLight.directSpecular *= shine;
         reflectedLight.indirectSpecular *= shine;`}`)
@@ -517,7 +518,25 @@ export function waterMesh(water: Lake[], sea: number | null, area: Area, look: G
   }
   if (b.empty) return null
   const material = groundMaterial(look, 'water', {
-    head: 'uniform float clock;',
+    head: `uniform float clock;${theme.spill ? `
+      // The lamps of a city across the water: each draws a long streak towards whoever looks, which the waves break up.
+      vec3 streaks() {
+        vec2 way = vWorld.xz - cameraPosition.xz;
+        float far = length(way);
+        float turn = atan(way.y, way.x) * 70.0 + slopes.x * 2.2;
+        vec3 sum = vec3(0.0);
+        for (int i = 0; i < 2; i++) {
+          float at2 = turn * (i == 0 ? 1.0 : 0.43) + float(i) * 9.3;
+          float lot = floor(at2);
+          float one = fract(sin(lot * 91.345 + float(i)) * 47453.5453), two = fract(one * 57.31);
+          vec3 tint = two < 0.36 ? vec3(1.0, 0.62, 0.26) : two < 0.52 ? vec3(0.9, 0.93, 1.0) : two < 0.7 ? vec3(0.5, 0.28, 1.0) : two < 0.86 ? vec3(0.22, 0.5, 1.0) : two < 0.94 ? vec3(1.0, 0.2, 0.22) : vec3(0.2, 0.9, 0.7);
+          float f = fract(at2) - 0.5;
+          sum += tint * exp(-f * f * 26.0) * smoothstep(0.35, 1.0, one);
+        }
+        float broken = smoothstep(0.38, 0.62, texture2D(tone, vWorld.xz / 9.0 + clock * vec2(0.02, 0.013)).a);
+        // Seen from above it mirrors the black sky.
+        return sum * mix(0.55, 0.3 + 0.9 * broken, smoothstep(900.0, 120.0, far)) * smoothstep(0.55, 0.06, (cameraPosition.y - vWorld.y) / max(far, 1.0)) * smoothstep(4.0, 60.0, far) * smoothstep(1900.0, 700.0, far);
+      }` : ''}`,
     paint: `
       vec2 at = vWorld.xz;
       vec2 r1 = texture2D(tone, at / 21.0 + clock * vec2(0.011, 0.006)).aa;
@@ -528,7 +547,8 @@ export function waterMesh(water: Lake[], sea: number | null, area: Area, look: G
       diffuseColor.rgb = vColor.rgb * (0.8 + 0.4 * texture2D(tone, at / 300.0).a)${theme.evening ? ' * (1.0 - 0.8 * night)' : ''};
       gloss = 0.12;
       zone.b *= 0.5;`,
-    dim: theme.spill ? 'mix(1.0, 0.3, night)' : undefined,
+    dim: theme.spill ? 'mix(1.0, 0.012, night)' : undefined,
+    gleam: theme.spill ? 'streaks() * 0.16 * night' : undefined,
   }, { clock }, { vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 1.25 })
   return new THREE.Mesh(b.build(), material)
 }
