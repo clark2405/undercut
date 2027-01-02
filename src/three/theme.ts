@@ -14,6 +14,8 @@ export interface Theme {
   glow?: readonly number[]
   /** The part of a usual night's light that gets to land and houses away from the road, where the road itself is lit far brighter. */
   spill?: number
+  /** Metres from the road at which its lamps light nothing any more, where `spill` is set and it is not the usual 52. */
+  reach?: number
   /** Weather of the season, and where the sun stands during the race, where they differ from a usual day. */
   air?: Partial<Record<'haze' | 'mie' | 'clouds' | 'dense' | 'veil' | 'turn' | 'high', number>>
 }
@@ -24,7 +26,8 @@ const DESERT: Theme = { ground: '#a98e66', verge: '#94866c', walls: false, sky: 
 const CITY: Theme = { ground: '#8d8f8c', verge: '#77797b', walls: true, sky: 'day', trees: '#36522d' }
 
 const THEMES: Record<string, Theme> = {
-  sakhir: { ...DESERT, sky: 'night' },
+  // Dust in the air over the desert, brown in the light of the lamps, and dark land as soon as they end.
+  sakhir: { ...DESERT, sky: 'night', glow: [0.088, 0.062, 0.036], spill: 0.8, reach: 105 },
   jeddah: { ...DESERT, verge: '#77797b', walls: true, sky: 'night' },
   lusail: { ...DESERT, sky: 'night' },
   'yas-marina-circuit': { ...DESERT, verge: '#7f8486', sky: 'dusk', evening: true },

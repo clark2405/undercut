@@ -79,7 +79,7 @@ export function groundLook(plan: THREE.Texture, area: Area, theme: Theme, photo:
     wet: { value: 0 },
     shade: { value: theme.sky === 'night' ? 0.25 : 0.86 },
     night: { value: theme.sky === 'night' ? 1 : 0 },
-    lamplit: { value: theme.spill ? new THREE.Vector3(52, 13, 0.045 * theme.spill) : new THREE.Vector3(105, 22, 0.045) },
+    lamplit: { value: theme.spill ? new THREE.Vector3(theme.reach ?? 52, 13, 0.045 * theme.spill) : new THREE.Vector3(105, 22, 0.045) },
   }
 }
 
@@ -518,7 +518,7 @@ export function waterMesh(water: Lake[], sea: number | null, area: Area, look: G
   }
   if (b.empty) return null
   const material = groundMaterial(look, 'water', {
-    head: `uniform float clock;${theme.spill ? `
+    head: `uniform float clock;${theme.spill && theme.walls ? `
       // The lamps of a city across the water: each draws a long streak towards whoever looks, which the waves break up.
       vec3 streaks() {
         vec2 way = vWorld.xz - cameraPosition.xz;
@@ -548,7 +548,7 @@ export function waterMesh(water: Lake[], sea: number | null, area: Area, look: G
       gloss = 0.12;
       zone.b *= 0.5;`,
     dim: theme.spill ? 'mix(1.0, 0.012, night)' : undefined,
-    gleam: theme.spill ? 'streaks() * 0.16 * night' : undefined,
+    gleam: theme.spill && theme.walls ? 'streaks() * 0.16 * night' : undefined,
   }, { clock }, { vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 1.25 })
   return new THREE.Mesh(b.build(), material)
 }

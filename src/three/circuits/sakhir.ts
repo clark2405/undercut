@@ -18,7 +18,7 @@ import type { Tier } from './terrace'
  * and colours come from photographs taken from the ground and from the round tower.
  */
 
-const [CREAM, GREEN, BLUE, NAVY, TEAL, YELLOW] = ['#d2bb8e', '#2c4427', '#2f7cbd', '#1a2342', '#0e7f78', '#e3b018']
+const [CREAM, GREEN, BLUE, NAVY, TEAL, YELLOW] = ['#a2855a', '#2c4427', '#2f7cbd', '#1a2342', '#128a7c', '#e3b018']
 
 type Reach = readonly (readonly [lap: number, off: number])[]
 
@@ -59,10 +59,10 @@ const within = (ring: readonly Pair[], x: number, z: number) => {
 const FACETS = ['#3f6a76', '#4a7d80', '#5c8f8c', '#3d5c7c', '#4b7488', '#6a9a94', '#38606e']
 function facets(): Paint[] {
   const next = random(17)
-  const step = 23
+  const step = 27
   const out: Paint[] = [{ color: '#43707a', soft: false, area: FIELD.flat() }]
   const p = (i: number, j: number): Pair => [270 + i * step + (j % 2) * step * 0.5, -460 + j * step * 0.9]
-  for (let i = -1; i < 16; i++) for (let j = 0; j < 11; j++) {
+  for (let i = -1; i < 14; i++) for (let j = 0; j < 10; j++) {
     const odd = j % 2 ? 1 : 0
     for (const t of [[p(i, j), p(i + 1, j), p(i + odd, j + 1)], [p(i + 1, j), p(i + 1 + odd, j + 1), p(i + odd, j + 1)]]) {
       const color = FACETS[Math.floor(next() * FACETS.length)]
@@ -76,7 +76,7 @@ const PANEL: readonly Pair[] = [[20, -823], [18.5, -792], [-1.5, -792], [-1.5, -
 const PAINT: Paint[] = [
   ...areasOf(SAKHIR_LAND).map((p) => ({ ...p, strength: 0.95 })),
   ...SANDY.map((b): Paint => ({ color: CREAM, soft: false, band: b })),
-  ...LENSES.map((b): Paint => ({ color: '#3b3d40', soft: false, band: b })),
+  ...LENSES.map((b): Paint => ({ color: '#232527', soft: false, band: b })),
   ...GREENS.map((b): Paint => ({ color: GREEN, soft: false, band: b })),
   ...facets(),
   ...([['#a8323a', 6.3, 6.8], ['#cfd0cc', 6.8, 7.2], ['#a8323a', 7.2, 7.7]] as const).map(([color, a, b]): Paint => ({ color, soft: false, band: band(R, [0, a, b], [4, a, b], [7.4, a + 0.3, b + 0.2]) })),
@@ -139,25 +139,40 @@ function waves(site: Site) {
 const BANK: readonly Pair[] = [[427, -283], [392, -252], [330, -222], [303, -213], [268, -182], [238, -155], [207, -142], [200, -96], [193, -30], [191, 16]]
 const HIGH: readonly Pair[] = [...BANK, [222, 30], [272, 26], [307, -6], [330, -86], [360, -150], [390, -212]]
 function bank(site: Site) {
-  const k = kitAt(site, 0, 0, 0, 1, site.bright, 0)
+  const k = kitAt(site, 0, 0, 0, 1, site.bright * 1.25, 0)
   const next = random(61)
   const line = new THREE.CatmullRomCurve3(BANK.map(([x, z]) => new THREE.Vector3(x, 0, z)))
-  const n = 92
+  const n = 190
   const rows = Array.from({ length: n + 1 }, (_, i) => {
     const [p, t] = [line.getPointAt(i / n), line.getTangentAt(i / n)]
     // Three ragged steps up, away from the road.
-    return [[0, -0.6], [1.2, 1.5], [1.9, 3], [4.2, 4.6]].map(([out, up], j): P3 => {
+    return [[0, -0.6], [1.1, 2.1], [1.9, 4.2], [4.2, 6]].map(([out, up], j): P3 => {
       const far = out + (next() - 0.5) * 1.1
       const [x, z] = [p.x - t.z * -far, p.z + t.x * -far]
-      return [x, site.level(p.x - t.z * 3, p.z + t.x * 3) + up * Math.min(1, i / 6, (n - i) / 6) + (j ? (next() - 0.5) * 0.8 : 0), z]
+      return [x, site.level(p.x - t.z * 3, p.z + t.x * 3) + up * Math.min(1, i / 9, (n - i) / 9) + (j ? (next() - 0.5) * 0.8 : 0), z]
     })
   })
   for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) {
     const q = [rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]] as const
-    const color = ['#a48c66', '#8f7852', '#b59d76', '#9a835c', '#7d6847'][Math.floor(next() * 5)]
+    const color = next() < 0.14 ? '#6f5838' : ['#b2945f', '#a38552', '#bd9f6a', '#a98b58', '#957848'][Math.floor(next() * 5)]
     k.quad(q[0], q[1], q[2], q[3], color)
     k.quad(q[3], q[2], q[1], q[0], color)
   }
+}
+
+/** The flat edge of the higher desert far off in the east, as the stand beside the back straight sees it, with two cones of spoil in front. */
+function ridge(site: Site) {
+  const k = kitAt(site, 0, 0, 0, 1, site.bright * 0.7, 0)
+  const next = random(71)
+  const n = 110
+  const rows = Array.from({ length: n + 1 }, (_, i) => {
+    const turn = -0.16 + (i / n) * 1.62
+    // Gullies cut into it, no two alike.
+    const out = next() * 30
+    return [[1210 - out, -6], [1232 - out * 0.7, 15 + next() * 6], [1262, 33 + next() * 1.6 - (i < 9 ? (9 - i) * 2.4 : 0)]].map(([r, y]): P3 => [130 + Math.cos(turn) * r, y, -350 + Math.sin(turn) * r])
+  })
+  for (let i = 0; i < n; i++) for (const j of [0, 1]) k.quad(rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1], j ? ['#9d8053', '#a5885a', '#957a4f'][Math.floor(next() * 3)] : ['#8a6f46', '#92764b', '#826941'][Math.floor(next() * 3)])
+  for (const [x, z, r, tall] of [[1010, 20, 62, 30], [1030, 128, 74, 33]]) k.round(x, -3, z, [[r, 0], [r * 0.5, tall * 0.56], [1, tall]], '#b3935f', 12)
 }
 
 /** A board across the road on two towers of open steel, in one colour or in two halves. */
@@ -176,7 +191,8 @@ function sign(site: Site, lap: number, text: string, colors: readonly [string, s
   }
   const m = (a + b) / 2
   for (const [i, color] of colors.entries()) k.box(i ? (m + b) / 2 : (a + m) / 2, low, 0, (b - a) / 2, tall, 0.9, color)
-  const size = tall * 0.5
+  // Names stay inside their half of the board.
+  const size = Math.min(tall * 0.5, (b - a) / 2 / (text.length * 0.95))
   for (const s of [-1, 1]) for (const c of [(a + m) / 2, (m + b) / 2]) write(site, text, size, '#f0f1f0', (u, v) => k.at([c + u * s, low + tall * 0.26 + v, s * 0.48]))
   const [p, q] = [k.at([a, 0, 0]), k.at([b, 0, 0])]
   return { a: new THREE.Vector2(p[0], p[2]), b: new THREE.Vector2(q[0], q[2]), wide: 2, low: p[1] + low - 0.1, high: p[1] + low + tall + 0.1 }
@@ -297,6 +313,7 @@ function build(site: Site): Span[] {
   const { course } = site
   waves(site)
   bank(site)
+  ridge(site)
   dragWall(site)
   rail(site)
   sandWall(site)
@@ -350,7 +367,7 @@ function build(site: Site): Span[] {
     sign(site, 21.1, 'KYRVANTA', [YELLOW, YELLOW], 6.6, 1.9),
     sign(site, 30.3, 'HALVERIC', [NAVY, NAVY], 6.6, 1.5),
     sign(site, 43.2, 'HALVERIC', [NAVY, NAVY], 6.6, 1.5),
-    sign(site, 56.7, 'CALDRIVO', [TEAL, '#1a57a8'], 6.4, 3.1),
+    sign(site, 56.7, 'CALDRIVO', [TEAL, '#1a57a8'], 6.2, 4),
     sign(site, 67.7, 'HALVERIC', [NAVY, NAVY], 6.6, 1.5),
     ...arms(site),
     ...masts(site),
@@ -406,7 +423,7 @@ function house(site: Site, b: Block): boolean {
 function trees(course: Course): Planted[] {
   const next = random(19)
   return [
-    ...treesOf(SAKHIR_LAND, (x, z) => [x, z, 0.55 + next() * 0.4, next() < 0.45 ? 'date' : 'broadleaf']).filter(([x, z]) => course.survey(x, z).away > 24),
+    ...treesOf(SAKHIR_LAND, (x, z) => [x, z, 0.5 + next() * 0.36, next() < 0.45 ? 'date' : 'broadleaf', course.survey(x, z).away > 70 ? '#2c2b1c' : '#5d5a3c']).filter(([x, z]) => course.survey(x, z).away > 24),
     ...planting(course, [
       [10, 0.95, 'date', -66, -630, -240, -634], [10, 0.95, 'date', -66, -588, -240, -592],
       [11, 1, 'date', 74, -778, 42, -754, 14, -724, 6, -690], [11, 1, 'date', 46, -716, 38, -684, 48, -652, 66, -640, 96, -646], [11, 0.95, 'date', 108, -660, 114, -690, 104, -716],
@@ -431,15 +448,18 @@ function board(lap: number, side: -1 | 1): number | null {
 /** Mounds of rock and sand in the old quarry east of turn 13. */
 const MOUNDS: readonly (readonly [x: number, z: number, reach: number, tall: number])[] = [[620, 268, 130, 12], [680, 395, 100, 10], [690, 200, 80, 9], [560, 380, 80, 7], [760, 320, 120, 13], [575, 180, 34, 11], [610, 130, 30, 9], [820, 200, 130, 15], [840, 90, 120, 14], [850, 440, 130, 15]]
 function dunes(x: number, z: number, away: number) {
+  // Most of the land is flat: only the quarry and the ground inside turns 9 to 13 rise.
+  const [quarry, high] = [x > 490 && z > -80, x > 185 && x < 432 && z > -290 && z < 36]
+  if (away <= 17 || !(quarry || high)) return 0
   let up = 0
-  for (const [cx, cz, r, tall] of MOUNDS) {
+  if (quarry) for (const [cx, cz, r, tall] of MOUNDS) {
     const f = 1 - Math.hypot(x - cx, z - cz) / r
     if (f > 0) up = Math.max(up, tall * f * f * (3 - 2 * f))
   }
   const near = Math.min(1, Math.max(0, (away - 24) / 40))
   up *= near * near * (3 - 2 * near)
   // The higher ground inside turns 9 to 13 begins right behind its bank of rock.
-  if (away > 17 && within(HIGH, x, z)) up += 4.4 * Math.min(1, (away - 17) / 9, edge(HIGH, x, z) / 7)
+  if (high && within(HIGH, x, z)) up += 5.8 * Math.min(1, (away - 17) / 9, edge(HIGH, x, z) / 7)
   return up
 }
 /** Metres from a place to the nearest edge of an outline. */

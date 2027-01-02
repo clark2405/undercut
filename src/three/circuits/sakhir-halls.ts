@@ -7,7 +7,7 @@ import type { Kit, P3 } from '../landmark-kit'
 import { FLOOR, frameAt, type PitTools } from '../pit-building'
 import type { Site } from './own'
 import { lettering } from './lettering'
-import { kitAt, upright } from './parts'
+import { kitAt, type Pair, upright } from './parts'
 import { pitHouse, sheet, solid } from './pieces'
 
 /** The large things of Sakhir: the round tower, the roofs of cloth under wind towers, the cones over the pits and the stands with roofs on masts. */
@@ -30,18 +30,20 @@ const cloth = (k: Kit, q: readonly [P3, P3, P3, P3], color: string, under: strin
   sheet(k, [q[1], q[2], q[3], q[0]].map(([x, y, z]): P3 => [x, y - 0.07, z]) as [P3, P3, P3, P3], under, false)
 }
 
+/** How tents rise from their edge to their tip: how far inwards, and how high. Those in the wind towers swell up first and end in a long spike. */
+const [TENT, SPIKE]: readonly Pair[][] = [[[0, 0], [0.5, 0.16], [0.82, 0.48], [0.97, 1]], [[0, 0], [0.32, 0.2], [0.66, 0.4], [0.86, 0.6], [0.97, 1]]]
+
 /**
  * Cloth stretched from a rim to a peak: `rim` gives its edge from 0 to 1 all round, `peak` its tip. It falls steeply
  * at first and then sweeps out, as tents do. `tint` colours each ring, from the edge to the tip.
  */
-function tent(k: Kit, rim: readonly P3[], peak: P3, tint: readonly [string, string, string], under = '#8d7a58') {
-  const steps = [[0, 0], [0.5, 0.16], [0.82, 0.48], [0.97, 1]] as const
+function tent(k: Kit, rim: readonly P3[], peak: P3, tint: readonly string[], under = '#8d7a58', steps: readonly Pair[] = TENT) {
   const p = (j: number, s: number): P3 => {
     const e = rim[j % rim.length]
     const [t, h] = steps[s]
     return [e[0] + (peak[0] - e[0]) * t, e[1] + (peak[1] - e[1]) * h, e[2] + (peak[2] - e[2]) * t]
   }
-  for (let s = 0; s < 3; s++) for (let j = 0; j < rim.length; j++) {
+  for (let s = 0; s < tint.length; s++) for (let j = 0; j < rim.length; j++) {
     const q = [p(j, s), p(j + 1, s), p(j + 1, s + 1), p(j, s + 1)] as const
     if (s < 2) cloth(k, q, tint[s], under)
     else sheet(k, q, tint[s])
@@ -166,14 +168,14 @@ export function sails(site: Site, run: readonly Slice[], { bays, front, back, fr
     const on = (a: number) => u + (v - u) * a
     // The edge swings up over the seats in each bay, and down to the masts between them.
     const rim = [
-      p(on(0), from, front - 1.2), p(on(0.25), from + 0.05, front + 0.9), p(on(0.5), from + 0.07, front + 1.5), p(on(0.75), from + 0.05, front + 0.9), p(on(1), from, front - 1.2),
-      p(on(1), (from + g) / 2, (front + back) / 2 + 0.2), p(on(1), g, back + 0.3), p(on(1), to, back - 0.6),
-      p(on(0.75), to - 0.06, back + 0.5), p(on(0.5), to - 0.08, back + 0.8), p(on(0.25), to - 0.06, back + 0.5), p(on(0), to, back - 0.6),
-      p(on(0), g, back + 0.3), p(on(0), (from + g) / 2, (front + back) / 2 + 0.2),
+      p(on(0), from, front - 2.4), p(on(0.25), from + 0.05, front + 0.6), p(on(0.5), from + 0.07, front + 1.5), p(on(0.75), from + 0.05, front + 0.6), p(on(1), from, front - 2.4),
+      p(on(1), (from + g) / 2, (front + back) / 2 - 2.6), p(on(1), g, back - 2.8), p(on(1), to, back - 2.6),
+      p(on(0.75), to - 0.06, back + 0.5), p(on(0.5), to - 0.08, back + 0.8), p(on(0.25), to - 0.06, back + 0.5), p(on(0), to, back - 2.6),
+      p(on(0), g, back - 2.8), p(on(0), (from + g) / 2, (front + back) / 2 - 2.6),
     ]
-    const tip = p(m, g, back + 11.4)
+    const tip = p(m, g, back + 14)
     // Lamps at the foot of each tower make the cloth glow orange round its tip.
-    tent(k, rim, tip, night ? ['#a8895f', '#d08a45', '#f0a250'] : [CLOTH, '#ddd5c2', '#e2dccb'], night ? '#a98d66' : '#b7a888')
+    tent(k, rim, tip, night ? ['#a5793f', '#cf8034', '#ee9440', '#c99a62'] : [CLOTH, CLOTH, '#ddd5c2', '#e2dccb'], night ? '#a98d66' : '#b7a888', SPIKE)
     // The steel that carries the cloth, seen from the seats.
     for (const j of [1, 2, 3, 5, 13]) flat(k, [rim[j][0], rim[j][1] - 0.5, rim[j][2]], [p(m, g, back + 0.5)[0], p(m, g, back + 0.5)[1], p(m, g, back + 0.5)[2]], 0.3, '#c9c4b6')
     for (let j = 0; j < 4; j++) k.beam([rim[j][0], rim[j][1] - 0.15, rim[j][2]], [rim[j + 1][0], rim[j + 1][1] - 0.15, rim[j + 1][2]], 0.3, STEEL)
@@ -227,13 +229,13 @@ export function sails(site: Site, run: readonly Slice[], { bays, front, back, fr
   // Slanting masts at the corners of the cloth, with cables to the ground.
   for (let i = 0; i <= bays; i++) {
     const u = i / bays
-    k.beam(p(u, 0.52, back - 6), p(u, from, front - 1.2), 0.34, STEEL)
-    k.beam(p(u, to - 0.1, -1), p(u, to, back - 0.6), 0.4, STEEL)
+    k.beam(p(u, 0.52, back - 6), p(u, from, front - 2.4), 0.34, STEEL)
+    k.beam(p(u, to - 0.1, -1), p(u, to, back - 2.6), 0.4, STEEL)
   }
   const spans: Span[] = []
   for (let i = 0; i < bays; i++) {
     const [a, b] = [p(i / bays, (from + to) / 2, 0), p((i + 1) / bays, (from + to) / 2, 0)]
-    spans.push({ a: new THREE.Vector2(a[0], a[2]), b: new THREE.Vector2(b[0], b[2]), wide: deep * (to - from), low: a[1] + Math.min(front, back) - 2, high: a[1] + back + 16 })
+    spans.push({ a: new THREE.Vector2(a[0], a[2]), b: new THREE.Vector2(b[0], b[2]), wide: deep * (to - from), low: a[1] + Math.min(front, back) - 3.2, high: a[1] + back + 16 })
   }
   return spans
 }
