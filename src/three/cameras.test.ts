@@ -109,6 +109,23 @@ describe('the replay of the start', () => {
   })
 })
 
+describe('the helicopter over the grid in the replay', () => {
+  const cars = [{ x: 0, y: 0, z: 300 }]
+  const film = (sight: Sight) => {
+    const cameras = new Cameras({ ...road, startLine: () => 300, survey: (_: number, z: number) => ({ y: 0, away: 0, progress: z / 1000 }) } as unknown as Course, sight, podOf(2026))
+    cameras.again(0, 0.5, cars)
+    return cameras.second.position
+  }
+
+  it('flies on the side where no roof hides the cars', () => {
+    const usual = film(open).x
+    expect(Math.abs(usual)).toBeGreaterThan(20)
+    expect(film({ ...open, walled: (from) => from.x * usual > 0 }).x).toBe(-usual)
+    // Closer to the road and higher up with tall stands on both sides.
+    expect(Math.abs(film({ ...open, walled: (from) => Math.abs(from.x) > 15 }).x)).toBe(10)
+  })
+})
+
 describe('the camera for a way into the pits', () => {
   const course = { ...road, survey: (x: number) => ({ y: 0, away: Math.abs(x), progress: 0.05 }) } as unknown as Course
   const points = [0, 15, 30, 45, 60].map((z): [number, number] => [30, z])

@@ -132,6 +132,32 @@ describe.each(['2024-belgian', '2025-monaco', '2025-singapore', '2026-malaysian'
     }
   })
 
+  it('keeps the helicopter away beside a tall building behind the last garage', () => {
+    const { layout } = motion
+    const s = served(motion)[0]
+    const out = s.stop.exit!
+    const share = (t: number) => lane.aside(s.car, t, states(t)[s.car])?.share ?? 0
+    const usual = share(out)
+    try {
+      // It covers the lane from above there, but not from over the track.
+      lane.lookOut((from, to) => {
+        const [eye, p] = [layout.locate(from.x, from.z), layout.locate(to.x, to.z)]
+        return p.u > layout.to && eye.out > layout.fast - 12
+      })
+      expect(share(out)).toBeGreaterThan(usual)
+      expect(share(out)).toBeGreaterThan(0.9)
+      let last = share(out - 20)
+      for (let t = out - 20; t < out + 14; t += 0.1) {
+        expect(Math.abs(share(t) - last)).toBeLessThan(0.15)
+        last = share(t)
+      }
+      expect(last).toBe(0)
+    } finally {
+      lane.lookOut(() => false)
+    }
+    expect(share(out)).toBe(usual)
+  })
+
   it('brings out the whole crew nearby and nobody far away', () => {
     const s = served(motion)[0]
     const box = motion.layout.at(motion.layout.pits.boxOf(s.car)!.at, motion.layout.box)

@@ -322,6 +322,8 @@ export class World {
     this.add(near, built.material)
     this.add(town, built.material)
     const crowd = this.add(seats, (this.audience = crowdMaterial(theme, this.place.fans)))
+    // Only now that everybody has found a place on them.
+    this.blocks.push(...(own?.mounds?.(course) ?? []))
     if (crowd) [this.sitting, crowd.customDepthMaterial] = [seated(crowd.geometry), crowdShadow()]
     const people = crowd && new Onlookers(crowd.geometry, night, this.place.fans)
     if (landmark) this.put(landmark, false)

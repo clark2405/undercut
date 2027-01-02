@@ -84,6 +84,7 @@ export class Cameras {
   /** Films the start again for the small screen. */
   readonly second = new THREE.PerspectiveCamera(40, 16 / 9, 1, 6000)
   private beside?: THREE.Vector3
+  private above?: readonly [number, number]
   /** The trackside camera for each short piece of the lap. */
   private spots: THREE.Vector3[] = []
   /** The cameras along the ways into and out of the pits that were needed so far. */
@@ -374,17 +375,34 @@ export class Cameras {
     return best
   }
 
+  /** A place in the air beside the road, a little behind what it looks at. */
+  private over(progress: number, [side, up]: readonly [number, number]) {
+    const near = this.course.at(progress - 26 / this.course.length, side)
+    return new THREE.Vector3(near.x, near.y + up, near.z)
+  }
+
+  /** How far to the side and how high the helicopter over the grid flies, so that no roof hides the cars from the grid to well past the line. */
+  private overGrid(): readonly [number, number] {
+    const { course, world } = this
+    const line = course.startLine() / course.length
+    const hidden = (way: readonly [number, number]) => [-70, -40, -10, 20, 50, 80].reduce((sum, m) => {
+      const eye = this.over(line + m / course.length, way)
+      return sum + [-20, 0, 25].filter((ahead) => {
+        const p = vector(course.at(line + (m + ahead) / course.length))
+        return world.hides(eye, p) || world.walled(eye, p)
+      }).length
+    }, 0)
+    return ([[24, 30], [-24, 30], [10, 36], [-10, 36]] as const).map((way) => ({ way, bad: hidden(way) })).reduce((a, b) => (b.bad < a.bad ? b : a)).way
+  }
+
   /** Where the two pieces of the replay are filmed from: a helicopter over the grid, and beside turn one. */
   again(shot: number, bend: number, cars: { x: number; y: number; z: number }[]) {
-    const { second, course, world } = this
+    const { second, course } = this
     const at = cars.reduce<THREE.Vector3>((sum, c) => sum.add(vector(c)), new THREE.Vector3()).divideScalar(cars.length || 1)
     if (shot === 0) {
       // Over the side of the road that shows the most, a little behind the cars it looks at.
-      const over = (side: number) => {
-        const near = course.at(course.survey(at.x, at.z).progress - 26 / course.length, side * 24)
-        return new THREE.Vector3(near.x, near.y + 30, near.z)
-      }
-      second.position.copy(world.hides(over(1), at) ? over(-1) : over(1))
+      this.above ??= this.overGrid()
+      second.position.copy(this.over(course.survey(at.x, at.z).progress, this.above))
       second.fov = 42
     } else {
       const corner = vector(course.at(bend))

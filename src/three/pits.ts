@@ -27,6 +27,8 @@ const PIECE = 95
 const SHOT = 70
 /** Metres a helicopter moves over towards the track to see below the roof of the garages. */
 const ASIDE = 24
+/** Seconds more that it stays there beside tall buildings at the ends of the lane. */
+const LONGER = 6
 const TYRES: Tyre[] = ['S', 'M', 'H', 'I', 'W', '?']
 
 /** The visit to the pits that a car is on or close to: the lane may leave the track a while before the timing has the car in the pits, and join it later. */
@@ -97,6 +99,8 @@ export class PitLane implements LooseWheels {
   /** Metres along the way through the pits at each of its points. */
   private ways?: (Piece | undefined)[]
   /** What stands here that a camera cannot look through. */
+  /** Metres before the first garage and behind the last one where buildings beside the lane would hide a car from above. */
+  private wide: [before: number, after: number] = [0, 0]
   readonly solids: { pts: THREE.Vector2[]; base: number; h: number }[] = []
   private paddock: Paddock | null = null
   /** A view along the paddock, with room to slide. Null when there is no paddock. */
@@ -279,14 +283,42 @@ export class PitLane implements LooseWheels {
     return this.building?.guests ?? null
   }
 
+  /**
+   * Looks for tall buildings beside the lane before the first garage and behind the last one, which would also come
+   * between a helicopter and the car. `walled` tells whether a building stands between two points.
+   */
+  lookOut(walled: (from: THREE.Vector3, to: THREE.Vector3) => boolean): void {
+    const { layout } = this
+    if (!layout) return
+    const hidden = (u: number, away: number) => {
+      const p = layout.at(u, layout.fast)
+      // It looks along the road, not along the lane. What nearly hides the car is too close as well.
+      const road = layout.course.at(layout.course.survey(p.x, p.z).progress)
+      return [0, 3].some((near) => {
+        const [x, z] = [p.x - p.dz * near * layout.side, p.z + p.dx * near * layout.side]
+        const eye = new THREE.Vector3(x - road.dx * 46 + p.dz * away * layout.side, p.y + 41, z - road.dz * 46 - p.dx * away * layout.side)
+        return walled(eye, new THREE.Vector3(x, p.y + 1, z))
+      })
+    }
+    const reach = (from: number, step: number, end: number) => {
+      let far = 0
+      for (let m = 0; m <= Math.min(160, Math.abs(end - from)); m += 8) if (hidden(from + m * step, 0) && !hidden(from + m * step, ASIDE)) far = m + 8
+      return far
+    }
+    this.wide = [reach(layout.from, -1, 0), reach(layout.to, 1, layout.lane.length)]
+  }
+
   /** How far a helicopter moves away from the garages to see a car in the lane below their roof, or null when the car is on the track. */
   aside(car: number, t: number, at: { x: number; z: number }): Aside | null {
     const { layout, stops } = this
-    const stop = layout && stops?.during(car, t)
+    const [before, after] = this.wide
+    const stop = layout && visit(stops, car, t)
     if (!layout || !stop) return null
     const { u } = layout.locate(at.x, at.z)
+    // Beside a tall building it stays there a little longer than the timing has the car in the pits.
+    const [enter, exit] = [stop.enter - (before ? LONGER : 0), (stop.exit ?? Infinity) + (after ? LONGER : 0)]
     // It moves over on the way in and back on the way out, never at once where a lane is short.
-    const near = Math.min(1 - Math.max(0, layout.from - u, u - layout.to) / 90, (t - stop.enter) / 3, ((stop.exit ?? Infinity) - t) / 3, 1)
+    const near = Math.min(1 - Math.max(0, layout.from - before - u, u - layout.to - after) / 90, (t - enter) / 3, (exit - t) / 3, 1)
     if (near <= 0) return null
     const p = layout.at(u, layout.fast)
     const share = near * near * (3 - 2 * near)

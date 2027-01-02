@@ -103,6 +103,8 @@ export interface Own {
   build?(site: Site): Span[]
   /** Solid things it builds that the map does not have, which trees and barriers keep clear of. */
   solids?(course: Course): Block[]
+  /** Banks with a dense crowd on them, which cameras have to look past. */
+  mounds?(course: Course): Block[]
   /** Metres the land rises above what the map gives, as in dunes, `away` metres from the road. `height` is what the map gives. */
   dunes?(x: number, z: number, away: number, height: number): number
   /** Trees the map leaves out: where they stand, how big they are and what kind. */

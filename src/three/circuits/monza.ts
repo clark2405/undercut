@@ -648,6 +648,12 @@ const solids = (course: Course): Block[] => {
   return [...banks, glass([[-85.5, -240], [-57, -237], [-66, -145], [-92.5, -148]]), { ...over, from: over.base + 3.2 }, strip(98.7, 99, 27, 44, 21)]
 }
 
+/** The bank inside the last corner with everybody on it. */
+const mounds = (course: Course): Block[] => Array.from({ length: 9 }, (_, i) => {
+  const [a, b] = [84.8 + i * 0.6, 85.4 + i * 0.6]
+  return block(course, ([[a, 15], [b, 15], [b, 33], [a, 33]] as const).map(([lap, off]) => at(course, lap, off)).map((p) => new THREE.Vector2(p.x, p.z)), 5.6)
+})
+
 /** Where wood stands, from the map and the satellite picture: one bit for every 25 metres from the north-west corner. */
 const [WEST, NORTH, CELL, WIDE] = [-400, -1700, 25, 64]
 const FOREST = 'f0000 90000 60 40000 e0000 20000000000e0000 7800000000040000 70000000000002c0 1c01e80 3e00 3e00 1c0 17e00030f9fc0fe0 1fb90039f9fc1ce0 3e3f001bfdfc31e0 3f1f014bfdfc07e0 3d9e038bfcfc07c0 3d9e0f8bfcfc0f80 1f9c1f93fefc7e00 f1c3f93fffdf800 efc7ff3fff9e000 78c7ff7fffbc03c 704fff7fffb09fe 380ffbffffe183e 1e0ffbffff2240e 1f8ffbfff80a406 1e0ff8fff864002 60ffb87f840000 8e0ffb001d81c00 3e0fe0003b1b800 3c0f030077373e2 380e3ff00f6e706 7800fffc1fedc06 f001fffe3ed98ee fe03fffe3ef33ee 7b07fc7c1e7671c 7f07f8789f7f80f 7f07f0668f7e1cf 7e07f687cf6cfcf 3f0ff607cb6e7cf 3f0ff60feb693cf 3207f41feb6d98f 3003f01fe86d989 7e00fe07fe34dc08 fe00fe07fc34dc18 fe00cc07fc906818 3f00cc07fcda2818 3fc0ec03fc4d2010 3fc0e801fcc58020 1f80c0003ce68020 3e03180000f20220 fc031801f8ff4640 fc018000fcff8418 fe011801fc800698 ff000003fd960098 fe000003fdf40090 fe000001f9f00190 fc000001f9e00110 fe000001f9600300 fc000001e9600300 fc000007d9600710 f800000000600600 f880000002604e00 f880000002400e00 f000000002408c00 f000000002409c00 f800000002c01800 f800000002c01800 7000000002c01800 7000000002801808 7000000004c00800 f800000001800800 fe00000000800000 ff00000000800000 ff00007b00000000 ff000073c7800000 fe000070c6800000 fe04007987800000 f80d807bc1e00e00 f007e00001000600 f007e0000d000600 f001e0002d000700 f001c0004c000700 f00080000c000700 f00000000c000380 f0000000880000c0 7000000009000060 7100000041000100 7706000041000000 6002000010000004 6600000018000004 661003fe9e000006 601801ff5a000006 e00e03ff52000002 e007cbfec4000002 e007effcd8000601 e013effdd8000e01 c000dff3d8003801 c0001f8f8c1f0001 4000007f8ffc0000 c7ff8e780300 f2086fff86784001 ffe87fff8438c101 7ff8dfff84788001'.split(' ')
@@ -820,7 +826,7 @@ const RANGES: Range[] = [[6500, 60, 470, '#5d7694', '#7f94aa', 0.35]]
 
 export const MONZA: Own = {
   mountains: { list: RANGES, share: (bearing) => Math.max(0.04, Math.cos((bearing * Math.PI) / 180)) },
-  arm: L, tarmac: [...TARMAC, ...BEDS], paint: PAINT, bare: [...TARMAC, ...BEDS], stands, solids, house, build, trees, uncleared, dunes, wall, board, pits, bridged: [OVER.lap],
+  arm: L, tarmac: [...TARMAC, ...BEDS], paint: PAINT, bare: [...TARMAC, ...BEDS], stands, solids, mounds, house, build, trees, uncleared, dunes, wall, board, pits, bridged: [OVER.lap],
   fenced: (lap, side) => (side < 0 ? lap > 84 || lap < 19 || (lap > 45 && lap < 47) : lap > 9.4 && lap < 15.4),
   cover: ['#c4262b', '#e9e9e6'],
 }
