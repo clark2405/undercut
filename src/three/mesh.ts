@@ -29,7 +29,8 @@ export class Builder {
   kind: number | null = null
 
   private vertex(p: V3, c: THREE.Color, u: number, v: number) {
-    this.position.push(...p)
+    // Worlds have hundreds of thousands of these, and spreading the three numbers takes several times as long.
+    this.position.push(p[0], p[1], p[2])
     this.color.push(c.r, c.g, c.b)
     this.uv.push(u, v)
     if (this.kind !== null) this.kinds.push(this.kind)

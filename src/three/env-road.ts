@@ -168,7 +168,7 @@ class Surface {
 
   /** `road` is metres right of the centre line, metres along, then the road's width to each side. */
   point(p: Point, road: [number, number, number, number], kind: number, brake = 0, color = WHITE, line = 0) {
-    this.position.push(...p)
+    this.position.push(p[0], p[1], p[2])
     this.road.push(...road)
     this.kind.push(kind, brake, line)
     this.color.push(color.r, color.g, color.b)

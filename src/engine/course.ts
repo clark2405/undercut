@@ -341,12 +341,17 @@ export class Course {
   }
 
   private land({ middle, half, grid, heights }: Surroundings, px: number, pz: number): number {
-    const f = (v: number) => Math.max(0, Math.min(grid - 1.001, ((v + half) / (2 * half)) * (grid - 1)))
-    const [u, v] = [f(px - middle[0] / 10), f(pz + middle[1] / 10)]
-    const [i, j] = [Math.floor(u), Math.floor(v)]
-    const at = (a: number, b: number) => heights[(j + b) * grid + i + a] / 10
-    const top = at(0, 0) + (at(1, 0) - at(0, 0)) * (u - i)
-    return top + (at(0, 1) + (at(1, 1) - at(0, 1)) * (u - i) - top) * (v - j)
+    // Asked for nearly every place in the world, so without any lists or functions of its own.
+    const scale = (grid - 1) / (2 * half)
+    const most = grid - 1.001
+    const u = Math.max(0, Math.min(most, (px - middle[0] / 10 + half) * scale))
+    const v = Math.max(0, Math.min(most, (pz + middle[1] / 10 + half) * scale))
+    const i = Math.floor(u)
+    const j = Math.floor(v)
+    const k = j * grid + i
+    const top = heights[k] + (heights[k + 1] - heights[k]) * (u - i)
+    const low = heights[k + grid] + (heights[k + grid + 1] - heights[k + grid]) * (u - i)
+    return (top + (low - top) * (v - j)) / 10
   }
 
   /** The lowest road within `radius` metres. Land follows it where one road passes under another. */
