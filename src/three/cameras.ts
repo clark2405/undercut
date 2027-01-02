@@ -78,11 +78,14 @@ export interface Piece {
   before?: Piece
 }
 
+/** Metres to the last thing a camera sees: past the mountains of every circuit, from any place on its track. */
+export const FAR = 9000
+
 /** Places the camera from the race time alone, so jumping about in time never leaves it behind. */
 export class Cameras {
-  readonly camera = new THREE.PerspectiveCamera(60, 1, 0.5, 6000)
+  readonly camera = new THREE.PerspectiveCamera(60, 1, 0.5, FAR)
   /** Films the start again for the small screen. */
-  readonly second = new THREE.PerspectiveCamera(40, 16 / 9, 1, 6000)
+  readonly second = new THREE.PerspectiveCamera(40, 16 / 9, 1, FAR)
   private beside?: THREE.Vector3
   private above?: readonly [number, number]
   /** The trackside camera for each short piece of the lap. */
