@@ -102,7 +102,7 @@ const SIGHTS: Record<string, Sights> = {
   'mexico-city': { items: [on('facets', 'copper'), by('bowl', 24.5, R, 20, 190, 180, 40, ['#b9bec2', '#e9e9e4', '#f2f2ef'], 60)], over: [11.4, 20.6, 36, 43.2] },
   montreal: { items: [on('habitat', 'habitat'), on('cantilever', 'cantilever')] },
   monza: { items: [] },
-  sakhir: { items: [on('discs', 'sakhir', { h: 55 })] },
+  sakhir: { items: [] },
   sepang: { items: [] },
   silverstone: { items: [] },
   singapore: {
