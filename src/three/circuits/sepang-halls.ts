@@ -109,6 +109,12 @@ export function gallery(site: Site, run: readonly Slice[], edge: number, inner: 
     wall(m - 0.1 / n, m + 0.1 / n, 1.027, 0, 3, '#43494b', -1)
     k.beam(p(m - 0.3 / n, 1.12, 0), p(m + 0.08 / n, 1.06, 5), 1.1, '#c8cbc9')
   }
+  // The ends under the upper deck lie in the dark.
+  for (const [u, s] of [[0.0006, -1], [0.9994, 1]] as const) for (const t of [s, -s]) {
+    const four = [p(u, edge, floor - 0.5), p(u, 0.42, -1), p(u, 1, -1), p(u, 1, floor - 0.5)] as const
+    if (t > 0) k.quad(four[0], four[1], four[2], four[3], '#24292b')
+    else k.quad(four[3], four[2], four[1], four[0], '#24292b')
+  }
   for (let i = 0; i <= bays; i++) k.beam(p(i / bays, 1.035, -1), p(i / bays, 1.035, 10), 0.5, '#d3d6d4')
 }
 
@@ -231,17 +237,21 @@ export function flower(site: Site): Span[] {
   }
   // The stem, which spreads to carry the lookout.
   k.cylinder(0, 0, 0, 5.2, 25, '#d9dbd8', 20)
-  k.round(0, 13, 0, [[5.2, 0], [12, 2.6]], '#4b5052', 24)
+  k.round(0, 10.2, 0, [[5.2, 0], [12, 2.6]], '#4b5052', 24)
   // Both decks stand out to the sides about as far as the long stand, with a flatter front at the tip, packed with people up to the rail.
-  for (const [wide, nose, y, deep] of [[19.5, 14, 16.8, 4], [26, 20, 8.5, 7]] as const) {
+  for (const [wide, nose, y, deep] of [[19.5, 15, 13.1, 5], [26.5, 21, 7.3, 7]] as const) {
     const on = (a: number, back: number, up: number): P3 => polar(a, Math.min(wide, nose / Math.max(0.1, Math.cos(a + 0.11))) - back, y + up)
     const n = Math.round(wide * 1.5)
     for (let i = 0; i < n; i++) {
       const [a, b] = [(i / n) * Math.PI * 2, ((i + 1) / n) * Math.PI * 2]
-      sheet(k, [on(a, 0, 0), on(b, 0, 0), on(b, 9, -0.9), on(a, 9, -0.9)], '#3b4042', false)
+      sheet(k, [on(a, 0, 0), on(b, 0, 0), on(b, 9, -0.25), on(a, 9, -0.25)], '#2c3134', false)
       k.quad(on(b, 0, 0), on(a, 0, 0), on(a, 0, 0.6), on(b, 0, 0.6), '#8f9492')
-      sheet(k, [on(a, 0, 0.6), on(b, 0, 0.6), on(b, 9, 2.3), on(a, 9, 2.3)], '#6d7375')
-      for (let row = 0; row < deep; row++) people(site, k.at(on(b, 0.4 + row * 1.05, 0.66 + row * 0.24)), k.at(on(a, 0.4 + row * 1.05, 0.66 + row * 0.24)), i * 3 + row * 11, undefined, 0.95)
+      const back = deep * 1.05 + 0.3
+      sheet(k, [on(a, 0, 0.6), on(b, 0, 0.6), on(b, back, 0.6 + back * 0.42), on(a, back, 0.6 + back * 0.42)], '#3b4042')
+      k.quad(on(b, back, 0.6 + back * 0.42), on(a, back, 0.6 + back * 0.42), polar(a, 5.2, y + 0.6 + back * 0.42), polar(b, 5.2, y + 0.6 + back * 0.42), '#3b4042')
+      // A dark wall closes the gap between the ring of seats and the floor above it.
+      if (deep > 5) k.quad(polar(b, 19.1, 5.5), polar(a, 19.1, 5.5), polar(a, 19.1, y), polar(b, 19.1, y), '#24292b')
+      for (let row = 0; row < deep; row++) people(site, k.at(on(b, 0.4 + row * 1.05, 0.66 + row * 0.45)), k.at(on(a, 0.4 + row * 1.05, 0.66 + row * 0.45)), i * 3 + row * 11, undefined, 0.95)
       for (const up of [1.1, 1.65]) flat(k, on(b, 0.1, up), on(a, 0.1, up), 0.07, '#2b3033')
       if (i % 9 < 2) k.quad(on(b, -0.05, 0.5), on(a, -0.05, 0.5), on(a, -0.05, 1.6), on(b, -0.05, 1.6), '#b3202b')
     }
@@ -263,7 +273,7 @@ export function flower(site: Site): Span[] {
   return [
     { a: spot(-rim), b: spot(rim), wide: rim * 2, low: k.s.y + 23, high: k.s.y + 36 },
     { a: spot(-16), b: spot(16), wide: 32, low: k.s.y, high: k.s.y + 20 },
-    { a: spot(-22), b: spot(22), wide: 44, low: k.s.y + 6.6, high: k.s.y + 20 },
+    { a: spot(-22), b: spot(22), wide: 44, low: k.s.y + 5.4, high: k.s.y + 20 },
     { a: spot(-4), b: spot(4), wide: 8, low: k.s.y + 20, high: k.s.y + 54 },
   ]
 }

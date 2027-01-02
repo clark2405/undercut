@@ -103,17 +103,17 @@ const waves = (along: number, row: number) => {
 /** The two long fronts of the main stand, which meet at the flower. */
 const NORTH: readonly Pair[] = [[-195, 137], [396, 86]]
 const SOUTH: readonly Pair[] = [[-179, 247], [398, 141]]
-const MAIN = [deck(1.7, 10.4, 6, 0.6), deck(1.8, 16.2, 6.6, -7.6)]
+const MAIN = [deck(1.7, 8, 5, 0.6), deck(1.5, 15.4, 8.4, -5.2)]
 /** Where the upper deck begins and where the lower one ends, as shares of the depth, and how high its floor is. */
-const OVER = [3.4 / 21, 11 / 21, 9.5] as const
+const OVER = [3.4 / 21, 9 / 21, 8.2] as const
 const sides = () => [front(NORTH, 21, R, 9), front(SOUTH, 21, L, 9)]
 
-/** The rings of seats round the stem of the flower, open towards the stand. */
-const FAN = [deck(1.6, 10, 4.8, 0.6), deck(3.8, 5.6, 3, 1.4)]
+/** The ring of seats round the stem of the flower, open towards the stand. It ends below the lower lookout. */
+const FAN = [deck(1.6, 8, 3, 0.6)]
 const fan = (): Slice[] => Array.from({ length: 31 }, (_, i) => {
   const a = ((-132 + i * 9) / 180) * Math.PI
   const p = (r: number) => new THREE.Vector2(FLOWER.x + Math.cos(a) * r, FLOWER.z + Math.sin(a) * r)
-  return { near: p(28), far: p(11) }
+  return { near: p(28), far: p(19.4) }
 })
 
 /** The covered stands outside turn 1 and along the straight before turn 9. */
@@ -130,7 +130,7 @@ function stands(course: Course): Grandstand[] {
   }
   return [
     ...sides().map((run, i) => grandstand(course, run, { ...base, tiers: MAIN, seats: mix(i), seed: 5 + i, more: 6, level: true })),
-    grandstand(course, fan(), { ...base, tiers: FAN, seats: mix(9), seed: 8, more: 2, level: true }),
+    grandstand(course, fan(), { ...base, concrete: '#3d4244', tiers: FAN, seats: mix(9), seed: 8, more: 2, level: true }),
     grandstand(course, first(), { ...base, concrete: '#5a5f62', tiers: [deck(2.4, 25.4, 12.5, 1.6)], seats: waves, seed: 11, more: 7, lifted: 3.5, level: true }),
     grandstand(course, ninth(), { ...base, concrete: '#8b8f90', tiers: [deck(1.8, 28.6, 11.5, 1.6)], seats: waves, seed: 13, more: 7, level: true }),
   ]
@@ -320,7 +320,9 @@ function forest(site: Site) {
     const [i, j] = placeOf(key)
     const [x, z] = [(i + 0.5) * SQUARE, (j + 0.5) * SQUARE]
     // Deep in the woods nothing else stands.
-    return woods.far(x, z).away < 250 && (WAYS.every(([di, dj]) => woods.on.has(squareKey(i + di, j + dj))) || site.free(x, z))
+    const { away } = woods.far(x, z)
+    // Where the wall leaves no room for palms in front of it, none of it may show.
+    return away < 250 && (away > 130 || (site.shielded?.(x, z) ?? 99) > 15) && (WAYS.every(([di, dj]) => woods.on.has(squareKey(i + di, j + dj))) || site.free(x, z))
   }))
   const k = kitAt(site, 0, 0, 0, 1, site.bright, 0)
   const corners = new Map<number, { top: P3; foot: P3 }>()
@@ -509,7 +511,12 @@ function build(site: Site): Span[] {
   const [from, to] = [north[0].near, north[north.length - 1].near]
   const long = from.distanceTo(to)
   const k = kitAt(site, (from.x + to.x) / 2, (from.y + to.y) / 2, (to.y - from.y) / long, -(to.x - from.x) / long)
-  for (let i = 0; i < 15; i++) k.board((i - 7) * (long / 15), 0.1, 0.12, long / 15, 1.15, AD.navy)
+  for (let i = 0; i < 15; i++) {
+    const [x, w] = [(i - 7) * (long / 15), long / 15]
+    k.board(x, 0.1, 0.12, w, 1.15, AD.navy)
+    // Dark cloth on the fence hides the wall above them.
+    k.quad([x - w / 2, 1.25, 0.06], [x + w / 2, 1.25, 0.06], [x + w / 2, 2.7, 0.06], [x - w / 2, 2.7, 0.06], '#24282b')
+  }
   // Behind them the tall fence, its dark posts bent over the track at the top.
   const posts = Math.round(long / 6)
   for (let i = 0; i <= posts; i++) {
@@ -620,8 +627,8 @@ function trees(course: Course): Planted[] {
         const [x, z] = spot(out, u + (next() - 0.5) * 0.16)
         if (far(x, z).away > 28) edge.push([x, z, size, 'palm', tint, 9.4 * size - crown])
       }
-      for (const u of away < 105 ? [-0.25, 0.25] : [0]) palm(0.4 + next() * 0.2, u, (away < 105 ? 0.85 : 1.2) + next() * 0.6, 1.2 + next() * 2.4, ['#e3edb4', '#cfe09c', '#f0f2c4'][Math.floor(next() * 3)])
-      for (const u of away < 75 ? [-0.2, 0.28] : [0.3]) palm(0.2 + next() * 0.12, u, 1.1 + next() * 0.35, 4.2 + next() * 2, ['#b9cf92', '#a8c082', '#c6d79c'][Math.floor(next() * 3)])
+      for (const u of away < 105 ? [-0.25, 0.25] : [0]) palm(0.4 + next() * 0.2, u, (away < 105 ? 0.75 : 1.1) + next() * 0.8, 1 + next() * 2.9, ['#e3edb4', '#cfe09c', '#f0f2c4'][Math.floor(next() * 3)])
+      for (const u of away < 75 ? [-0.2, 0.28] : [0.3]) palm(0.2 + next() * 0.12, u, 0.95 + next() * 0.65, 3.9 + next() * 2.8, ['#b9cf92', '#a8c082', '#c6d79c'][Math.floor(next() * 3)])
       if (next() < 0.5) palm(-0.05, 0, 1 + next() * 0.3, 8.4 + next() * 2, ['#8ca86c', '#98b276', '#7f9c60'][Math.floor(next() * 3)])
       else edge.push([...spot(-0.05, (next() - 0.5) * 0.5), 0.85 + next() * 0.35, 'broadleaf', ['#8ca86c', '#98b276', '#7f9c60'][Math.floor(next() * 3)], 2])
     }
