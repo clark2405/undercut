@@ -7,11 +7,13 @@ import type { Kit, P3 } from '../landmark-kit'
 import type { PitTools } from '../pit-building'
 import type { Site } from './own'
 import { front, kitAt, type Pair, R, write } from './parts'
-import { pitHouse, sheet, solid } from './pieces'
+import { people, pitHouse, sheet, solid } from './pieces'
 
 /** What Sepang has built: the roofs of leaves over the main stand, the great flower at its tip, the vaults of steel and the pits. */
 
-const [WHITE, CREAM, STEEL, GREY] = ['#e4e6e6', '#d6bf8c', '#7f8482', '#b3b8ba']
+const [WHITE, STEEL, GREY] = ['#e4e6e6', '#7f8482', '#b3b8ba']
+/** The cloth of the roofs seen from below, and the steel that carries it. */
+const [SHADE, DARK] = ['#6b6250', '#3d4244']
 
 /** The middle of the flower. */
 export const FLOWER = { x: 429, z: 111 }
@@ -38,20 +40,40 @@ export function leaves(site: Site, run: readonly Slice[], bays: number, { front:
     for (let j = 0; j < parts; j++) for (let e = 0; e < deep; e++) {
       const [f, g] = [e / deep, (e + 1) / deep]
       sheet(k, [at(j, f), at(j + 1, f), at(j + 1, g), at(j, g)], j === 0 || j === 3 ? '#d5d8d7' : WHITE)
-      sheet(k, [at(j, f, -0.15), at(j + 1, f, -0.15), at(j + 1, g, -0.15), at(j, g, -0.15)], j === 0 || j === 3 ? '#c4ab78' : CREAM, false)
+      sheet(k, [at(j, f, -0.15), at(j + 1, f, -0.15), at(j + 1, g, -0.15), at(j, g, -0.15)], j === 0 || j === 3 ? '#5b5344' : SHADE, false)
     }
   }
   for (let i = 0; i <= bays; i++) {
     const u = i / bays
+    // Dark steel under each rib: a bar below it and struts between the two.
+    for (let e = 0; e < 4; e++) {
+      const [f, g] = [0.04 + e * 0.2, 0.24 + e * 0.2]
+      const low = (x: number) => -0.5 - 1.5 * Math.sin(((x - 0.04) / 0.8) * Math.PI)
+      flat(k, p(u, f, low(f)), p(u, g, low(g)), 0.26, DARK)
+      flat(k, p(u, f, low(f)), p(u, (f + g) / 2, -0.3), 0.16, DARK)
+      flat(k, p(u, (f + g) / 2, -0.3), p(u, g, low(g)), 0.16, DARK)
+    }
     // The rib, a strut from the wall behind the seats, and a mast with its stays, which cross from bay to bay.
     k.beam(p(u, -0.03, 0.1), p(u, 1, -0.3), 0.5, WHITE)
     k.beam([p(u, 0.8)[0], base + 10.5, p(u, 0.8)[2]], p(u, 0.97, -0.5), 0.5, WHITE)
-    const top = p(u, 0.74, 5.2)
-    k.beam(p(u, 0.96), top, 0.4, WHITE)
-    k.beam(p(u, 0.3, 0.2), top, 0.28, WHITE)
-    if (i < bays) k.beam(top, p((i + 1) / bays, 0.96), 0.28, WHITE)
+    const top = p(u, 0.74, 7.4)
+    k.beam(p(u, 0.8), top, 0.75, WHITE)
+    k.beam(p(u, 0.99, -0.3), top, 0.5, WHITE)
+    k.beam(p(u, 0.26, 0.2), top, 0.42, WHITE)
+    if (i < bays) {
+      k.beam(top, p((i + 1) / bays, 0.74, 7.4), 0.34, WHITE)
+      k.beam(top, p((i + 1) / bays, 0.96), 0.3, WHITE)
+    }
+    // Long banners hang between the struts, towards the square.
+    if (i < bays && i % 2) {
+      const [x0, x1] = [(i + 0.2) / bays, (i + 0.5) / bays]
+      const four = [p(x0, 1.1, -7), p(x1, 1.1, -7), p(x1, 1.07, -1.6), p(x0, 1.07, -1.6)] as const
+      const color = ['#12857a', '#e4e6e6', '#1f5fa8'][(i >> 1) % 3]
+      k.quad(four[0], four[1], four[2], four[3], color)
+      k.quad(four[3], four[2], four[1], four[0], color)
+    }
   }
-  return spanOver(run, -out, to, base + low - 1, base + high + 5)
+  return spanOver(run, -out, to, base + low - 1, base + high + 8)
 }
 
 /** The front of the upper deck, which hangs over the rows below it, and the wall to the square behind the stand: panels, stairs and open floors. */
@@ -80,8 +102,9 @@ export function gallery(site: Site, run: readonly Slice[], edge: number, inner: 
     // A slim edge with people right behind its rail, and dark concrete under it.
     wall(u, v, edge, floor - 0.55, floor + 0.3, '#8f9492', 1)
     wall(u, v, edge, floor + 0.3, floor + 0.85, '#3a4043', 1)
-    sheet(k, [p(u, edge, floor - 0.55), p(v, edge, floor - 0.55), p(v, inner, floor - 0.5), p(u, inner, floor - 0.5)], '#5c605f', false)
+    sheet(k, [p(u, edge, floor - 0.55), p(v, edge, floor - 0.55), p(v, inner, floor - 0.5), p(u, inner, floor - 0.5)], '#34393b', false)
     for (const [y0, y1, color, f] of [[-1, 4.3, '#bcc0be', 1.02], [4.3, 5.2, '#dcdedc', 1.025], [5.2, 9.9, '#33383a', 1.02], [9.9, 11.4, '#dcdedc', 1.03], [11.4, 17, '#4a4e4e', 1.02]] as const) wall(u, v, f, y0, y1, color, -1)
+    for (const [back, up] of [[0.02, 0.35], [0.055, 0.6]] as const) people(site, p(u, edge + back, floor + up), p(v, edge + back, floor + up), i * 5 + Math.round(back * 100), undefined, 0.9)
     const m = (u + v) / 2
     wall(m - 0.1 / n, m + 0.1 / n, 1.027, 0, 3, '#43494b', -1)
     k.beam(p(m - 0.3 / n, 1.12, 0), p(m + 0.08 / n, 1.06, 5), 1.1, '#c8cbc9')
@@ -146,10 +169,18 @@ export function vaults(site: Site, run: readonly Slice[], bays: number, { front:
     }
     if (!masts) continue
     const tip = rib(0.72, masts)
-    for (const s of [-0.012, 0.012]) k.beam(p(Math.min(1, Math.max(0, u + s)), 0.74, high + (low - high) * 0.74), tip, 0.34, WHITE)
+    if (masts > 5) for (let j = 1; j < 4; j++) {
+      // Rungs between the two legs.
+      const on = (s: number): P3 => {
+        const q = p(Math.min(1, Math.max(0, u + s)), 0.74, high + (low - high) * 0.74)
+        return [q[0] + ((tip[0] - q[0]) * j) / 4, q[1] + ((tip[1] - q[1]) * j) / 4, q[2] + ((tip[2] - q[2]) * j) / 4]
+      }
+      flat(k, on(-0.012), on(0.012), 0.2, WHITE)
+    }
+    for (const s of [-0.012, 0.012]) k.beam(p(Math.min(1, Math.max(0, u + s)), 0.74, high + (low - high) * 0.74), tip, 0.46, WHITE)
     for (const [f, du] of [[0.08, -0.35], [0.08, 0.35], [0.98, 0]] as const) {
       const v = u + du / bays
-      if (v >= 0 && v <= 1) k.beam(tip, p(v, f, high + (low - high) * f + (du ? rise * 0.9 : 0)), 0.14, WHITE)
+      if (v >= 0 && v <= 1) k.beam(tip, p(v, f, high + (low - high) * f + (du ? rise * 0.9 : 0)), 0.2, WHITE)
     }
   }
   const spans: Span[] = []
@@ -175,9 +206,10 @@ export function flower(site: Site): Span[] {
     for (let j = 0; j < 4; j++) for (let e = 0; e < 3; e++) {
       const four = (up: number) => [petal(i, j, e, up), petal(i, j + 1, e, up), petal(i, j + 1, e + 1, up), petal(i, j, e + 1, up)] as const
       sheet(k, four(0), j === 0 || j === 3 ? '#d5d8d7' : WHITE)
-      sheet(k, four(-0.15), j === 0 || j === 3 ? '#c4ab78' : CREAM, false)
+      sheet(k, four(-0.15), j === 0 || j === 3 ? '#5b5344' : SHADE, false)
     }
     const a = (i / many) * Math.PI * 2
+    for (const [r0, r1] of [[6, 18], [18, 30], [30, 41]] as const) flat(k, polar(a, r0, height(r0) - 1.1), polar(a, r1, height(r1) - (r1 > 40 ? 0.4 : 1.1)), 0.5, DARK)
     k.beam(polar(a, 4.6, 23.6), polar(a, rim + 1, height(rim) + 0.1), 0.62, '#dcdedd')
     k.beam(polar(a, 2, 38.5), polar(a, rim * 0.62, height(rim * 0.62) + 0.3), 0.34, WHITE)
   }
@@ -192,15 +224,25 @@ export function flower(site: Site): Span[] {
       }
       const four = (up: number) => [q(j, r0, up), q(j + 1, r0, up), q(j + 1, r1, up), q(j, r1, up)] as const
       sheet(k, four(0), WHITE)
-      sheet(k, four(-0.15), j === 0 || j === 3 ? '#c4ab78' : CREAM, false)
+      sheet(k, four(-0.15), j === 0 || j === 3 ? '#5b5344' : SHADE, false)
     }
     const a = (i / few) * Math.PI * 2 + 0.1
     k.beam(polar(a, 5, 17.6), polar(a, 29.6, low(29)), 0.5, '#dcdedd')
   }
   // The stem, the lookout round it and the ring that carries the upper seats.
   k.cylinder(0, 0, 0, 5.2, 25, '#d9dbd8', 20)
-  k.round(0, 13.4, 0, [[5.2, 0], [10.4, 2], [11, 2.3], [11, 3.5]], '#d9dbd8', 28)
-  k.round(0, 8.4, 0, [[14, 0.2], [19.3, 0.2], [19.5, 0.5], [19.5, 2.6]], '#d3d6d3', 36)
+  k.round(0, 13.4, 0, [[5.2, 0], [10.4, 2], [11, 2.3], [11, 2.9]], '#6d7375', 28)
+  k.round(0, 8.4, 0, [[14, 0.2], [19.3, 0.2], [19.5, 0.5], [19.5, 1.1]], '#6d7375', 36)
+  // Both decks stand out over the rows below on dark slabs, full of people at the rail, with red boards along their edge.
+  for (const [r, y, tall] of [[11, 15.5, 1.3], [19.5, 8.7, 1.3]] as const) {
+    k.cylinder(0, y - 0.75, 0, r + 0.5, 0.7, '#4f5456', 40)
+    const n = Math.round(r * 2.2)
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [(i / n) * Math.PI * 2, ((i + 1) / n) * Math.PI * 2]
+      for (const [back, up] of [[0.6, 0.1], [1.5, 0.35]] as const) people(site, k.at(polar(b, r - back, y + tall - 1.1 + up)), k.at(polar(a, r - back, y + tall - 1.1 + up)), i * 3 + Math.round(back * 10), undefined, 0.94)
+      if (i % 6 < 3) k.quad(polar(b, r + 0.56, y - 0.7), polar(a, r + 0.56, y - 0.7), polar(a, r + 0.56, y + 0.35), polar(b, r + 0.56, y + 0.35), '#b3202b')
+    }
+  }
   k.cylinder(0, 30, 0, 3, 6, WHITE, 14, 'plain', 2.2)
   k.cylinder(0, 36, 0, 2.2, 4, '#aeb6ba', 14, 'plain', 1)
   const [ball, mid] = [2.5, 42.4]

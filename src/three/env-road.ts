@@ -501,6 +501,8 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
     /** Where the kerbs have two colours of their own, in metres of the lap. */
     odd: { value: odd },
     odds: { value: [0, 1].map((i) => new THREE.Color(place.odd?.colors[i] ?? '#ffffff')) },
+    lip: { value: new THREE.Color(place.lip ?? place.kerb[0]) },
+    lipped: { value: place.lip ? 1 : 0 },
     // City streets are older and lighter than race tracks.
     glow: { value: theme.walls && theme.sky === 'night' ? 0.035 : 0 },
     /** Where the road runs under lamps, in metres of the lap. */
@@ -520,6 +522,8 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
       uniform float tints;
       uniform vec2 odd;
       uniform vec3 odds[2];
+      uniform vec3 lip;
+      uniform float lipped;
       uniform vec3 tar;
       uniform float glow;
       uniform float mended;
@@ -655,7 +659,10 @@ export function roadMaterial(look: GroundLook, place: Place, theme: Theme, tunne
         // Paint chips down to the concrete, most of all along the edge the tyres hit.
         float chip = smoothstep(0.66, 0.78, near2.a * 0.55 + near1.r * 0.3 + 0.3 * smoothstep(0.5, 0.0, off));
         block = mix(block, vec3(0.3, 0.29, 0.27), chip * 0.7);
-        face = block * worn * (1.0 - black);
+        // A painted line along the road side stays whole longer than the blocks do.
+        float line = lipped * smoothstep(0.36, 0.32, off);
+        block = mix(block, lip, line);
+        face = block * worn * (1.0 - black * (1.0 - 0.6 * line));
         // The far side drops into the grass and stays dirty.
         face *= mix(vec3(1.0), vec3(0.52, 0.47, 0.36), smoothstep(1.02, 1.3, off));
         slopes = vec2(0.0);
